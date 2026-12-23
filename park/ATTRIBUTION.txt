@@ -1,0 +1,16 @@
+Parque Independencia
+© OpenStreetMap contributors. OSM-derived spatial database available under ODbL 1.0.
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+Municipalidad de Rosario, Espacios Verdes, Parques (COD_EV_PL 717), ODC-By 1.0.
+https://datosabiertos.rosario.gob.ar/dataset/b79de690-7089-44b2-9929-c7569bef9198
+https://opendatacommons.org/licenses/by/1-0/
+Adaptations include metric projection, triangulation, clearance masks and inferred placement.
+Data and transformations available in client/public/park, client/src/game/realWorld/parkData.json and tools/worldgen/park.py in https://github.com/poche1988/la-capital when published.
+CC0 models and textures
+https://polyhaven.com/a/tree_small_02
+https://polyhaven.com/a/street_lamp_01
+https://polyhaven.com/a/shrub_01
+https://ambientcg.com/view?id=Ground037
+https://quaternius.com/packs/universalanimationlibrary.html
+https://extensions.blender.org/add-ons/mpfb/ (MakeHuman CC0 base mesh only)
