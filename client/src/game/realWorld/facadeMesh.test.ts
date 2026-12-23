@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { Finish, FINISH_STRIDE, facadeFinish } from './facadeAtlas'
 import { buildFacades } from './facadeMesh'
 
 const house = { id: 'w1', footprint: [0, 0, 14, 0, 14, 7, 0, 7], height: 9.6, kind: 'house' }
@@ -37,5 +38,17 @@ describe('buildFacades', () => {
 
   it('ignores degenerate footprints', () => {
     expect(buildFacades([{ ...house, footprint: [0, 0, 1, 1] }]).positions.length).toBe(0)
+  })
+  it('packs one wall finish per building into the bay ids, mixing brick and plaster', () => {
+    const f = buildFacades([house])
+    const finishes = new Set(Array.from(f.bays, (b) => Math.floor(b / FINISH_STRIDE)))
+    expect(finishes.size).toBe(1)
+    for (const b of f.bays) expect(b % FINISH_STRIDE).toBeLessThan(FINISH_STRIDE)
+    const low = Array.from({ length: 400 }, (_, i) => facadeFinish(i * 2654435761, 2))
+    expect(low).toContain(Finish.Brick)
+    expect(low).toContain(Finish.Plaster)
+    expect(low).not.toContain(Finish.Concrete)
+    const towers = Array.from({ length: 400 }, (_, i) => facadeFinish(i * 2654435761, 10))
+    expect(towers).toContain(Finish.Concrete)
   })
 })

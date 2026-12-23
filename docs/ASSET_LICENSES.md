@@ -18,9 +18,10 @@ Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright
 Stored in `client/public/textures/`. Source: https://polyhaven.com (license: CC0 1.0, no attribution required).
 | Asset | Used for |
 |---|---|
-| rough_concrete | El Coloso stands, concourse paving, sidewalks |
+| rough_concrete | El Coloso stands, concourse paving, sidewalks, concrete facades, facade plinths and grime |
 | aerial_grass_rock | El Coloso pitch, parks and terrain |
-| brick_wall_001 | roofs (triplanar) |
+| brick_wall_001 | roofs (triplanar), exposed-brick facades |
+| beige_wall_001 | painted plaster on facades |
 | asphalt_02 | roads (triplanar) |
 
 ## Registry

@@ -4,7 +4,7 @@ All free, no new dependencies. Everything is generated at load time or uses the 
 
 | Area | What changed | Where |
 |---|---|---|
-| Facades | Walls are cut into ~3.5 m bays and ~3.2 m storeys. Each bay maps to one cell of a procedural atlas (8 styles x door / shop / window / balcony): frames, shutters, grilles, awnings, balcony railings, street numbers. One texture, one material, one draw call per chunk. Deterministic per building id. | `facadeAtlas.ts`, `facades.ts`, `facadeMesh.ts` |
+| Facades | Walls are cut into ~3.5 m bays and ~3.2 m storeys. Each bay maps to one cell of a procedural atlas (8 styles x door / shop / window / balcony): frames, shutters, grilles, awnings, balcony railings, street numbers. One texture, one material, one draw call per chunk. Deterministic per building id. On bare-wall pixels (a mask baked next to the atlas) the shader lays a real CC0 finish projected in world space along each wall, with its normal map: painted plaster with grime streaks, exposed brick (about a quarter of low houses) or bare concrete (some towers), plus a dark stone plinth under plastered walls. | `facadeAtlas.ts`, `facades.ts`, `facadeMesh.ts` |
 | Roofs | Brick PBR texture (triplanar), tinted per building. | `RealWorld.tsx` |
 | Roads | Triplanar asphalt, sidewalks and lane markings. Motorways have dashed white lane dividers and edge lines. | `mesh.ts` (`buildRoadDetails`) |
 | Street furniture | Instanced lamps, benches and shade trees. Motorways keep lighting and skip benches and street trees. | `streetFurniture.ts` |

@@ -17,7 +17,7 @@
         "height": 1024
       },
       "lods": [],
-      "notes": "Stadium stands, paving"
+      "notes": "Stadium stands, paving, concrete facades, stone plinths and grime"
     },
     {
       "id": "aerial_grass_rock",
@@ -53,7 +53,7 @@
         "height": 1024
       },
       "lods": [],
-      "notes": "Facades (planned)"
+      "notes": "Roofs; exposed-brick facades"
     },
     {
       "id": "asphalt_02",
@@ -160,6 +160,24 @@
           "triangles": 3311
         }
       ]
+    },
+    {
+      "id": "beige_wall_001",
+      "sourceUrl": "https://polyhaven.com/a/beige_wall_001",
+      "author": "Poly Haven (Dimitrios Savva, Rico Cilliers)",
+      "license": "CC0-1.0",
+      "category": "texture",
+      "files": [
+        "textures/beige_wall_001_diff.jpg",
+        "textures/beige_wall_001_nor.jpg",
+        "textures/beige_wall_001_rough.jpg"
+      ],
+      "dimensions": {
+        "width": 1024,
+        "height": 1024
+      },
+      "lods": [],
+      "notes": "Painted plaster finish on facades (world-space detail layer)"
     }
   ]
 }

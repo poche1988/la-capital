@@ -24,3 +24,21 @@ export function cellUV(col: number, row: number): { u0: number; u1: number; vBot
     vBottom: 1 - ((row + 1) * CELL_H - INSET_PX) / ATLAS_H,
   }
 }
+
+/** Wall finish drawn by the facade shader over the plain atlas plaster. */
+export const Finish = { Plaster: 0, Brick: 1, Concrete: 2 } as const
+export type FinishType = (typeof Finish)[keyof typeof Finish]
+
+/** The finish is packed into the per-bay attribute: `finish * FINISH_STRIDE + bay`, bay ids staying below the stride. */
+export const FINISH_STRIDE = 8192
+
+/**
+ * Rosario mix: low houses are often exposed brick (ladrillo visto), mid-century towers bare concrete, the rest painted plaster.
+ * Deterministic per building seed.
+ */
+export function facadeFinish(seed: number, storeys: number): FinishType {
+  const pick = (seed >>> 13) % 100
+  if (storeys <= 3) return pick < 26 ? Finish.Brick : Finish.Plaster
+  if (storeys >= 7) return pick < 18 ? Finish.Concrete : pick < 28 ? Finish.Brick : Finish.Plaster
+  return pick < 15 ? Finish.Brick : pick < 24 ? Finish.Concrete : Finish.Plaster
+}

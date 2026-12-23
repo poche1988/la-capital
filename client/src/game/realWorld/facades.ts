@@ -1,6 +1,6 @@
-import { CanvasTexture, LinearMipmapLinearFilter, MeshStandardMaterial, SRGBColorSpace } from 'three'
+import { CanvasTexture, LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, type Texture } from 'three'
 import { nightUniform } from '../timeOfDay'
-import { ATLAS_COLS, ATLAS_H, ATLAS_ROWS, ATLAS_W, Bay, CELL_H, CELL_W } from './facadeAtlas'
+import { ATLAS_COLS, ATLAS_H, ATLAS_ROWS, ATLAS_W, Bay, CELL_H, CELL_W, FINISH_STRIDE } from './facadeAtlas'
 
 /** Style per atlas column: how the windows look. Plaster is near-white so the per-building vertex colour tints it. */
 interface Style {
@@ -206,6 +206,10 @@ let atlas: CanvasTexture | null = null
 let glowAtlas: CanvasTexture | null = null
 let material: MeshStandardMaterial | null = null
 
+/**
+ * Builds the colour atlas and its companion mask. The mask's red channel is the night glow (window glass, signs);
+ * its green channel marks bare wall, the pixels left as plain plaster, where the shader lays the real wall finish.
+ */
 function buildAtlas(): CanvasTexture {
   const canvas = document.createElement('canvas')
   canvas.width = ATLAS_W
@@ -213,29 +217,47 @@ function buildAtlas(): CanvasTexture {
   const glowCanvas = document.createElement('canvas')
   glowCanvas.width = ATLAS_W
   glowCanvas.height = ATLAS_H
-  const g = canvas.getContext('2d')
-  const gg = glowCanvas.getContext('2d')
+  const g = canvas.getContext('2d', { willReadFrequently: true })
+  const gg = glowCanvas.getContext('2d', { willReadFrequently: true })
   if (g && gg) {
     gg.fillStyle = '#000'
     gg.fillRect(0, 0, ATLAS_W, ATLAS_H)
+    const bare = new Uint8Array(ATLAS_W * ATLAS_H)
     for (let col = 0; col < ATLAS_COLS; col++)
       for (let row = 0; row < ATLAS_ROWS; row++) {
+        const seed = col * 31 + row * 7 + 3
+        const [x0, y0] = [col * CELL_W, row * CELL_H]
         for (const ctx of [g, gg]) {
           ctx.save()
-          ctx.translate(col * CELL_W, row * CELL_H)
+          ctx.translate(x0, y0)
           ctx.beginPath()
           ctx.rect(0, 0, CELL_W, CELL_H)
           ctx.clip()
         }
+        // The plain wall first, to compare against once the openings are drawn over it.
+        plaster(g, rng(seed))
+        const wall = g.getImageData(x0, y0, CELL_W, CELL_H).data
         glow = gg
-        drawCell(g, STYLES[col] ?? STYLES[0] ?? ({} as Style), row, col * 31 + row * 7 + 3)
+        drawCell(g, STYLES[col] ?? STYLES[0] ?? ({} as Style), row, seed)
         glow = null
         g.restore()
         gg.restore()
+        const done = g.getImageData(x0, y0, CELL_W, CELL_H).data
+        for (let p = 0; p < CELL_W * CELL_H; p++) {
+          const q = p * 4
+          const same = done[q] === wall[q] && done[q + 1] === wall[q + 1] && done[q + 2] === wall[q + 2]
+          if (same) bare[(y0 + Math.floor(p / CELL_W)) * ATLAS_W + x0 + (p % CELL_W)] = 255
+        }
       }
+    const mask = gg.getImageData(0, 0, ATLAS_W, ATLAS_H)
+    for (let p = 0; p < ATLAS_W * ATLAS_H; p++) {
+      mask.data[p * 4 + 1] = bare[p] ?? 0
+      mask.data[p * 4 + 2] = 0
+      mask.data[p * 4 + 3] = 255
+    }
+    gg.putImageData(mask, 0, 0)
   }
   glowAtlas = new CanvasTexture(glowCanvas)
-  glowAtlas.colorSpace = SRGBColorSpace
   glowAtlas.minFilter = LinearMipmapLinearFilter
   const t = new CanvasTexture(canvas)
   t.colorSpace = SRGBColorSpace
@@ -244,33 +266,117 @@ function buildAtlas(): CanvasTexture {
   return t
 }
 
-/** Shader patch: each bay (a per-vertex id) lights its window at night with a warm or cool tint, off by day. */
+/** CC0 Poly Haven sets in /textures: painted plaster (new), exposed brick and rough concrete (shared with roofs and paving). */
+const loader = new TextureLoader()
+function wallTexture(name: string, srgb: boolean): Texture {
+  const t = loader.load(`${import.meta.env.BASE_URL}textures/${name}.jpg`)
+  t.wrapS = t.wrapT = RepeatWrapping
+  t.anisotropy = 8
+  t.minFilter = LinearMipmapLinearFilter
+  if (srgb) t.colorSpace = SRGBColorSpace
+  return t
+}
+
+let finishes: Record<string, { value: unknown }> | null = null
+function finishUniforms(): Record<string, { value: unknown }> {
+  finishes ??= {
+    fPlD: { value: wallTexture('beige_wall_001_diff', true) },
+    fPlN: { value: wallTexture('beige_wall_001_nor', false) },
+    fBrD: { value: wallTexture('brick_wall_001_diff', true) },
+    fBrN: { value: wallTexture('brick_wall_001_nor', false) },
+    fCoD: { value: wallTexture('rough_concrete_diff', true) },
+    fCoN: { value: wallTexture('rough_concrete_nor', false) },
+  }
+  return finishes
+}
+
+/**
+ * Shader patch for the facades.
+ * - Wall finish: on bare-wall pixels, painted plaster with grime streaks, exposed brick or board-marked concrete, projected
+ *   in world space along each wall, with its normal map; a grey stone plinth (zócalo) under plastered walls.
+ * - Night: each bay (a per-vertex id) lights its window with a warm or cool tint.
+ */
 export function patchWindowLights(shader: { uniforms: Record<string, { value: unknown }>; vertexShader: string; fragmentShader: string }): void {
   shader.uniforms.uNight = nightUniform
+  Object.assign(shader.uniforms, finishUniforms())
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute float aBay;\nflat varying float vBay;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBay = aBay;')
+    .replace('#include <common>', '#include <common>\nattribute float aBay;\nflat varying float vBay;\nvarying vec3 vFacW;\nvarying vec3 vFacN;')
+    .replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      vBay = aBay;
+      vFacW = vec3((modelMatrix * vec4(transformed, 1.0)).xz, transformed.y).xzy;
+      vFacN = normalize(mat3(modelMatrix) * objectNormal);`,
+    )
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\nuniform float uNight;\nflat varying float vBay;')
+    .replace(
+      '#include <common>',
+      `#include <common>
+      uniform float uNight;
+      uniform sampler2D fPlD; uniform sampler2D fPlN; uniform sampler2D fBrD; uniform sampler2D fBrN; uniform sampler2D fCoD; uniform sampler2D fCoN;
+      flat varying float vBay;
+      varying vec3 vFacW;
+      varying vec3 vFacN;
+      float facLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }`,
+    )
+    .replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      vec4 facMask = texture2D(emissiveMap, vEmissiveMapUv);
+      float facWall = facMask.g;
+      float facFinish = floor(vBay / ${FINISH_STRIDE.toFixed(1)} + 0.01);
+      vec3 facN = normalize(vFacN);
+      vec3 facT = normalize(vec3(-facN.z, 0.0, facN.x) + vec3(1e-5, 0.0, 0.0));
+      vec2 facUv = vec2(dot(vFacW.xz, facT.xz), vFacW.y);
+      // Atlas shading (storey slab line, weathering gradient) relative to its plain plaster.
+      float facShade = clamp(facLum(sampledDiffuseColor.rgb) / 0.86, 0.4, 1.15);
+      vec3 facTint = vColor.rgb / max(max(vColor.r, max(vColor.g, vColor.b)), 0.05);
+      float facDirt = facLum(texture2D(fCoD, facUv / vec2(4.0, 23.0)).rgb) / max(facLum(textureLod(fCoD, vec2(0.5), 12.0).rgb), 0.05);
+      float facPlinth = (1.0 - step(0.5, facFinish)) * (1.0 - smoothstep(0.86, 0.9, vFacW.y));
+      vec3 facCol = diffuseColor.rgb;
+      if (facFinish < 0.5) {
+        float d = facLum(texture2D(fPlD, facUv / 3.0).rgb) / max(facLum(textureLod(fPlD, vec2(0.5), 12.0).rgb), 0.05);
+        facCol *= clamp(d, 0.7, 1.3) * mix(1.0, clamp(facDirt, 0.62, 1.08), 0.55);
+      } else if (facFinish < 1.5) {
+        facCol = texture2D(fBrD, facUv / 2.2).rgb * mix(vec3(1.0), facTint, 0.18) * 1.35 * facShade;
+      } else {
+        facCol = vec3(facLum(texture2D(fCoD, facUv / 3.2).rgb)) * mix(vec3(1.0), facTint, 0.3) * 1.9 * facShade * clamp(facDirt, 0.75, 1.1);
+      }
+      vec3 facStone = vec3(facLum(texture2D(fCoD, facUv / 1.4).rgb)) * vec3(0.62, 0.6, 0.58);
+      facCol = mix(facCol, facStone, facPlinth);
+      diffuseColor.rgb = mix(diffuseColor.rgb, facCol, facWall);`,
+    )
     .replace(
       '#include <roughnessmap_fragment>',
       `#include <roughnessmap_fragment>
-      float glassMask = texture2D(emissiveMap, vEmissiveMapUv).r;
+      float glassMask = facMask.r;
       roughnessFactor = mix(roughnessFactor, 0.16, smoothstep(0.08, 0.6, glassMask));`,
     )
     .replace(
+      '#include <normal_fragment_maps>',
+      `#include <normal_fragment_maps>
+      vec3 facNm;
+      if (facFinish < 0.5) facNm = texture2D(fPlN, facUv / 3.0).xyz * 2.0 - 1.0;
+      else if (facFinish < 1.5) facNm = (texture2D(fBrN, facUv / 2.2).xyz * 2.0 - 1.0) * vec3(1.6, 1.6, 1.0);
+      else facNm = texture2D(fCoN, facUv / 3.2).xyz * 2.0 - 1.0;
+      if (facPlinth > 0.5) facNm = texture2D(fCoN, facUv / 1.4).xyz * 2.0 - 1.0;
+      vec3 facWorldN = normalize(facT * facNm.x + vec3(0.0, 1.0, 0.0) * facNm.y + facN * max(facNm.z, 0.2));
+      vec3 facViewN = normalize((viewMatrix * vec4(facWorldN, 0.0)).xyz) * faceDirection;
+      normal = normalize(mix(normal, facViewN, facWall));`,
+    )
+    .replace(
       '#include <emissivemap_fragment>',
-      `vec4 glowTex = texture2D(emissiveMap, vEmissiveMapUv);
-      float rnd = fract(sin(vBay * 12.9898) * 43758.5453);
+      `float rnd = fract(sin(mod(vBay, ${FINISH_STRIDE.toFixed(1)}) * 12.9898) * 43758.5453);
       float tintRnd = fract(rnd * 7.31);
       float lit = step(0.5, rnd) * uNight;
       vec3 warm = vec3(1.0, 0.72, 0.38);
       vec3 cool = vec3(0.62, 0.78, 1.0);
-      totalEmissiveRadiance = glowTex.rgb * mix(warm, cool, step(0.82, tintRnd)) * lit * 1.25;`,
+      vec3 glowCol = facMask.r * vec3(1.0, 0.88, 0.66);
+      totalEmissiveRadiance = glowCol * mix(warm, cool, step(0.82, tintRnd)) * lit * 1.25;`,
     )
 }
 
-/** One shared material (one texture, one draw call per chunk) for every textured facade. */
+/** One shared material (one atlas, one draw call per chunk) for every textured facade. */
 export function facadeMaterial(): MeshStandardMaterial {
   atlas ??= buildAtlas()
   if (!material) {

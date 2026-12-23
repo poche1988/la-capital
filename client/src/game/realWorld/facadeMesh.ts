@@ -1,5 +1,5 @@
 import { Color } from 'three'
-import { ATLAS_COLS, Bay, BAY_WIDTH, cellUV, STOREY_HEIGHT } from './facadeAtlas'
+import { ATLAS_COLS, Bay, BAY_WIDTH, cellUV, facadeFinish, FINISH_STRIDE, STOREY_HEIGHT } from './facadeAtlas'
 import { FACADES, hashString } from './mesh'
 import type { ChunkBuilding } from './types'
 
@@ -7,7 +7,7 @@ export interface FacadeMesh {
   readonly positions: Float32Array
   readonly colors: Float32Array
   readonly uvs: Float32Array
-  /** One id per bay, used by the shader to pick which windows are lit at night. */
+  /** One id per bay (which windows are lit at night) plus the wall finish times FINISH_STRIDE. */
   readonly bays: Float32Array
 }
 
@@ -50,6 +50,7 @@ export function buildFacades(buildings: readonly ChunkBuilding[], modules?: { ba
     const balconies = (seed >>> 9) % 2 === 0
     const flip = signedArea(pts) > 0 // keeps the texture reading left-to-right from outside
     const doorEdge = (seed >>> 3) % pts.length
+    const finish = facadeFinish(seed, storeys) * FINISH_STRIDE
 
     let bay = 0
     let bayBase = 0
@@ -57,7 +58,7 @@ export function buildFacades(buildings: readonly ChunkBuilding[], modules?: { ba
       positions.push(x, y, z)
       colors.push(tint.r * shade, tint.g * shade, tint.b * shade)
       uvs.push(u, v)
-      bays.push(bay)
+      bays.push(finish + bay)
     }
 
     for (let e = 0; e < pts.length; e++) {
