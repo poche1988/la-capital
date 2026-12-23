@@ -20,6 +20,8 @@ export interface GeometryArrays {
 }
 
 export interface BuiltChunk {
+  readonly balconies: Float32Array
+  readonly shops: Float32Array
   readonly facades: GeometryArrays
   readonly roofs: GeometryArrays
   readonly roads: GeometryArrays
@@ -72,8 +74,12 @@ export function buildChunk(chunk: ChunkData, opts: BuildOptions): BuiltChunk {
   const details = buildRoadDetails(chunk.roads)
   const indices = new Uint32Array(solid.positions.length / 3)
   for (let i = 0; i < indices.length; i++) indices[i] = i
+  const modules = { balconies: [] as number[], shops: [] as number[] }
+  const facades = arrays(buildFacades(kept, modules))
   return {
-    facades: arrays(buildFacades(kept)),
+    facades,
+    balconies: new Float32Array(modules.balconies),
+    shops: new Float32Array(modules.shops),
     roofs: arrays(buildBuildings(kept, 'roofs')),
     roads: arrays(buildRoads(chunk.roads), true),
     paint: arrays(details.paint, true),
@@ -88,6 +94,8 @@ export function transferables(b: BuiltChunk): ArrayBuffer[] {
   const out = new Set<ArrayBuffer>()
   for (const g of [b.facades, b.roofs, b.roads, b.paint, b.sidewalk])
     for (const a of [g.position, g.normal, g.color, g.uv, g.bay]) if (a) out.add(a.buffer as ArrayBuffer)
+  out.add(b.balconies.buffer as ArrayBuffer)
+  out.add(b.shops.buffer as ArrayBuffer)
   out.add(b.collider.vertices.buffer as ArrayBuffer)
   out.add(b.collider.indices.buffer as ArrayBuffer)
   return [...out]

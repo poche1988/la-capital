@@ -71,7 +71,18 @@
         "height": 1024
       },
       "lods": [],
-      "notes": "Roads (planned)"
+      "notes": "Roads"
+    },
+    {
+      "id": "venice_sunset",
+      "sourceUrl": "https://polyhaven.com/a/venice_sunset",
+      "author": "Greg Zaal / Poly Haven",
+      "license": "CC0-1.0",
+      "category": "texture",
+      "files": ["textures/venice_sunset_1k.hdr"],
+      "dimensions": { "width": 1024, "height": 512 },
+      "lods": [],
+      "notes": "Local 1K environment for indirect light and reflections"
     }
   ]
 }

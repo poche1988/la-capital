@@ -130,22 +130,9 @@ function drawCell(g: CanvasRenderingContext2D, st: Style, row: number, seed: num
   } else if (row === Bay.Balcony) {
     const w = CELL_W * st.winW * 0.9
     const h = CELL_H * 0.6
-    windowAt(g, { ...st, grille: false }, cx, 8, w, h)
-    // projecting slab, railing and its shadow
-    g.fillStyle = 'rgba(0,0,0,0.3)'
-    g.fillRect(8, CELL_H - 32, CELL_W - 16, 14)
-    g.fillStyle = '#dcd6c8'
-    g.fillRect(4, CELL_H - 44, CELL_W - 8, 9)
-    g.strokeStyle = '#1f1f22'
-    g.lineWidth = 2
-    for (let bx = 10; bx < CELL_W - 8; bx += 9) {
-      g.beginPath()
-      g.moveTo(bx, CELL_H - 44)
-      g.lineTo(bx, CELL_H - 80)
-      g.stroke()
-    }
-    g.fillStyle = '#1f1f22'
-    g.fillRect(6, CELL_H - 82, CELL_W - 12, 4)
+    windowAt(g, { ...st, grille: false }, cx, 20, w, h + 31)
+    g.fillStyle = 'rgba(0,0,0,0.22)'
+    g.fillRect(4, CELL_H - 12, CELL_W - 8, 12)
   } else if (row === Bay.Door) {
     g.fillStyle = 'rgba(0,0,0,0.25)'
     g.fillRect(cx - 40, 18, 80, CELL_H - 18)
@@ -176,10 +163,37 @@ function drawCell(g: CanvasRenderingContext2D, st: Style, row: number, seed: num
     g.fillStyle = st.frame
     g.fillRect(cx - 1.5, 62, 3, CELL_H - 84)
     g.fillRect(14, CELL_H - 24, CELL_W - 28, 14)
+    // Shelves, counter and mullions remain dark against the interior at night.
+    if (glow) {
+      glow.clearRect(cx - 2, 62, 4, CELL_H - 84)
+      glow.fillStyle = 'rgba(12, 10, 18, 0.67)'
+      for (const line of [104, 132]) {
+        glow.fillRect(23, line, CELL_W - 46, 4)
+        for (let slot = 0; slot < 14; slot++) {
+          const h = 5 + r() * 12
+          glow.fillRect(25 + slot * 10, line - h, 6, h)
+        }
+      }
+      glow.fillStyle = '#14121d'
+      glow.fillRect(21, 137, CELL_W - 42, 17)
+    }
+    g.fillStyle = st.awning[0]
+    g.fillRect(5, 3, CELL_W - 10, 28)
+    g.fillStyle = st.awning[1]
+    g.font = 'bold 15px sans-serif'
+    g.textAlign = 'center'
+    const label = ['CAFÉ SUR', 'LA DÁRSENA', 'ALMACÉN', 'EL PATIO', 'LA ISLA', 'LIBROS', 'LA RONDA', 'LAS PALMAS'][seed % 8] ?? 'CAFÉ'
+    g.fillText(label, cx, 23)
+    if (glow) {
+      glow.fillStyle = '#ffb362'
+      glow.font = g.font
+      glow.textAlign = 'center'
+      glow.fillText(label, cx, 23)
+    }
     const stripe = (CELL_W - 12) / 8
     for (let i = 0; i < 8; i++) {
       g.fillStyle = st.awning[i % 2] ?? st.awning[0]
-      g.fillRect(6 + i * stripe, 20, stripe, 34)
+      g.fillRect(6 + i * stripe, 31, stripe, 23)
     }
     g.fillStyle = 'rgba(0,0,0,0.3)'
     g.fillRect(6, 54, CELL_W - 12, 5)
@@ -239,6 +253,12 @@ export function patchWindowLights(shader: { uniforms: Record<string, { value: un
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', '#include <common>\nuniform float uNight;\nflat varying float vBay;')
     .replace(
+      '#include <roughnessmap_fragment>',
+      `#include <roughnessmap_fragment>
+      float glassMask = texture2D(emissiveMap, vEmissiveMapUv).r;
+      roughnessFactor = mix(roughnessFactor, 0.16, smoothstep(0.08, 0.6, glassMask));`,
+    )
+    .replace(
       '#include <emissivemap_fragment>',
       `vec4 glowTex = texture2D(emissiveMap, vEmissiveMapUv);
       float rnd = fract(sin(vBay * 12.9898) * 43758.5453);
@@ -246,7 +266,7 @@ export function patchWindowLights(shader: { uniforms: Record<string, { value: un
       float lit = step(0.5, rnd) * uNight;
       vec3 warm = vec3(1.0, 0.72, 0.38);
       vec3 cool = vec3(0.62, 0.78, 1.0);
-      totalEmissiveRadiance = glowTex.rgb * mix(warm, cool, step(0.82, tintRnd)) * lit * 2.2;`,
+      totalEmissiveRadiance = glowTex.rgb * mix(warm, cool, step(0.82, tintRnd)) * lit * 1.25;`,
     )
 }
 
@@ -254,7 +274,7 @@ export function patchWindowLights(shader: { uniforms: Record<string, { value: un
 export function facadeMaterial(): MeshStandardMaterial {
   atlas ??= buildAtlas()
   if (!material) {
-    material = new MeshStandardMaterial({ map: atlas, vertexColors: true, roughness: 0.92, metalness: 0, emissive: '#ffffff', emissiveMap: glowAtlas })
+    material = new MeshStandardMaterial({ map: atlas, side: 2, vertexColors: true, roughness: 0.92, metalness: 0, emissive: '#ffffff', emissiveMap: glowAtlas })
     material.onBeforeCompile = patchWindowLights
   }
   return material

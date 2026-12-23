@@ -16,7 +16,7 @@ export interface QualitySettings {
 
 export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualitySettings>> = {
   low: { shadows: false, shadowMapSize: 1024, maxDpr: 0.75, fogFar: 160, chunkRadius: 1, effects: 'off' },
-  medium: { shadows: true, shadowMapSize: 1024, maxDpr: 1, fogFar: 200, chunkRadius: 2, effects: 'grade' },
+  medium: { shadows: true, shadowMapSize: 1536, maxDpr: 1, fogFar: 200, chunkRadius: 2, effects: 'grade' },
   high: { shadows: true, shadowMapSize: 2048, maxDpr: 2, fogFar: 320, chunkRadius: 2, effects: 'full' },
 }
 

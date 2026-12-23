@@ -1,7 +1,8 @@
 import { useFrame } from '@react-three/fiber'
 import { CuboidCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier'
 import { useMemo, useRef } from 'react'
-import { applyCar, CAR_COLLIDER, CarModel, useCarParts } from './CarModel'
+import { CarModel } from './CarModel'
+import { applyCar, CAR_COLLIDER, useCarParts } from './carParts'
 import { COMPACT_CAR } from './dynamics'
 import { buildPath, laneOffset, pingPong, sampleAt } from './pathFollow'
 

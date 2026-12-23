@@ -2,6 +2,16 @@
 
 Every third-party file the game ships is registered in `assets/manifest.json` and checked by `npm run assets:validate` (run from `client/`).
 
+## Rebuild the street kit
+
+Open Blender 5.3 and run `tools/assets/street.py` from a saved script or via `runpy.run_path` with its absolute path. It builds an isolated temporary scene and restores the previous scene. From the repository root run
+
+```sh
+npx --yes gltfpack@1.3.0 -i tools/worldgen/cache/street.glb -o client/public/models/street.glb -c -kn -noq
+```
+
+The named mesh origins match the client joints and wheel pivots. Keep the names and local coordinates intact. The Meshopt decoder used by Drei is bundled with the client. Include `models/` alongside `textures/` in deployments.
+
 ## Status
 | Step | Command | State |
 |---|---|---|

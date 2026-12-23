@@ -29,7 +29,7 @@ function signedArea(pts: readonly (readonly [number, number])[]): number {
  * Walls cut into bays (about 3.5 m wide) and storeys (about 3.2 m high), each bay a quad mapped to one cell of the facade atlas:
  * a door or shop window on the ground floor, windows and balconies above. Deterministic per building id.
  */
-export function buildFacades(buildings: readonly ChunkBuilding[]): FacadeMesh {
+export function buildFacades(buildings: readonly ChunkBuilding[], modules?: { balconies: number[]; shops: number[] }): FacadeMesh {
   const positions: number[] = []
   const colors: number[] = []
   const uvs: number[] = []
@@ -85,7 +85,14 @@ export function buildFacades(buildings: readonly ChunkBuilding[]): FacadeMesh {
               : balconies && (k + s) % 2 === 0
                 ? Bay.Balcony
                 : Bay.Window
-          const uv = cellUV(col, row)
+          // Each module is centred at the base of its bay, with local +Z facing the street.
+          if (modules && length / bayCount >= 2 && (row === Bay.Shop || row === Bay.Balcony)) {
+            const target = row === Bay.Shop ? modules.shops : modules.balconies
+            const sign = flip ? -1 : 1
+            target.push((ax + bx) / 2, s * storeyH, (az + bz) / 2,
+              Math.atan2(sign * (az - bz), sign * (bx - ax)), length / bayCount, storeyH / STOREY_HEIGHT)
+          }
+          const uv = cellUV(row === Bay.Shop ? (col + k * 3 + e) % ATLAS_COLS : col, row)
           const [ul, ur] = flip ? [uv.u1, uv.u0] : [uv.u0, uv.u1]
           const [y0, y1] = [s * storeyH, (s + 1) * storeyH]
           const [shadeLo, shadeHi] = s === 0 ? [BASE_SHADE, 1] : [1, 1]

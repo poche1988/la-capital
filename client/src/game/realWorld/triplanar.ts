@@ -77,7 +77,7 @@ export function makeTriplanarMaterial(o: TriplanarOptions): MeshStandardMaterial
         }`,
       )
       .replace('#include <map_fragment>', 'diffuseColor.rgb *= tpSample(tpDiff, vTpPos, tpWeights(vTpNrm)).rgb * tpBright;')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * tpSample(tpRough, vTpPos, tpWeights(vTpNrm)).g;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness * tpSample(tpRough, vTpPos, tpWeights(vTpNrm)).g, 0.32, 1.0);')
       .replace(
         '#include <normal_fragment_maps>',
         `{

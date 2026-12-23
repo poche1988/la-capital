@@ -11,8 +11,12 @@ export const ALLOWED_LICENSES = Object.freeze({
 })
 export const CATEGORIES = Object.freeze(['texture', 'model', 'animation', 'audio', 'font', 'data'])
 
-/** Pixel size of a PNG or JPEG file, or undefined if the format is not recognised. */
+/** Pixel size of a PNG, Radiance HDR or JPEG file. */
 export function imageSize(buf) {
+  if (buf.toString('ascii', 0, 10) === '#?RADIANCE') {
+    const match = buf.toString('ascii', 0, 4096).match(/^[+-]Y (\d+) [+-]X (\d+)\r?$/m)
+    if (match) return { width: Number(match[2]), height: Number(match[1]) }
+  }
   if (buf.length > 24 && buf.readUInt32BE(0) === 0x89504e47) return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) }
   if (buf[0] === 0xff && buf[1] === 0xd8) {
     let i = 2

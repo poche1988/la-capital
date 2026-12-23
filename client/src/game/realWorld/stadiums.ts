@@ -45,7 +45,7 @@ export interface Sign {
 export interface StadiumModel {
   readonly signs: Sign[]
   /** Trees and palms ringing the ground, if any. */
-  readonly surround?: Surround
+  readonly surround?: (blocked: (x: number, z: number) => boolean) => Surround
   readonly solids: Box[]
   readonly flats: Box[]
   /** Mown pitch surface (base + stripes): rendered with a real grass texture. */
@@ -143,7 +143,7 @@ export function stadiumModel(info: StadiumInfo): StadiumModel {
     const xs = solids.map((b) => Math.abs((b.position[0] - f.cx) * cos - (b.position[2] - f.cz) * sin) + Math.max(b.scale[0], b.scale[2]) / 2).sort((a, b) => a - b)
     const zs = solids.map((b) => Math.abs((b.position[0] - f.cx) * sin + (b.position[2] - f.cz) * cos) + Math.max(b.scale[0], b.scale[2]) / 2).sort((a, b) => a - b)
     const q = (v: number[]): number => v[Math.floor(v.length * 0.97)] ?? 0
-    return { solids, flats, turf, colliders, signs, surround: stadiumSurround(f, [q(xs), q(zs)]) }
+    return { solids, flats, turf, colliders, signs, surround: (blocked) => stadiumSurround(f, [q(xs), q(zs)], blocked) }
   }
 
   const margin = 7

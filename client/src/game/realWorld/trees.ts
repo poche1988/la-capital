@@ -24,9 +24,9 @@ function distToSegment(px: number, pz: number, x0: number, z0: number, x1: numbe
   return Math.hypot(px - (x0 + dx * t), pz - (z0 + dz * t))
 }
 
-function nearRoad(chunk: ChunkData, x: number, z: number): boolean {
+export function nearRoad(chunk: ChunkData, x: number, z: number, margin = 1.5): boolean {
   for (const r of chunk.roads) {
-    const clear = r.width / 2 + 1.5
+    const clear = r.width / 2 + margin
     for (let i = 2; i + 1 < r.points.length; i += 2) {
       if (distToSegment(x, z, r.points[i - 2] ?? 0, r.points[i - 1] ?? 0, r.points[i] ?? 0, r.points[i + 1] ?? 0) < clear) return true
     }
@@ -64,7 +64,7 @@ export function buildTrees(chunks: readonly ChunkData[], chunkSize: number): Tre
   const byId = new Map(chunks.map((c) => [`${c.cx}_${c.cz}`, c]))
   const areas = new Map<string, ChunkArea>()
   for (const c of chunks) {
-    for (const t of c.trees) addTree(set, t.x, t.z, createRng(deriveSeed(7, hashId(t.id))))
+    for (const t of c.trees) if (!nearRoad(c, t.x, t.z, 0.35)) addTree(set, t.x, t.z, createRng(deriveSeed(7, hashId(t.id))))
     for (const a of c.areas) areas.set(a.id, a)
   }
   for (const a of areas.values()) {

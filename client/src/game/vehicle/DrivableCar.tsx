@@ -4,7 +4,8 @@ import { useEffect, useRef } from 'react'
 import { cameraRig, consumeInteract, input } from '../input/input'
 import { createPlayerController } from '../player/characterController'
 import { playerRig } from '../player/rig'
-import { applyCar, CAR_COLLIDER, CarModel, useCarParts } from './CarModel'
+import { CarModel } from './CarModel'
+import { applyCar, CAR_COLLIDER, useCarParts } from './carParts'
 import { COMPACT_CAR, createCar, forward, stepCar } from './dynamics'
 import { drive, useVehicleHud } from './vehicleStore'
 
@@ -116,7 +117,7 @@ export function DrivableCar({ x, z, yaw, paint = '#2b5d8a' }: Props) {
   return (
     <RigidBody ref={bodyRef} type="kinematicPosition" position={[x, 0.6, z]} rotation={[0, yaw, 0]} colliders={false}>
       <CuboidCollider ref={colliderRef} args={[...CAR_COLLIDER.halfExtents]} position={[0, CAR_COLLIDER.centreY, 0]} />
-      <CarModel parts={parts} paint={paint} />
+      <CarModel headlights parts={parts} paint={paint} />
     </RigidBody>
   )
 }

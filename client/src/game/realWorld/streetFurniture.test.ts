@@ -17,6 +17,16 @@ describe('motorway frontage', () => {
     expect(highway).toEqual({ ...normal, trunks: [], crowns: [], cones: [], benches: [] })
   })
 
+  it('leaves the crossing clear of poles and trees', () => {
+    const first = buildFurniture([chunk(avenue)]).trunks[0]!
+    const z = first.position[2]
+    const crossing = { ...avenue, id: 'cross', points: [-50, z, 70, z] }
+    const result = buildFurniture([{ ...chunk(avenue), roads: [avenue, crossing] }])
+    for (const item of [...result.poles, ...result.trunks]) {
+      expect(Math.abs(item.position[2] - z)).toBeGreaterThan(7)
+    }
+  })
+
   it('keeps footpaths and ordinary avenues in the pedestrian network', () => {
     const path: ChunkRoad = { ...avenue, id: 'w2', kind: 'footway' }
     const service: ChunkRoad = { ...avenue, id: 'w3', kind: 'service' }

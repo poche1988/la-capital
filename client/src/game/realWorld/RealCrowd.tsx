@@ -1,3 +1,4 @@
+import { StreetGeometry } from '../StreetKit'
 import { useFrame } from '@react-three/fiber'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { Color, Object3D, type InstancedMesh } from 'three'
@@ -110,9 +111,9 @@ export function RealCrowd({ chunks, stadiums, seed }: { chunks: readonly ChunkDa
         dummy.updateMatrix()
         mesh.setMatrixAt(i, dummy.matrix)
       }
-      place(legs.current, 0.45, 0.4, 0.9, 0.26)
-      place(torso.current, 1.2, 0.5, 0.7, 0.28)
-      place(head.current, 1.8, 0.3, 0.3, 0.3)
+      place(legs.current, 0.45, 1, 1, 1)
+      place(torso.current, 1.19, 1, 1, 1)
+      place(head.current, 1.59, 1, 1, 1)
     })
     for (const mesh of [legs, torso, head]) if (mesh.current) mesh.current.instanceMatrix.needsUpdate = true
   })
@@ -120,16 +121,16 @@ export function RealCrowd({ chunks, stadiums, seed }: { chunks: readonly ChunkDa
   return (
     <>
       <instancedMesh ref={legs} args={[undefined, undefined, MAX_NPCS]} castShadow frustumCulled={false}>
-        <boxGeometry />
-        <meshLambertMaterial />
+        <StreetGeometry name="Denim" />
+        <meshLambertMaterial vertexColors />
       </instancedMesh>
       <instancedMesh ref={torso} args={[undefined, undefined, MAX_NPCS]} castShadow frustumCulled={false}>
-        <boxGeometry />
-        <meshLambertMaterial />
+        <StreetGeometry name="Jacket" />
+        <meshLambertMaterial vertexColors />
       </instancedMesh>
       <instancedMesh ref={head} args={[undefined, undefined, MAX_NPCS]} castShadow frustumCulled={false}>
-        <boxGeometry />
-        <meshLambertMaterial />
+        <StreetGeometry name="Citizen" />
+        <meshLambertMaterial vertexColors />
       </instancedMesh>
     </>
   )

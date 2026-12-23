@@ -3,7 +3,13 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { validateManifest } from './validate.mjs'
+import { imageSize, validateManifest } from './validate.mjs'
+
+test('reads the Radiance resolution in Y then X order', () => {
+  const header = '#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n'
+  assert.deepEqual(imageSize(Buffer.from(header + '-Y 512 +X 1024\n')), { width: 1024, height: 512 })
+  assert.equal(imageSize(Buffer.from(header)), undefined)
+})
 
 const png = (w, h) => {
   const b = Buffer.alloc(32)

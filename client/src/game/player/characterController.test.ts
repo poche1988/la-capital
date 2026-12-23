@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { installCityGround } from '../realWorld/cityGround'
-import { CAR_COLLIDER } from '../vehicle/CarModel'
+import { CAR_COLLIDER } from '../vehicle/carParts'
 import { CHARACTER, createPlayerController } from './characterController'
 
 const HALF_HEIGHT = 0.45

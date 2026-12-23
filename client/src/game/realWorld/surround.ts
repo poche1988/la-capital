@@ -48,7 +48,7 @@ function addPalm(set: Surround, x: number, z: number, rng: () => number): void {
  * trees and palms through the gap exactly as in the real ground. Deterministic; `half` is the structure's
  * half-extent in the pitch-local frame ([along, across]).
  */
-export function stadiumSurround(frame: SurroundFrame, half: readonly [number, number]): Surround {
+export function stadiumSurround(frame: SurroundFrame, half: readonly [number, number], blocked?: (x: number, z: number) => boolean): Surround {
   const set: Surround = { trunks: [], crowns: [], cones: [], palmTrunks: [], fronds: [] }
   const [ex, ez] = half
   const n = 3.2
@@ -65,6 +65,7 @@ export function stadiumSurround(frame: SurroundFrame, half: readonly [number, nu
       if (norm(x, z, ex + 3, ez + 3) < 1 || norm(x, z, reachX, reachZ) > 1 || rng() < 0.2) continue
       const corner = Math.abs(x) / ex > 0.55 && Math.abs(z) / ez > 0.55
       const [wx, wz] = [frame.cx + x * cos + z * sin, frame.cz - x * sin + z * cos]
+      if (blocked?.(wx, wz)) continue
       if (rng() < (corner ? 0.5 : 0.25)) addPalm(set, wx, wz, rng)
       else addTree(set, wx, wz, rng)
     }

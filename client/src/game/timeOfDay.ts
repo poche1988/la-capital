@@ -48,7 +48,7 @@ const KEYS: readonly Key[] = [
   { hour: 7, elevation: 12, azimuth: 90, sun: '#ffcf9a', sunI: 2.0, sky: '#ffe2c4', ground: '#a88a6c', hemiI: 1.5, fog: '#f0d2b0', haze: 1.2, night: 0.1, rayleigh: 2 },
   { hour: 13, elevation: 68, azimuth: 180, sun: '#fff1d8', sunI: 2.6, sky: '#dbe9ff', ground: '#b09a80', hemiI: 1.8, fog: '#d9dccd', haze: 0.8, night: 0, rayleigh: 2.2 },
   { hour: 17.5, elevation: 24, azimuth: 262, sun: '#ffc27a', sunI: 2.5, sky: '#ffdcb4', ground: '#b08a68', hemiI: 1.6, fog: '#f1d0a6', haze: 1.1, night: 0, rayleigh: 2.2 },
-  { hour: 19, elevation: 6, azimuth: 278, sun: '#ff8a3c', sunI: 2.9, sky: '#ffb08a', ground: '#7a4a5c', hemiI: 1.25, fog: '#c98aa0', haze: 0.85, night: 0.25, rayleigh: 3 },
+  { hour: 19, elevation: 6, azimuth: 278, sun: '#ff8a3c', sunI: 2.9, sky: '#ffdfd2', ground: '#a28699', hemiI: 1.63, fog: '#d89184', haze: 0.64, night: 0.25, rayleigh: 3 },
   { hour: 20, elevation: -3, azimuth: 285, sun: '#d9608a', sunI: 0.9, sky: '#7a5a9a', ground: '#3c2a4a', hemiI: 0.95, fog: '#6a4a82', haze: 1.5, night: 0.75, rayleigh: 1.4 },
   { hour: 21.5, elevation: -14, azimuth: 295, sun: '#6f84c8', sunI: 0.7, sky: '#3a4a8a', ground: '#262640', hemiI: 1.5, fog: '#1f2547', haze: 1.1, night: 1, rayleigh: 0.4 },
   { hour: 24, elevation: -20, azimuth: 60, sun: '#6f84c8', sunI: 0.7, sky: '#3a4a8a', ground: '#262640', hemiI: 1.6, fog: '#1b2142', haze: 1.1, night: 1, rayleigh: 0.3 },

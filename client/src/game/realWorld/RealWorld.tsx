@@ -1,6 +1,8 @@
+import { Grove } from './Grove'
+import { Frontages } from './Frontages'
 import { CuboidCollider, RigidBody, TrimeshCollider, useRapier } from '@react-three/rapier'
 import { memo, useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace } from 'three'
+import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, SRGBColorSpace } from 'three'
 import { nightGlows } from '../timeOfDay'
 import { requestChunkBuild } from './chunkBuilder'
 import { toBufferGeometry, type BuiltChunk, type Exclusion } from './chunkBuild'
@@ -11,8 +13,8 @@ import { useQualitySettings } from '../quality/quality'
 import { Instances } from '../world/Instances'
 import { makeTriplanarMaterial } from './triplanar'
 import { fetchChunk } from './chunkStore'
-import { buildAreas, GRASS_TILE } from './areas'
-import { buildTrees } from './trees'
+import { buildAreas } from './areas'
+import { buildTrees, nearRoad } from './trees'
 import { type MeshData } from './mesh'
 import { facadeMaterial } from './facades'
 import { buildFurniture } from './streetFurniture'
@@ -20,32 +22,6 @@ import { stadiumExclusions, stadiumModel, type Sign } from './stadiums'
 import type { ChunkData, WorldIndex } from './types'
 
 const CHECK_INTERVAL_MS = 500
-
-/** Grey speckle texture, tinted by vertex colours / material colour; makes flat grass read as turf. */
-function makeGrassTexture(): CanvasTexture {
-  const size = 128
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = size
-  const ctx = canvas.getContext('2d')
-  if (ctx) {
-    ctx.fillStyle = '#d6d6d6'
-    ctx.fillRect(0, 0, size, size)
-    let seed = 12345
-    const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-    for (let i = 0; i < 2600; i++) {
-      const v = 150 + Math.floor(rnd() * 105)
-      ctx.fillStyle = `rgba(${v},${v},${v},0.55)`
-      ctx.fillRect(rnd() * size, rnd() * size, 1 + rnd() * 2, 1 + rnd() * 3)
-    }
-  }
-  const t = new CanvasTexture(canvas)
-  t.wrapS = t.wrapT = RepeatWrapping
-  t.colorSpace = SRGBColorSpace
-  t.anisotropy = 4
-  return t
-}
-
-
 
 function toGeometry(data: MeshData & { uvs?: Float32Array; bays?: Float32Array }): BufferGeometry {
   const g = new BufferGeometry()
@@ -60,12 +36,14 @@ function toGeometry(data: MeshData & { uvs?: Float32Array; bays?: Float32Array }
 
 /** Shared PBR materials for the chunk meshes (created once, reused by every chunk). */
 const materials = {
+  grass: makeTriplanarMaterial({ name: 'aerial_grass_rock', tileSize: 3.5, brightness: 3.6, normalStrength: 0.64, vertexColors: true }),
+  ground: makeTriplanarMaterial({ name: 'aerial_grass_rock', tileSize: 3.5, brightness: 1.08, normalStrength: 0.42 }),
   get facade() {
     return facadeMaterial()
   },
   roof: makeTriplanarMaterial({ name: 'brick_wall_001', tileSize: 1.6, brightness: 3.4, vertexColors: true }),
-  asphalt: makeTriplanarMaterial({ name: 'asphalt_02', tileSize: 3.5, brightness: 1.9, vertexColors: true }),
-  sidewalk: makeTriplanarMaterial({ name: 'rough_concrete', tileSize: 2.5, brightness: 1.7, vertexColors: true }),
+  asphalt: makeTriplanarMaterial({ name: 'asphalt_02', tileSize: 4.4, brightness: 1.17, roughness: 0.76, normalStrength: 0.42, vertexColors: true }),
+  sidewalk: makeTriplanarMaterial({ name: 'rough_concrete', tileSize: 2.5, brightness: 2.3, normalStrength: 0.65, vertexColors: true }),
 }
 
 /** Lamp heads brighten and light pools appear as night falls (driven by the time-of-day clock, no React state). */
@@ -73,7 +51,7 @@ const lampHead = new MeshStandardMaterial({ emissive: '#ffd08a', emissiveIntensi
 const lampPool = new MeshBasicMaterial({ map: glowTexture(), color: '#ffc477', transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 })
 nightGlows.push({ target: lampHead as unknown as Record<string, unknown>, prop: 'emissiveIntensity', base: 0.5, gain: 6 }, { target: lampPool as unknown as Record<string, unknown>, prop: 'opacity', base: 0, gain: 0.5 })
 
-for (const [mat, f] of [[materials.sidewalk, -2], [materials.asphalt, -3]] as const) {
+for (const [mat, f] of [[materials.grass, -1], [materials.sidewalk, -2], [materials.asphalt, -3]] as const) {
   mat.side = 2
   mat.polygonOffset = true
   mat.polygonOffsetFactor = f
@@ -102,6 +80,7 @@ const ChunkMesh = memo(function ChunkMesh({ chunk, exclusions, chunkSize, bounda
     <>
       {hasBuildings && (
         <>
+          <Frontages balconies={built.balconies} shops={built.shops} />
           <mesh geometry={built.facades} material={materials.facade} castShadow receiveShadow />
           <mesh geometry={built.roofs} material={materials.roof} castShadow receiveShadow />
         </>
@@ -122,6 +101,8 @@ const paintMaterial = new MeshLambertMaterial({ vertexColors: true, side: 2, pol
 
 function wrap(b: BuiltChunk) {
   return {
+    balconies: b.balconies,
+    shops: b.shops,
     facades: toBufferGeometry(b.facades),
     roofs: toBufferGeometry(b.roofs),
     roads: toBufferGeometry(b.roads),
@@ -132,7 +113,7 @@ function wrap(b: BuiltChunk) {
 }
 
 /** Parks, grass, water and trees for the loaded chunks. */
-function Terrain({ chunks, chunkSize, grass }: { chunks: readonly ChunkData[]; chunkSize: number; grass: CanvasTexture }) {
+function Terrain({ chunks, chunkSize }: { chunks: readonly ChunkData[]; chunkSize: number }) {
   const built = useMemo(() => {
     const areas = new Map<string, ChunkData['areas'][number]>()
     for (const c of chunks) for (const a of c.areas) areas.set(a.id, a)
@@ -143,21 +124,10 @@ function Terrain({ chunks, chunkSize, grass }: { chunks: readonly ChunkData[]; c
   return (
     <>
       <mesh geometry={built.land} receiveShadow>
-        <meshLambertMaterial vertexColors side={2} map={grass} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
+        <primitive object={materials.grass} attach="material" />
       </mesh>
       <mesh geometry={built.water} material={waterMaterial()} receiveShadow />
-      <Instances items={built.trees.trunks} castShadow>
-        <cylinderGeometry args={[0.5, 0.6, 1, 6]} />
-        <meshLambertMaterial />
-      </Instances>
-      <Instances items={built.trees.crowns} castShadow>
-        <icosahedronGeometry args={[0.5, 1]} />
-        <meshLambertMaterial flatShading />
-      </Instances>
-      <Instances items={built.trees.cones} castShadow>
-        <coneGeometry args={[0.5, 1, 7]} />
-        <meshLambertMaterial flatShading />
-      </Instances>
+      <Grove trees={built.trees} />
       <Instances items={built.furniture.poles} castShadow>
         <cylinderGeometry args={[0.5, 0.6, 1, 8]} />
         <meshStandardMaterial roughness={0.6} metalness={0.5} />
@@ -178,18 +148,7 @@ function Terrain({ chunks, chunkSize, grass }: { chunks: readonly ChunkData[]; c
         <boxGeometry args={[1, 1, 1]} />
         <meshStandardMaterial roughness={0.8} />
       </Instances>
-      <Instances items={built.furniture.trunks} castShadow>
-        <cylinderGeometry args={[0.5, 0.6, 1, 6]} />
-        <meshLambertMaterial />
-      </Instances>
-      <Instances items={built.furniture.crowns} castShadow>
-        <icosahedronGeometry args={[0.5, 1]} />
-        <meshLambertMaterial flatShading />
-      </Instances>
-      <Instances items={built.furniture.cones} castShadow>
-        <coneGeometry args={[0.5, 1, 7]} />
-        <meshLambertMaterial flatShading />
-      </Instances>
+      <Grove trees={built.furniture} />
     </>
   )
 }
@@ -246,7 +205,7 @@ function SignBoard({ sign }: { sign: Sign }) {
   )
 }
 
-function Stadiums({ index }: { index: WorldIndex }) {
+function Stadiums({ index, chunks }: { index: WorldIndex; chunks: readonly ChunkData[] }) {
   const models = useMemo(() => index.stadiums.map(stadiumModel), [index])
   const solids = useMemo(() => models.flatMap((m) => m.solids), [models])
   const flats = useMemo(() => models.flatMap((m) => m.flats), [models])
@@ -257,7 +216,12 @@ function Stadiums({ index }: { index: WorldIndex }) {
   const colliders = useMemo(() => models.flatMap((m) => m.colliders), [models])
   const signs = useMemo(() => models.flatMap((m) => m.signs), [models])
   const green = useMemo(() => {
-    const all = models.flatMap((m) => (m.surround ? [m.surround] : []))
+    const grid = new Map(chunks.map((c) => [c.cx + ',' + c.cz, c]))
+    const blocked = (x: number, z: number) => {
+      const c = grid.get(Math.floor(x / index.chunkSize) + ',' + Math.floor(z / index.chunkSize))
+      return !c || nearRoad(c, x, z, 1)
+    }
+    const all = models.flatMap((m) => (m.surround ? [m.surround(blocked)] : []))
     return {
       trunks: all.flatMap((v) => v.trunks),
       crowns: all.flatMap((v) => v.crowns),
@@ -265,24 +229,13 @@ function Stadiums({ index }: { index: WorldIndex }) {
       palmTrunks: all.flatMap((v) => v.palmTrunks),
       fronds: all.flatMap((v) => v.fronds),
     }
-  }, [models])
+  }, [models, chunks, index.chunkSize])
   return (
     <>
-      <Instances items={green.trunks} castShadow>
-        <cylinderGeometry args={[0.5, 0.6, 1, 6]} />
-        <meshLambertMaterial />
-      </Instances>
+      <Grove trees={green} />
       <Instances items={green.palmTrunks} castShadow>
         <cylinderGeometry args={[0.4, 0.55, 1, 6]} />
         <meshLambertMaterial />
-      </Instances>
-      <Instances items={green.crowns} castShadow>
-        <icosahedronGeometry args={[0.5, 1]} />
-        <meshLambertMaterial flatShading />
-      </Instances>
-      <Instances items={green.cones} castShadow>
-        <coneGeometry args={[0.5, 1, 7]} />
-        <meshLambertMaterial flatShading />
       </Instances>
       <Instances items={green.fronds} castShadow>
         <boxGeometry />
@@ -320,7 +273,7 @@ export function RealWorld({ index, onChunks }: { index: WorldIndex; onChunks?: (
   const [chunks, setChunks] = useState<ChunkData[]>([])
   const { chunkRadius } = useQualitySettings()
   const exclusions = useMemo(() => stadiumExclusions(index.stadiums), [index])
-  const grass = useMemo(() => makeGrassTexture(), [])
+
   /** Visual grass plane covering the whole chunk grid plus a margin. */
   const ground = useMemo(() => {
     const xs = index.chunks.map((c) => c.cx)
@@ -328,11 +281,8 @@ export function RealWorld({ index, onChunks }: { index: WorldIndex; onChunks?: (
     const [x0, x1] = [Math.min(...xs) * index.chunkSize, (Math.max(...xs) + 1) * index.chunkSize]
     const [z0, z1] = [Math.min(...zs) * index.chunkSize, (Math.max(...zs) + 1) * index.chunkSize]
     const size = Math.max(x1 - x0, z1 - z0) + 4000
-    const texture = grass.clone()
-    texture.needsUpdate = true
-    texture.repeat.set(size / GRASS_TILE, size / GRASS_TILE)
-    return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, size, texture }
-  }, [grass, index])
+    return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, size }
+  }, [index])
 
   useEffect(() => {
     let current: string | null = null
@@ -367,10 +317,10 @@ export function RealWorld({ index, onChunks }: { index: WorldIndex; onChunks?: (
     <>
       <mesh rotation-x={-Math.PI / 2} position={[ground.cx, -0.02, ground.cz]} receiveShadow>
         <planeGeometry args={[ground.size, ground.size]} />
-        <meshLambertMaterial color="#7d8660" map={ground.texture} />
+        <primitive object={materials.ground} attach="material" />
       </mesh>
-      <Stadiums index={index} />
-      <Terrain chunks={chunks} chunkSize={index.chunkSize} grass={grass} />
+      <Stadiums index={index} chunks={chunks} />
+      <Terrain chunks={chunks} chunkSize={index.chunkSize} />
       {chunks.map((c) => (
         <ChunkMesh key={c.id} chunk={c} exclusions={exclusions} chunkSize={index.chunkSize} {...(index.boundary ? { boundary: index.boundary } : {})} />
       ))}

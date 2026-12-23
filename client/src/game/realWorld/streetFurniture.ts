@@ -2,7 +2,7 @@ import { createRng, deriveSeed } from '../world/rng'
 import type { Box } from '../world/types'
 import { hashString } from './mesh'
 import { isPedestrianRoute } from './pedestrianRoutes'
-import { addTree } from './trees'
+import { addTree, nearRoad } from './trees'
 import type { ChunkData, RoadKind } from './types'
 
 export interface Furniture {
@@ -59,7 +59,13 @@ export function buildFurniture(chunks: readonly ChunkData[]): Furniture {
         else cells.set(key, [b.footprint])
       }
   }
-  const blocked = (x: number, z: number): boolean =>
+  // Avoid planting trees on the cross street at intersections.
+  const grid = new Map(chunks.map((chunk) => [chunk.cx + ',' + chunk.cz, chunk]))
+  const onRoad = (x: number, z: number) => {
+    const chunk = grid.get(Math.floor(x / 250) + ',' + Math.floor(z / 250))
+    return chunk && nearRoad(chunk, x, z, 0.35)
+  }
+  const blocked = (x: number, z: number): boolean => onRoad(x, z) ||
     (cells.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? []).some((fp) => insidePolygon(fp, x, z))
 
   for (const road of roads.values()) {
