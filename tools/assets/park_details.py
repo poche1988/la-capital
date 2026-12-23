@@ -148,3 +148,63 @@ def annexes():
         finish('ArenaWing'+str(index))
 
 annexes()
+
+# Surveyed monuments (positions from OSM nodes in park.py). Generic, non-portrait figures; sizes are interpretations.
+granite='8f8a84'
+plinth='6b6762'
+bronze='4d5a48'
+bronze_dark='3a4336'
+
+def figure(y0,s,raised=True):
+    """A standing bronze figure in a long coat, facing +z; s is the scale (1 = 1.8 m)."""
+    for side in [-1,1]:
+        beam((side*.11*s,y0,0),(side*.1*s,y0+.92*s,0),.085*s,bronze_dark,6)
+        block(bronze_dark,side*.11*s,y0+.04*s,.06*s,.13*s,.08*s,.3*s)
+    loft(bronze,[(y0+.38*s,.31*s,.22*s,0,0),(y0+.9*s,.26*s,.17*s,0,0),(y0+1.42*s,.25*s,.15*s,0,0),(y0+1.5*s,.12*s,.1*s,0,0)],12)
+    oval(bronze,0,y0+1.62*s,0,.075*s,.07*s,.075*s,8)
+    oval(bronze,0,y0+1.74*s,.01*s,.105*s,.125*s,.115*s,10)
+    sh=y0+1.4*s
+    beam((-.27*s,sh,0),(-.33*s,sh-.55*s,.05*s),.06*s,bronze,6)
+    if raised:beam((.27*s,sh,0),(.42*s,sh+.42*s,.3*s),.06*s,bronze,6)
+    else:beam((.27*s,sh,0),(.3*s,sh-.5*s,.12*s),.06*s,bronze,6)
+
+def monument():
+    block(plinth,0,.25,0,4.6,.5,4.6,.04)
+    block(granite,0,.7,0,3.6,.4,3.6,.04)
+    block(granite,0,2.5,0,2.5,3.2,2.5,.05)
+    block(plinth,0,4.2,0,2.95,.3,2.95,.06)
+    block(bronze,0,2.3,1.27,1.3,.85,.05)
+    for side in [-1,1]:block(bronze_dark,side*1.2,1.05,1.2,.3,.3,.3,.05)
+    figure(4.35,1.55)
+    finish('Monument')
+
+def bust():
+    block(plinth,0,.12,0,1.0,.24,1.0,.03)
+    block(granite,0,.95,0,.6,1.5,.6,.03)
+    block(plinth,0,1.76,0,.76,.14,.76,.03)
+    block(bronze,0,1.25,.31,.34,.22,.02)
+    oval(bronze,0,1.98,0,.3,.17,.17,12)
+    beam((0,2.05,0),(0,2.2,.01),.07,bronze,8)
+    oval(bronze,0,2.33,.02,.12,.15,.13,10)
+    finish('Bust')
+
+def bandstand():
+    # Octagonal raised glorieta with eight cast-iron columns, a railing and a zinc roof.
+    loft(granite,[(0,5.3,5.3,0,0),(1.0,5.3,5.3,0,0),(1.0,5.45,5.45,0,0),(1.12,5.45,5.45,0,0)],8,soft=False)
+    for k in range(4):block(granite,0,.15+k*.25,5.45+.35*(3-k),2.4,.3+k*.25,.4)
+    top=[(5.0*cos(i*pi/4+pi/8),5.0*sin(i*pi/4+pi/8)) for i in range(8)]
+    for i,(x,z) in enumerate(top):
+        beam((x,1.12,z),(x,4.3,z),.13,'ece8df',8)
+        u,v=top[(i+1)%8]
+        if i!=1:
+            for y in [1.3,2.05]:beam((x,y,z),(u,y,v),.035,ash,4)
+            for k in range(1,8):
+                t=k/8
+                beam((x+(u-x)*t,1.3,z+(v-z)*t),(x+(u-x)*t,2.05,z+(v-z)*t),.02,ash,4)
+        beam((x,4.3,z),(u,4.3,v),.09,'ece8df',5)
+    loft('5d6a70',[(4.25,5.75,5.75,0,0),(4.45,5.75,5.75,0,0),(6.3,.35,.35,0,0),(6.9,.06,.06,0,0)],8,soft=False)
+    finish('Bandstand')
+
+monument()
+bust()
+bandstand()

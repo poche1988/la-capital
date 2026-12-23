@@ -6,6 +6,10 @@ export interface ChunkBuilding {
   readonly footprint: readonly number[]
   readonly height: number
   readonly kind: string
+  /** 'ov': footprint from Overture Maps (absent: OpenStreetMap). */
+  readonly src?: 'ov'
+  /** 1: the height is an estimate (no height or floor count in the source data). */
+  readonly est?: 1
 }
 
 export type RoadKind = 'primary' | 'secondary' | 'residential' | 'service' | 'footway'
@@ -44,6 +48,8 @@ export interface ChunkData {
   readonly roads: readonly ChunkRoad[]
   readonly areas: readonly ChunkArea[]
   readonly trees: readonly ChunkTree[]
+  /** Overture Maps release merged into this chunk; real footprints cover it, so no procedural infill is added. */
+  readonly overture?: string
 }
 
 export interface StadiumInfo {

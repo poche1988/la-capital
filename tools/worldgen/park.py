@@ -205,6 +205,27 @@ for id,model in [(1944389514,'Jets'),(1982910418,'Ceramic'),(1982910493,'Basin')
     place(model,p.x,p.y)
 ride=poly(objects[496330434]).centroid
 place('Wings',ride.x,ride.y)
+# Surveyed monuments: OSM memorial and artwork nodes, each at its mapped point and facing the nearest path.
+# The point is real; pedestal sizes and the generic bronze figures are interpretations, not portraits.
+statues={1988485787:'Monument',3978356652:'Monument',9421185100:'Monument',3644920917:'Statue',
+         2565724538:'Bust',5284504005:'Bust',6326538407:'Bust',9421185101:'Bust',9421200598:'Bust',
+         9421200609:'Bust',9421200611:'Bust',6050090468:'Bust',1982900585:'Bandstand'}
+footprint={'Monument':3.4,'Statue':1.6,'Bust':.9,'Bandstand':5.6}
+memorials=[]
+memorialBlock=union_all([water,lanes,walls])
+for id,model in statues.items():
+    a=objects.get(id)
+    if not a or a['type']!='node':continue
+    p=pt(a)
+    if not zone.buffer(25).contains(p) or not bounds.contains(p):continue
+    base=p.buffer(footprint[model])
+    if base.intersects(memorialBlock):
+        # Never nudge a surveyed point: leave it out and report it.
+        print('Monument skipped, base overlaps a street, water or building:',id,a['tags'].get('name'))
+        continue
+    face=nearest_angle(p,lake.centroid) if paths.buffer(.5).contains(p) else nearest_angle(p,paths)
+    place(model,p.x,p.y,face)
+    memorials.append(base)
 # Two pedal boats on demonstrably navigable, open parts of the water.
 for f in [.12,.32,.61,.85]:
     point=lake.exterior.interpolate(f,normalized=True)
@@ -218,14 +239,14 @@ for x in range(-2622,-2603,3):
         if terrace.contains(Point(x,z).buffer(1.23)):place('Table',x,z)
 # Place benches and lights along the surveyed path network only.
 props=[]
-propBlock=union_all([water,lanes,walls])
+propBlock=union_all([water,lanes,walls,*memorials])
 for a in nodes:
     p=pt(a)
     if not zone.contains(p):continue
     name='Bench' if a['tags'].get('amenity')=='bench' else 'Lamp' if a['tags'].get('highway')=='street_lamp' else None
     if name and p.distance(lake)<90 and p.distance(heritage)>1 and not p.buffer(1).intersects(propBlock):
         place(name,p.x,p.y,nearest_angle(p,lake));props.append(p)
-blocked=union_all([heritage.buffer(.6),water,lanes,walls,paths,track,sport,grounds,newbery])
+blocked=union_all([heritage.buffer(.6),*memorials,water,lanes,walls,paths,track,sport,grounds,newbery])
 for i in range(0,int(lake.exterior.length),12):
     p=lake.exterior.interpolate(i)
     near=nearest_points(p,paths)[1]
@@ -254,7 +275,7 @@ for name,gap in [('Rose',3.2),('Hedge',3.7)]:
                         place(name,q.x,q.y,a);props.append(q)
 
 # Validate the entire projected crown (also covers the trunk and billboard).
-obstructions=union_all([blocked, *[Point(v[i],v[i+1]).buffer(3.65) for k,v in result["models"].items() if k in ["Basin","Ceramic"] for i in range(0,len(v),4)],course,club,shore,ride.buffer(17),*[p.buffer(1.35) for p in towers+props]])
+obstructions=union_all([blocked,*memorials, *[Point(v[i],v[i+1]).buffer(3.65) for k,v in result["models"].items() if k in ["Basin","Ceramic"] for i in range(0,len(v),4)],course,club,shore,ride.buffer(17),*[p.buffer(1.35) for p in towers+props]])
 plant=grass.difference(obstructions).intersection(zone)
 median=orono.buffer(10).difference(obstructions)
 index={}
@@ -307,6 +328,7 @@ def assert_clear(label,items,mask):
     assert not bad,label
 crowns=[Point(x,z).buffer(r) for x,z,k,r,yaw in result['tree']]
 assert_clear('Tree envelopes',crowns,obstructions)
+assert_clear('Monuments',memorials,union_all([water,lanes,walls]))
 assert_clear('Floodlights',[p.buffer(1.15) for p in towers],towerBlock)
 assert_clear('Building envelopes',[*kept.values(),*monuments],union_all([water,lanes,track]))
 print('Trees',len(crowns),'Palms',sum(t[2]==2 for t in result['tree']),'hidden',len(result['hide']),'landmarks',len(features))
@@ -315,6 +337,8 @@ print('Props',{k:len(v)//4 for k,v in result['models'].items()})
 print('Area',[(k,len(v)//6) for k,v in result['layers'].items()])
 print('Surface data',lake.area,'m2',len(mun),'parcels')
 write(cache/'features.json',features)
+# Park outline for the Overture merge: nothing machine-detected is added inside.
+write(cache/'zone.json',[ring(g.exterior) for g in get_parts(zone) if g.geom_type=='Polygon'])
 write(cache/'layout.json',result)
 
 assert len(mun)==17 and len(chunks)==64 and len(crowns)>500

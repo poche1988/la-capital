@@ -1,5 +1,5 @@
 import { FlowerCalendar } from './FlowerCalendar'
-import { CuboidCollider, RigidBody } from '@react-three/rapier'
+import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier'
 import { useGLTF } from '@react-three/drei'
 import { useLoader } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
@@ -218,6 +218,21 @@ function populate(layout: Layout, scenes: Group[], far: number) {
   }
 }
 
+/** Solid bases for the surveyed monuments: pedestals as boxes, the bandstand platform as a cylinder. */
+const MONUMENT_BOXES: Record<string, [number, number, number]> = { Monument: [1.8, 2.2, 1.8], Bust: [0.35, 1.1, 0.35] }
+
+function monumentColliders(layout: Layout) {
+  const out = []
+  for (const [name, half] of Object.entries(MONUMENT_BOXES)) {
+    const v = layout.models[name] ?? []
+    for (let j = 0; j < v.length; j += 4)
+      out.push(<CuboidCollider key={name + j} position={[v[j]!, half[1], v[j + 1]!]} rotation={[0, v[j + 2]!, 0]} args={half} />)
+  }
+  const b = layout.models.Bandstand ?? []
+  for (let j = 0; j < b.length; j += 4) out.push(<CylinderCollider key={'Bandstand' + j} position={[b[j]!, 0.56, b[j + 1]!]} args={[0.56, 5.3]} />)
+  return out
+}
+
 export function Park() {
   const { fogFar } = useQualitySettings()
   const models = useGLTF(urls, false, true)
@@ -257,6 +272,7 @@ export function Park() {
             )
           }),
         )}
+        {monumentColliders(layout)}
       </RigidBody>
     </>
   )

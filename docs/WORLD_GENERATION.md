@@ -55,7 +55,7 @@ The generator deduplicates features per layer and checks for a nonempty grid, El
 
 ## Block infill (client, `game/realWorld/infill.ts`)
 
-OSM maps only part of Rosario's buildings. Each chunk fills empty street frontage with lots of 1–3 × 8.66 m ("10 varas"), 14–30 m deep, flush with the sidewalk, skipping roads/sidewalks, mapped buildings, parks, water, stadium surroundings and anything outside the boundary. Deterministic (seeded by road id); a lot belongs to the chunk holding its centre. They use the same facade atlas, roofs and trimesh colliders as mapped buildings (kind `infill`).
+OSM maps only part of Rosario's buildings. The missing footprints now come from Overture Maps (see [OVERTURE.md](OVERTURE.md)); chunks carrying an `overture` release get no procedural infill. Only chunks without Overture data (none in the current release) fall back to infill: each such chunk fills empty street frontage with lots of 1–3 × 8.66 m ("10 varas"), 14–30 m deep, flush with the sidewalk, skipping roads/sidewalks, mapped buildings, parks, water, stadium surroundings and anything outside the boundary. Deterministic (seeded by road id); a lot belongs to the chunk holding its centre. They use the same facade atlas, roofs and trimesh colliders as mapped buildings (kind `infill`).
 
 ## Streaming and memory
 
