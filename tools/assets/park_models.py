@@ -159,6 +159,7 @@ try:
     bpy.context.window.scene=stage
     props()
     architecture()
+    exec(Path(__file__).with_name('park_details.py').read_text(encoding='utf-8-sig'))
     bpy.ops.export_scene.gltf(filepath=str(cache/'park.glb'),use_active_scene=True,export_format='GLB',
         export_materials='NONE',export_vertex_color='ACTIVE',export_all_vertex_colors=True,
         export_cameras=False,export_lights=False,export_animations=False)

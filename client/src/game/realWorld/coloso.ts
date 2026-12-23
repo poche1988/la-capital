@@ -7,7 +7,7 @@ import { buildCornerDoor, DEFAULT_CORNER_DOOR, tunnelStart, type CornerDoorConfi
  *  - South end: Popular Sur lower tier + Diego Maradona upper tier.
  *  - East side: Este baja + Maxi Rodriguez upper tier.
  *  - West side: Gerardo Tata Martino stand under La Visera roof, with pitch-level VIP boxes (2025).
- * The pitch runs north-south. EVERY MEASUREMENT BELOW IS AN ESTIMATE (see docs/COLOSO.md) except the pitch
+ * The pitch runs north-south. EVERY MEASUREMENT BELOW IS AN ESTIMATE (see docs/PARK.md) except the pitch
  * (taken from the OSM pitch ring, about 105 x 70 m).
  */
 
@@ -97,10 +97,10 @@ const RED_DARK = '#861c22'
 export const COLOSO_STANDS: Readonly<Record<Compass, StandSpec>> = {
   north: {
     margin: 8,
-    spanExtra: 11,
+    spanExtra: 6,
     lower: { steps: 15, run: 0.9, rise: 0.55 },
     concourse: { depth: 3, raise: 2 },
-    upper: { steps: 26, run: 0.8, rise: 0.78 },
+    upper: { steps: 26, run: 0.58, rise: 0.78 },
     buttressEvery: 10,
     // Messi: five sections, two cuts per end.
     silhouette: { centerWidth: 0.3, cuts: [{ width: 0.175, dropRows: 4 }, { width: 0.175, dropRows: 4 }] },
@@ -108,17 +108,18 @@ export const COLOSO_STANDS: Readonly<Record<Compass, StandSpec>> = {
   },
   south: {
     margin: 8,
-    spanExtra: 6,
+    spanExtra: 1,
     lower: { steps: 17, run: 0.85, rise: 0.5 },
-    concourse: { depth: 4, raise: 3 },
-    upper: { steps: 22, run: 0.85, rise: 0.76 },
+    concourse: { depth: 2, raise: 3 },
+    upper: { steps: 22, run: 0.49, rise: 0.76 },
     buttressEvery: 14,
+    signs: { upper: '10', crown: 'MARADONA' },
     // Maradona: five sections, two cuts per end.
     silhouette: { centerWidth: 0.3, cuts: [{ width: 0.175, dropRows: 3 }, { width: 0.175, dropRows: 3 }] },
   },
   east: {
     margin: 7,
-    spanExtra: 4,
+    spanExtra: -6,
     lower: { steps: 17, run: 0.85, rise: 0.58 },
     concourse: { depth: 2.5, raise: 2.5 },
     upper: { steps: 24, run: 0.8, rise: 0.8 },
@@ -136,16 +137,16 @@ export const COLOSO_STANDS: Readonly<Record<Compass, StandSpec>> = {
   west: {
     margin: 7,
     spanExtra: 2,
-    lower: { steps: 13, run: 1.0, rise: 0.6 },
+    lower: { steps: 13, run: 1.63, rise: 0.6 },
   },
 }
 
 /** Progressive corners of the continuous lower ring (fictional, configurable). */
 export const COLOSO_CORNER = {
   /** Radius of the front face of the progressive turn, metres. */
-  radius: 14,
+  radius: 18,
   /** Wedge segments in each 90-degree turn (odd: the middle one holds the passage). */
-  segments: 5,
+  segments: 9,
   steps: 13,
   door: DEFAULT_CORNER_DOOR as CornerDoorConfig,
 } as const
@@ -168,8 +169,8 @@ export const COLOSO_WEST = {
   pitchBoxOffset: 4.4,
   /** Roof slab, its underside colour, and how far it reaches over the top rows (towards the pitch) and behind the boxes. */
   roofThickness: 0.7,
-  roofFrontOverhang: 4,
-  roofBackOverhang: 1.5,
+  roofFrontOverhang: 10,
+  roofBackOverhang: 5,
   /** Dark fascia band on the front edge of the roof, carrying the name. */
   fasciaHeight: 1.5,
   fasciaText: 'CLUB LA LEPRA  ·  ESTADIO EL COLOSO',
@@ -377,9 +378,13 @@ export function colosoStands(ctx: ColosoContext): void {
             box(endDepth + 0.9, endDepth + 2.4, 0, topY * 0.82, sp - 0.6, sp + 0.6, CONCRETE_OLD)
           }
         }
+        // Keep collisions inside each stepped section instead of extending the centre out to the corners.
+        const [a,b] = sign > 0 ? [low.endDepth, endDepth + .7] : [-endDepth - .7, -low.endDepth]
+        if (axis === 'z') collide(sec.a, sec.b, topY, a, b)
+        else collide(a, b, topY, sec.a, sec.b)
         if (sec.level === 0) up = { endDepth, topY }
       }
-      colliderBox(low.endDepth, up.endDepth, up.topY)
+
       top = up.topY
       end = up.endDepth + 0.9
 
@@ -445,6 +450,11 @@ export function colosoStands(ctx: ColosoContext): void {
       box(roofFront, roofBack, roofY, roofY + 0.35, -spanHalf, spanHalf, '#7a5640')
       box(roofFront, roofBack, roofY + 0.35, roofY + w.roofThickness, -spanHalf, spanHalf, '#8c8f95')
       box(roofFront - 0.25, roofFront, roofY - 0.2, roofY + w.fasciaHeight - 0.2, -spanHalf, spanHalf, '#141414')
+      // White, radial-looking panel seams along La Visera.
+      for (let i=0;i<=w.boxes;i++) {
+        const s=-spanHalf+2*spanHalf*i/w.boxes
+        box(roofFront,roofBack,roofY+w.roofThickness,roofY+w.roofThickness+.16,s-.08,s+.08,'#d5d4cf')
+      }
       // Rear wall and a column line holding the back of the roof.
       box(d1, d1 + 0.6, 0, roofY, -spanHalf, spanHalf, CONCRETE)
       for (let sp = -spanHalf + 2; sp <= spanHalf; sp += 12) box(d1 + 0.6, d1 + 1.4, 0, roofY + 0.4, sp - 0.4, sp + 0.4, '#4a4d54')

@@ -8,11 +8,14 @@ const coloso = { id: 'w462624889', x: 49, z: 2340, pitch: [49 - 52.5, 2340 - 35,
 describe('El Coloso', () => {
   const model = stadiumModel(coloso)
   it('writes 1974, 10 and the name on the north stand', () => {
-    expect(model.signs.map((s) => s.text).filter((t) => !t.startsWith('CLUB')).sort()).toEqual(['10', '1974', 'LIONEL MESSI'])
+    expect(model.signs.map((s) => s.text).filter((t) => !t.startsWith('CLUB')).sort()).toEqual(['10', '10', '1974', 'LIONEL MESSI', 'MARADONA'])
     expect(model.signs.some((s) => s.text.includes('LA LEPRA'))).toBe(true)
   })
-  it('keeps every sign on the north side of the pitch, facing it', () => {
-    for (const s of model.signs.filter((x) => !x.text.startsWith('CLUB'))) {
+  it('faces both 10s and names toward the field', () => {
+    const south = model.signs.filter(s => s.position[2] > 2380)
+    expect(south.map(s => s.text)).toEqual(['10','MARADONA'])
+    for (const s of south) expect(Math.cos(s.yaw)).toBeLessThan(-.9)
+    for (const s of model.signs.filter((x) => !x.text.startsWith('CLUB') && !south.includes(x))) {
       expect(s.position[2]).toBeLessThan(2340 - 40)
       // Normal of a yawed plane is (sin yaw, cos yaw): it must point south, toward the pitch centre.
       expect(Math.cos(s.yaw)).toBeGreaterThan(0.9)

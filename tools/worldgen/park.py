@@ -82,7 +82,13 @@ from shapely import prepare, contains_xy, STRtree
 rng=random.Random(717)
 
 # Retain the existing city centrelines. Subdivide only the visual surfaces.
-water=[lake]
+pools=[poly(objects[k]) for k in (186988261,384913947)]
+arena=poly(objects[186988177])
+calendar=poly(objects[511137517])
+columns=LineString(coords(objects[511137510]))
+annexes=[poly(objects[k]) for k in (1378184756,1378184764,1216889469,188074807)]
+heritage=union_all([*annexes,arena,calendar,columns.buffer(.9),*[p.buffer(1.8) for p in pools]])
+water=[lake,*pools]
 pitches=[]
 lawns=[]
 tracks=[]
@@ -119,6 +125,17 @@ def layer(name,g):
     result['layers'][name]=tris
 shore=lake.buffer(1.15,quad_segs=3).difference(lake)
 layer('water',water)
+layer('calendarLawn', calendar)
+layer('apron',stadium.difference(poly(objects[187023737]).buffer(3)).difference(lanes.buffer(.65)).difference(arena))
+layer('tiles',union_all([p.buffer(1.7).difference(p) for p in pools]).difference(lanes))
+nearby=[r for r in roads.values() if r['kind']!='footway' and LineString(pairs(r['points'])).distance(stadium)<25]
+assert all(g.disjoint(lanes) and g.disjoint(water) for g in annexes)
+survey={'annexes':[ring(g.exterior) for g in annexes],'arena':ring(arena.exterior),'pools':[ring(p.exterior) for p in pools],
+        'calendar':ring(calendar.exterior),'columns':ring(columns)}
+write(cache/'survey.json',survey)
+write(Path('client/src/game/realWorld/colosoRoads.json'),[{'id':r['id'],'points':r['points'],'width':r['width']} for r in nearby])
+print('Arena and pool clearance',arena.distance(lanes),water.intersection(arena).area,[p.distance(lanes) for p in pools])
+assert not arena.intersects(lanes) and all(not p.intersects(lanes) for p in pools)
 layer('shore',shore)
 # Cut a real hole for every water body. Include both island lawns.
 dry=grass.difference(union_all([water,shore,garden,sport,dirt,newbery,paths,lanes]))
@@ -151,12 +168,14 @@ for a in ways:
             if not shape.intersects(lanes) and not shape.intersects(track) and not shape.intersects(water):
                 monuments.append(feature(a['id'],'Stand',8.0))
 result['footprints']=[f['ring'] for f in features.values() if f['name'] not in ('Terrace','Stand')]
-museums=union_all(monuments)
+result['footprints'].append(ring(arena.exterior))
+result['footprints'].extend(survey['annexes'])
+museums=union_all(monuments+[heritage])
 kept={}
 for id,b in buildings.items():
     g=Polygon(pairs(b['footprint'])).buffer(0)
     if not bounds.intersects(g):continue
-    if b['kind'] in ['stadium','grandstand'] or g.intersects(museums) or g.intersects(stadium) or g.intersects(newbery) or g.intersects(club) or g.intersects(track) or g.intersects(water) or g.intersects(lanes):
+    if b['kind'] in ['stadium','grandstand'] or id in ['w1378184764','w1378184756','w1216889469'] or g.intersects(museums) or g.intersects(stadium) or g.intersects(newbery) or g.intersects(club) or g.intersects(track) or g.intersects(water) or g.intersects(lanes):
         result['hide'].append(id)
     else:kept[id]=g
 walls=union_all([*kept.values(),museums])
@@ -204,9 +223,9 @@ for a in nodes:
     p=pt(a)
     if not zone.contains(p):continue
     name='Bench' if a['tags'].get('amenity')=='bench' else 'Lamp' if a['tags'].get('highway')=='street_lamp' else None
-    if name and p.distance(lake)<90 and not p.buffer(1).intersects(propBlock):
+    if name and p.distance(lake)<90 and p.distance(heritage)>1 and not p.buffer(1).intersects(propBlock):
         place(name,p.x,p.y,nearest_angle(p,lake));props.append(p)
-blocked=union_all([water,lanes,walls,paths,track,sport,grounds,newbery])
+blocked=union_all([heritage.buffer(.6),water,lanes,walls,paths,track,sport,grounds,newbery])
 for i in range(0,int(lake.exterior.length),12):
     p=lake.exterior.interpolate(i)
     near=nearest_points(p,paths)[1]

@@ -61,7 +61,7 @@ Repository: `c:\Dev\La Capital` (git, branch `main`, remote `origin`). Read `AGE
   - Run `node src/build.ts rosario` for the whole city (Overpass, cached in `tools/worldgen/cache/`, git-ignored). The `monumento` preset is a quick test area.
 - **tools/screens/** — Playwright visual checks: `npm install`, then `node shot.mjs <outDir> '[[x,z,yaw,pitch,dist],...]' --hour 19 [--wait 12] [--quality medium] [--spawn] [--map] [--native]`, with the dev server running.
 - **tools/assets/** — the asset-manifest validator.
-- **MCP** — `.mcp.json` and `.codex/config.toml` declare `playwright` (`@playwright/mcp`) and `blender` (`uvx blender-mcp`). Blender MCP also needs uv, Blender and its add-on, none of which are installed.
+- **MCP** — `.mcp.json` and `.codex/config.toml` declare `playwright` (`@playwright/mcp`). Blender MCP is configured manually.
 - **CI** — `.github/workflows/ci.yml`.
 
 ## 3. World and coordinates

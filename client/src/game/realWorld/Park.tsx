@@ -1,3 +1,4 @@
+import { FlowerCalendar } from './FlowerCalendar'
 import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import { useGLTF } from '@react-three/drei'
 import { useLoader } from '@react-three/fiber'
@@ -33,6 +34,9 @@ type Layout = {
   tree: [number, number, number, number, number][]
 }
 const surfaces: Record<string, [number, string, string?, number?]> = {
+  calendarLawn: [0.033, '#77984c', 'aerial_grass_rock', 4],
+  apron: [0.038, '#c6c2b9', 'rough_concrete', 4],
+  tiles: [0.078, '#dcccb7', 'rough_concrete', 2],
   water: [0.042, ''],
   shore: [0.079, '#bdb09d', 'rough_concrete'],
   grass: [0.016, '#789d59', 'aerial_grass_rock', 5],
@@ -171,7 +175,8 @@ function populate(layout: Layout, scenes: Group[], far: number) {
       }
       const values = layout.models[name]
       if (!values) {
-        const building = new Mesh(geo, stone)
+        const finish = name.startsWith('Arena') || name.startsWith('Natatorium') ? paint : stone
+        const building = new Mesh(geo, finish)
         building.receiveShadow = building.castShadow = true
         group.add(building)
         return
@@ -234,6 +239,7 @@ export function Park() {
   return (
     <>
       <primitive object={container} />
+      <FlowerCalendar />
       <RigidBody type="fixed" colliders={false}>
         {layout.footprints?.flatMap((ring, k) =>
           Array.from({ length: ring.length / 2 - 1 }, (_, i) => {

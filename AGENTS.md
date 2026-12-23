@@ -64,7 +64,7 @@ Browser-based 3D open-world multiplayer game inspired by Rosario, Argentina. See
 
 ## MCP del proyecto
 
-- `.mcp.json` declara `playwright` (`@playwright/mcp`) y `blender` (`blender-mcp`, requiere `uv`, Blender y su addon).
+- `.mcp.json` y `.codex/config.toml` declaran `playwright` (`@playwright/mcp`). Blender MCP se configura manualmente.
 
 ## 6. Dirección de Arte y Mundo Abierto: "Rosario Vice"
 

@@ -114,7 +114,8 @@ export function stadiumModel(info: StadiumInfo): StadiumModel {
   const hl = f.length / 2
   const hw = f.width / 2
   // Concourse paving and pitch with mowing stripes and markings.
-  add(flats, -hl - 45, hl + 45, 0.02, 0.05, -hw - 45, hw + 45, '#a9aaa8')
+  // The Coloso uses the surveyed polygon in Park, clipped to the adjacent avenues.
+  if (info.id !== COLOSO_ID) add(flats, -hl - 45, hl + 45, 0.02, 0.05, -hw - 45, hw + 45, '#a9aaa8')
   add(turf, -hl - 4, hl + 4, 0.05, 0.08, -hw - 4, hw + 4, '#5fae3c')
   const bands = 14
   for (let i = 0; i < bands; i += 2) add(turf, -hl + (f.length / bands) * i, -hl + (f.length / bands) * (i + 1), 0.08, 0.1, -hw, hw, '#78c64a')
