@@ -1,0 +1,31 @@
+﻿# Architecture (living document)
+
+Modular monolith, Clean Architecture. Game simulation/networking is kept separate from application business logic.
+
+- **Domain**: entities and rules, no dependencies.
+- **Application**: use cases, interfaces (ports).
+- **Infrastructure**: EF Core/PostgreSQL, external services.
+- **Api** serves the HTTP health endpoint and wires up the application. SignalR is planned.
+
+The [published game](https://poche1988.github.io/la-capital/) runs single-player simulation and rendering in the browser. It requires neither the API nor PostgreSQL. Multiplayer will require server authority over movement, economy, paint and missions.
+
+## Static deployment
+The source lives on `main`. GitHub Pages serves the client, textures and generated OSM data from `gh-pages`. The local dev server uses [port 5180](http://localhost:5180) with strict port selection. `worldSource.ts` reads the index, overview and nearby chunks from one base URL. See [map generation and source selection](WORLD_GENERATION.md).
+
+## Decisions
+- ADR-1: .NET 11 SDK used for now (installed); migrate to .NET 10 LTS before beta.
+- ADR-2: NuGet isolated to nuget.org per repo.
+
+## Client structure (current)
+- `world/`: `geoProjection.ts` (origin = Monumento a la Bandera, WGS84 local metres, chunk ids) and `urbanZone.ts` (density/height model). Pure; also imported by `tools/worldgen`.
+- `game/realWorld/`: real-Rosario streaming. `RealWorld.tsx` (3×3 chunks on low, 5×5 on medium and high, stadiums and terrain), `chunkStore` (fetch + LRU cache + overview), `chunkBuild`/`chunkWorker`/`chunkBuilder` (meshes + colliders built in a Web Worker pool), `infill` (procedural lots), `facades`/`facadeMesh`/`facadeAtlas` (canvas facade atlas + lit-window shader), `mesh` (roofs, roads, sidewalks, markings), `streetFurniture`, `trees`, `areas`, `water`, `triplanar`, El Coloso (`coloso`, `cornerDoor`, `stadiums`, `surround`), `RealCrowd`.
+- `game/realWorld/cityGround.ts` installs a Rapier half-space at y = 0 to preserve ground contact across the city. A grass plane covers the grid visually.
+- `game/player`: kinematic capsule (`characterController.ts`), procedural locomotion state machine, articulated avatar.
+- `game/vehicle`: kinematic bicycle model (`dynamics.ts`), drivable car (E to enter/exit), ambient traffic car on a road polyline, extruded car model.
+- `game/camera`: follow camera with Rapier raycast; `game/input`: keyboard/pointer singleton.
+- `game/Atmosphere.tsx` + `game/timeOfDay.ts`: time-of-day keyframes (T cycles presets, Y runs the clock), FogExp2, sun following the player, night factor uniform. `game/Effects.tsx`: post-processing.
+- `game/npc`: population plan (80 % citizens / 20 % fans) and walkers. `game/world`: the Phase 1 procedural demo neighbourhood (DEMO_MAP).
+- `ui`: HUD with per-chunk generation time, rotating minimap and a north-up full map (M) with pan, zoom and player centring.
+
+## Networking
+Not implemented yet: no SignalR hub on the server and no client transport. Planned in Phase 3 (authoritative tick, chunk interest management, interpolation buffer for remote entities, client prediction + reconciliation for the local player).

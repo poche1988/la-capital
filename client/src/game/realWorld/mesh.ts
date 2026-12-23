@@ -1,0 +1,180 @@
+import { Color, ShapeUtils, Vector2 } from 'three'
+import type { ChunkBuilding, ChunkRoad, RoadKind } from './types'
+
+/** Non-indexed triangle soup with per-vertex colours; flat normals come from computeVertexNormals. */
+export interface MeshData {
+  readonly positions: Float32Array
+  readonly colors: Float32Array
+}
+
+export const FACADES = ['#d9b48a', '#c98f6b', '#e0c9a0', '#b9c19a', '#d7a98f', '#cfc3a8', '#c4a07a', '#e2d2b4'] as const
+const TILE_ROOFS = ['#a3482b', '#8f4127', '#a95a35', '#7d3a24'] as const
+const FLAT_ROOFS = ['#8d8a82', '#9a958a', '#7d7a73'] as const
+const ROAD_COLORS: Record<RoadKind, string> = {
+  primary: '#a4a4a8',
+  secondary: '#acacb0',
+  residential: '#b4b4b8',
+  service: '#b8b2a6',
+  footway: '#d2c6a8',
+}
+const ROAD_Y: Record<RoadKind, number> = { primary: 0.03, secondary: 0.04, residential: 0.05, service: 0.06, footway: 0.07 }
+
+/** Fraction of wall colour kept at the ground; a cheap fake ambient occlusion. */
+const WALL_BASE_SHADE = 0.72
+const RIDGE_HEIGHT = 1.9
+const GABLE_MAX_HEIGHT = 9
+
+export function hashString(s: string): number {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
+  return h >>> 0
+}
+
+class Soup {
+  readonly positions: number[] = []
+  readonly colors: number[] = []
+  private readonly color = new Color()
+
+  tri(a: readonly number[], b: readonly number[], c: readonly number[], hex: string, shade: readonly [number, number, number] = [1, 1, 1]): void {
+    this.color.set(hex)
+    const { r, g, b: blue } = this.color
+    for (const [p, s] of [[a, shade[0]], [b, shade[1]], [c, shade[2]]] as const) {
+      this.positions.push(p[0] ?? 0, p[1] ?? 0, p[2] ?? 0)
+      this.colors.push(r * s, g * s, blue * s)
+    }
+  }
+
+  quad(a: readonly number[], b: readonly number[], c: readonly number[], d: readonly number[], hex: string, shade: readonly [number, number, number, number] = [1, 1, 1, 1]): void {
+    this.tri(a, b, c, hex, [shade[0], shade[1], shade[2]])
+    this.tri(a, c, d, hex, [shade[0], shade[2], shade[3]])
+  }
+
+  done(): MeshData {
+    return { positions: new Float32Array(this.positions), colors: new Float32Array(this.colors) }
+  }
+}
+
+function ringPoints(footprint: readonly number[]): [number, number][] {
+  const pts: [number, number][] = []
+  for (let i = 0; i + 1 < footprint.length; i += 2) pts.push([footprint[i] ?? 0, footprint[i + 1] ?? 0])
+  return pts
+}
+
+function addBuilding(soup: Soup, b: ChunkBuilding, walls: boolean): void {
+  const pts = ringPoints(b.footprint)
+  if (pts.length < 3) return
+  const h = b.height
+  const seed = hashString(b.id)
+  const facade = FACADES[seed % FACADES.length] ?? FACADES[0]
+  for (let i = 0; walls && i < pts.length; i++) {
+    const [x0, z0] = pts[i] ?? [0, 0]
+    const [x1, z1] = pts[(i + 1) % pts.length] ?? [0, 0]
+    soup.quad([x0, 0, z0], [x1, 0, z1], [x1, h, z1], [x0, h, z0], facade, [WALL_BASE_SHADE, WALL_BASE_SHADE, 1, 1])
+  }
+
+  if (pts.length === 4 && h <= GABLE_MAX_HEIGHT) {
+    const [p0, p1, p2, p3] = pts as [[number, number], [number, number], [number, number], [number, number]]
+    const shortFirst = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) <= Math.hypot(p2[0] - p1[0], p2[1] - p1[1])
+    // Ridge joins the midpoints of the two short sides.
+    const [a, b2, c, d] = shortFirst ? [p0, p1, p2, p3] : [p1, p2, p3, p0]
+    const m01: [number, number] = [(a[0] + b2[0]) / 2, (a[1] + b2[1]) / 2]
+    const m23: [number, number] = [(c[0] + d[0]) / 2, (c[1] + d[1]) / 2]
+    const r0 = [m01[0], h + RIDGE_HEIGHT, m01[1]]
+    const r1 = [m23[0], h + RIDGE_HEIGHT, m23[1]]
+    const tile = TILE_ROOFS[(seed >>> 8) % TILE_ROOFS.length] ?? TILE_ROOFS[0]
+    const top = (p: readonly [number, number]) => [p[0], h, p[1]]
+    soup.quad(top(b2), top(c), r1, r0, tile)
+    soup.quad(top(d), top(a), r0, r1, tile)
+    soup.tri(top(a), top(b2), r0, facade)
+    soup.tri(top(c), top(d), r1, facade)
+    return
+  }
+
+  const roof = FLAT_ROOFS[(seed >>> 8) % FLAT_ROOFS.length] ?? FLAT_ROOFS[0]
+  const contour = pts.map(([x, z]) => new Vector2(x, z))
+  for (const [i, j, k] of ShapeUtils.triangulateShape(contour, [])) {
+    const [pa, pb, pc] = [pts[i ?? 0], pts[j ?? 0], pts[k ?? 0]]
+    if (pa && pb && pc) soup.tri([pa[0], h, pa[1]], [pb[0], h, pb[1]], [pc[0], h, pc[1]], roof)
+  }
+}
+
+/** Extrudes building footprints into walls plus a roof (gable for small rectangles, flat otherwise). */
+export function buildBuildings(buildings: readonly ChunkBuilding[], parts: 'all' | 'roofs' = 'all'): MeshData {
+  const soup = new Soup()
+  for (const b of buildings) addBuilding(soup, b, parts === 'all')
+  return soup.done()
+}
+
+/** Flat ribbons along road polylines, raised a few cm so wider roads do not z-fight with narrower ones. */
+export function buildRoads(roads: readonly ChunkRoad[]): MeshData {
+  const soup = new Soup()
+  for (const road of roads) {
+    const pts = ringPoints(road.points)
+    const y = ROAD_Y[road.kind]
+    const half = road.width / 2
+    const color = ROAD_COLORS[road.kind]
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [x0, z0] = pts[i] ?? [0, 0]
+      const [x1, z1] = pts[i + 1] ?? [0, 0]
+      const len = Math.hypot(x1 - x0, z1 - z0)
+      if (len < 0.01) continue
+      const nx = (-(z1 - z0) / len) * half
+      const nz = ((x1 - x0) / len) * half
+      soup.quad([x0 - nx, y, z0 - nz], [x1 - nx, y, z1 - nz], [x1 + nx, y, z1 + nz], [x0 + nx, y, z0 + nz], color)
+    }
+  }
+  return soup.done()
+}
+
+const SIDEWALK_WIDTH = 2.4
+const SIDEWALK_Y = 0.02
+const PAINT_LIFT = 0.012
+const SIDEWALK_KINDS: ReadonlySet<RoadKind> = new Set(['primary', 'secondary', 'residential'])
+
+/** Road markings (centre line, dashes, edge lines) and sidewalk strips. Sidewalks sit just below every road so crossings stay clear. */
+export function buildRoadDetails(roads: readonly ChunkRoad[]): { paint: MeshData; sidewalk: MeshData } {
+  const paint = new Soup()
+  const sidewalk = new Soup()
+  const strip = (soup: Soup, x0: number, z0: number, x1: number, z1: number, nx: number, nz: number, from: number, to: number, y: number, hex: string, shade: readonly [number, number, number, number] = [1, 1, 1, 1]) =>
+    soup.quad([x0 + nx * from, y, z0 + nz * from], [x1 + nx * from, y, z1 + nz * from], [x1 + nx * to, y, z1 + nz * to], [x0 + nx * to, y, z0 + nz * to], hex, shade)
+  for (const road of roads) {
+    if (!SIDEWALK_KINDS.has(road.kind)) continue
+    const pts = ringPoints(road.points)
+    const half = road.width / 2
+    const y = ROAD_Y[road.kind] + PAINT_LIFT
+    const twoWay = road.kind !== 'residential' || road.width >= 6
+    let travelled = 0
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [x0, z0] = pts[i] ?? [0, 0]
+      const [x1, z1] = pts[i + 1] ?? [0, 0]
+      const len = Math.hypot(x1 - x0, z1 - z0)
+      if (len < 0.01) continue
+      const nx = -(z1 - z0) / len
+      const nz = (x1 - x0) / len
+      for (const side of [-1, 1] as const) {
+        const a = side * half
+        const b = side * (half + SIDEWALK_WIDTH)
+        if (!road.motorway) strip(sidewalk, x0, z0, x1, z1, nx, nz, a, b, SIDEWALK_Y, '#d6d4cc', side > 0 ? [0.7, 0.7, 1, 1] : [1, 1, 0.7, 0.7])
+        strip(paint, x0, z0, x1, z1, nx, nz, side * (half - 0.45), side * (half - 0.3), y, '#e9e6dc')
+      }
+      if (twoWay) {
+        if (road.motorway || road.kind === 'residential') {
+          // White lane dividers. One quad per dash, keeping phase across polyline vertices.
+          const dash = road.motorway ? 5 : 3
+          const period = road.motorway ? 12 : 7
+          for (let d = -(travelled % period); d < len; d += period) {
+            if (d + dash <= 0) continue
+            const t0 = Math.max(0, d) / len
+            const t1 = Math.min(len, d + dash) / len
+            strip(paint, x0 + (x1 - x0) * t0, z0 + (z1 - z0) * t0, x0 + (x1 - x0) * t1, z0 + (z1 - z0) * t1, nx, nz, -0.08, 0.08, y, '#efece2')
+          }
+        } else {
+          strip(paint, x0, z0, x1, z1, nx, nz, -0.2, -0.08, y, '#e0b72a')
+          strip(paint, x0, z0, x1, z1, nx, nz, 0.08, 0.2, y, '#e0b72a')
+        }
+      }
+      travelled += len
+    }
+  }
+  return { paint: paint.done(), sidewalk: sidewalk.done() }
+}

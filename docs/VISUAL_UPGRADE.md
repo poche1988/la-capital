@@ -1,0 +1,24 @@
+# Visual upgrade (milestone V1)
+
+All free, no new dependencies. Everything is generated at load time or uses the CC0 Poly Haven textures in `assets/manifest.json`.
+
+| Area | What changed | Where |
+|---|---|---|
+| Facades | Walls are cut into ~3.5 m bays and ~3.2 m storeys. Each bay maps to one cell of a procedural atlas (8 styles x door / shop / window / balcony): frames, shutters, grilles, awnings, balcony railings, street numbers. One texture, one material, one draw call per chunk. Deterministic per building id. | `facadeAtlas.ts`, `facades.ts`, `facadeMesh.ts` |
+| Roofs | Brick PBR texture (triplanar), tinted per building. | `RealWorld.tsx` |
+| Roads | Triplanar asphalt, sidewalks and lane markings. Motorways have dashed white lane dividers and edge lines. | `mesh.ts` (`buildRoadDetails`) |
+| Street furniture | Instanced lamps, benches and shade trees. Motorways keep lighting and skip benches and street trees. | `streetFurniture.ts` |
+| Light | The sky follows the camera, with a moving sun, hemisphere light and exponential fog. | `Atmosphere.tsx` |
+| Vehicles | A parked, drivable car and one ambient car use a procedural body and wheels. | `game/vehicle/` |
+
+## Time of day and night lighting
+
+The default preset is **Atardecer en el Paraná** at 19:00. **T** cycles presets and **Y** runs or pauses the clock. `game/timeOfDay.ts` supplies lighting keyframes. `Atmosphere.tsx` updates uniforms directly each frame.
+
+A glass mask and per-bay identifier vary night lighting across windows. Streetlamp heads and additive pools brighten after dusk. The river uses animated wave normals in world space.
+
+## Known limits
+- Deterministic infill supplements sparse OSM footprints. Adjacent chunks can produce overlapping lots.
+- River islands still render as water because the generator ignores inner rings.
+- Distant silhouettes, facade normal maps and a texture bleed check remain open.
+- Use screenshots for visual review and a real GPU for performance checks.

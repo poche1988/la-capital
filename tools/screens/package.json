@@ -1,0 +1,12 @@
+{
+  "name": "screens",
+  "private": true,
+  "type": "module",
+  "description": "Headless screenshots of the running dev server for visual checks (SwiftShader: fps here is meaningless).",
+  "scripts": {
+    "shot": "node shot.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}

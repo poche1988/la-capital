@@ -1,0 +1,43 @@
+﻿# La Capital
+
+[Play La Capital in your browser](https://poche1988.github.io/la-capital/)
+
+Explore Rosario on foot or by car, starting near El Coloso. This 3D prototype is single-player. See the [roadmap](docs/ROADMAP.md) for multiplayer plans.
+
+## Run locally
+
+With Node.js 22.18+ installed, clone only the source branch to keep the generated city off your disk.
+
+```sh
+git clone --single-branch --branch main https://github.com/poche1988/la-capital.git
+cd la-capital/client
+npm ci
+npm run dev
+```
+
+Open [localhost:5180](http://localhost:5180/). Vite uses this port exclusively. The game streams nearby sectors over the internet. For the small procedural test scene, open [the demo](http://localhost:5180/?map=demo).
+
+## Controls
+
+- Move with WASD, run with Shift or by holding Space, jump with Space and enter or leave the car with E.
+- Use the mouse or arrow keys to look around. Scroll to zoom.
+- Press M or click the minimap to see Rosario. Scroll or use + and − to zoom and drag to pan. **Mi ubicación** centres on the player and **Ver ciudad** restores the city view. Press M or Esc to close.
+- Press T to cycle the time of day and Y to pause or resume the clock.
+
+## World data
+
+The [published world](https://github.com/poche1988/la-capital/tree/gh-pages/world) contains 2,438 sectors of 250 × 250 m around Rosario, bounded by the Circunvalación and the Paraná. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licensed under the ODbL.
+
+To regenerate the city locally, run `node src/build.ts rosario` in `tools/worldgen/` and restart Vite. It detects `client/public/world/index.json` at startup. Set `VITE_WORLD_URL` in `client/.env.local` to use another world directory. See [world generation](docs/WORLD_GENERATION.md).
+
+## Publishing
+
+GitHub Pages serves the root of `gh-pages`. To update the game, run `npm run build -- --base=/la-capital/` from `client/`. In a separate checkout of `gh-pages`, replace `index.html`, `assets/` and `textures/` with their counterparts from `client/dist/`. Keep `.nojekyll` and the complete `world/` directory unless publishing newly generated data. Commit and push the updated branch.
+
+## Optional server
+
+For backend development, use .NET SDK 11 and Docker Desktop. Run `docker compose up -d db` in the repository root and `dotnet run --project src/LaCapital.Api` in `server/`. The browser prototype runs independently.
+
+## Visual checks
+
+With the dev server running, run `npm ci` and `npx playwright install chromium` in `tools/screens/`, then `node shot.mjs out '[[150,0,-1.57,0.25,30]]' --spawn --map --hour 19`. Use these screenshots for visual checks only. Measure frame rates on the target device.

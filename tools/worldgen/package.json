@@ -1,0 +1,10 @@
+{
+  "name": "worldgen",
+  "private": true,
+  "type": "module",
+  "description": "Offline OSM -> 250 m chunk pipeline for La Capital. Run with Node 22.18+ (native TypeScript stripping).",
+  "scripts": {
+    "test": "node --test \"src/*.test.ts\"",
+    "build-world": "node src/build.ts"
+  }
+}

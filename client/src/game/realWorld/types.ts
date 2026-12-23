@@ -1,0 +1,66 @@
+/** Shapes of the JSON files written by tools/worldgen (client/public/world). Keep in sync with tools/worldgen/src. */
+
+export interface ChunkBuilding {
+  readonly id: string
+  /** Flat [x0, z0, x1, z1, ...] in metres, open ring. */
+  readonly footprint: readonly number[]
+  readonly height: number
+  readonly kind: string
+}
+
+export type RoadKind = 'primary' | 'secondary' | 'residential' | 'service' | 'footway'
+
+export interface ChunkRoad {
+  readonly id: string
+  readonly kind: RoadKind
+  readonly width: number
+  /** Flat [x0, z0, x1, z1, ...]. */
+  readonly points: readonly number[]
+  /** Motorway/trunk (e.g. the Circunvalación): no sidewalks and no building frontage. */
+  readonly motorway?: boolean
+}
+
+export type AreaKind = 'park' | 'grass' | 'wood' | 'water' | 'pitch'
+
+export interface ChunkArea {
+  readonly id: string
+  readonly kind: AreaKind
+  /** Open ring, flat [x0, z0, ...]. */
+  readonly ring: readonly number[]
+  readonly name?: string
+}
+
+export interface ChunkTree {
+  readonly id: string
+  readonly x: number
+  readonly z: number
+}
+
+export interface ChunkData {
+  readonly id: string
+  readonly cx: number
+  readonly cz: number
+  readonly buildings: readonly ChunkBuilding[]
+  readonly roads: readonly ChunkRoad[]
+  readonly areas: readonly ChunkArea[]
+  readonly trees: readonly ChunkTree[]
+}
+
+export interface StadiumInfo {
+  readonly id: string
+  readonly name: string
+  readonly x: number
+  readonly z: number
+  /** Mapped football pitch ring [x0,z0,...] if OSM has one. */
+  readonly pitch?: readonly number[]
+}
+
+export interface WorldIndex {
+  readonly chunkSize: number
+  readonly chunks: readonly { readonly id: string; readonly cx: number; readonly cz: number }[]
+  readonly stadiums: readonly StadiumInfo[]
+  /** Monumento a la Bandera (lat/lon of world 0,0). */
+  readonly origin?: { readonly lat: number; readonly lon: number }
+  /** Playable city outline (inside the Circunvalación, closed by the Paraná), flat [x, z, ...]. */
+  readonly boundary?: readonly number[]
+}

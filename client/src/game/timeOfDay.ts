@@ -1,0 +1,119 @@
+import { Color, Vector3 } from 'three'
+
+/** Mutable clock shared with the renderer; read it inside useFrame, never subscribe React to it. */
+export const timeOfDay = { hour: 19.0, running: false }
+
+/** Named presets, in the order the T key cycles through them. */
+export const PRESETS = [
+  { name: 'Mañana', hour: 9 },
+  { name: 'Mediodía', hour: 13 },
+  { name: 'Atardecer en el Paraná', hour: 19 },
+  { name: 'Noche', hour: 23 },
+] as const
+
+export interface SkyState {
+  readonly sunDir: Vector3
+  readonly sunColor: Color
+  readonly sunIntensity: number
+  readonly hemiSky: Color
+  readonly hemiGround: Color
+  readonly hemiIntensity: number
+  readonly fogColor: Color
+  /** Multiplier on the base fog density: dusk is hazier. */
+  readonly haze: number
+  /** 0 by day, 1 at night: drives lit windows, street lamps and the sky. */
+  readonly night: number
+  readonly rayleigh: number
+}
+
+interface Key {
+  readonly hour: number
+  readonly elevation: number // degrees above the horizon
+  readonly azimuth: number // degrees, 0 = north, clockwise
+  readonly sun: string
+  readonly sunI: number
+  readonly sky: string
+  readonly ground: string
+  readonly hemiI: number
+  readonly fog: string
+  readonly haze: number
+  readonly night: number
+  readonly rayleigh: number
+}
+
+/** The sun sets over the Paraná to the west/north-west, so dusk light is low, orange and raking across the streets. */
+const KEYS: readonly Key[] = [
+  { hour: 0, elevation: -20, azimuth: 60, sun: '#6f84c8', sunI: 0.7, sky: '#3a4a8a', ground: '#262640', hemiI: 1.6, fog: '#1b2142', haze: 1.1, night: 1, rayleigh: 0.3 },
+  { hour: 5.5, elevation: -4, azimuth: 80, sun: '#ff9a63', sunI: 0.6, sky: '#6b5a8a', ground: '#3a2c3a', hemiI: 1.0, fog: '#6e5b78', haze: 1.4, night: 0.7, rayleigh: 1.2 },
+  { hour: 7, elevation: 12, azimuth: 90, sun: '#ffcf9a', sunI: 2.0, sky: '#ffe2c4', ground: '#a88a6c', hemiI: 1.5, fog: '#f0d2b0', haze: 1.2, night: 0.1, rayleigh: 2 },
+  { hour: 13, elevation: 68, azimuth: 180, sun: '#fff1d8', sunI: 2.6, sky: '#dbe9ff', ground: '#b09a80', hemiI: 1.8, fog: '#d9dccd', haze: 0.8, night: 0, rayleigh: 2.2 },
+  { hour: 17.5, elevation: 24, azimuth: 262, sun: '#ffc27a', sunI: 2.5, sky: '#ffdcb4', ground: '#b08a68', hemiI: 1.6, fog: '#f1d0a6', haze: 1.1, night: 0, rayleigh: 2.2 },
+  { hour: 19, elevation: 6, azimuth: 278, sun: '#ff8a3c', sunI: 2.9, sky: '#ffb08a', ground: '#7a4a5c', hemiI: 1.25, fog: '#c98aa0', haze: 0.85, night: 0.25, rayleigh: 3 },
+  { hour: 20, elevation: -3, azimuth: 285, sun: '#d9608a', sunI: 0.9, sky: '#7a5a9a', ground: '#3c2a4a', hemiI: 0.95, fog: '#6a4a82', haze: 1.5, night: 0.75, rayleigh: 1.4 },
+  { hour: 21.5, elevation: -14, azimuth: 295, sun: '#6f84c8', sunI: 0.7, sky: '#3a4a8a', ground: '#262640', hemiI: 1.5, fog: '#1f2547', haze: 1.1, night: 1, rayleigh: 0.4 },
+  { hour: 24, elevation: -20, azimuth: 60, sun: '#6f84c8', sunI: 0.7, sky: '#3a4a8a', ground: '#262640', hemiI: 1.6, fog: '#1b2142', haze: 1.1, night: 1, rayleigh: 0.3 },
+]
+
+const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
+
+export function normaliseHour(h: number): number {
+  return ((h % 24) + 24) % 24
+}
+
+/** Pure sky model: interpolates the keyframes for an hour of the day. Allocates; call it once per frame at most. */
+export function skyAt(hourIn: number): SkyState {
+  const hour = normaliseHour(hourIn)
+  let i = KEYS.length - 2
+  for (let k = 0; k < KEYS.length - 1; k++) if (hour < (KEYS[k + 1]?.hour ?? 24)) { i = k; break }
+  const a = KEYS[i] ?? KEYS[0]!
+  const b = KEYS[i + 1] ?? a
+  const span = b.hour - a.hour || 1
+  const t = (hour - a.hour) / span
+  const e = (lerp(a.elevation, b.elevation, t) * Math.PI) / 180
+  const az = (lerp(a.azimuth, b.azimuth, t) * Math.PI) / 180
+  // north is -z, east is +x
+  const sunDir = new Vector3(Math.sin(az) * Math.cos(e), Math.sin(e), -Math.cos(az) * Math.cos(e)).normalize()
+  const mix = (ca: string, cb: string): Color => new Color(ca).lerp(new Color(cb), t)
+  return {
+    sunDir,
+    sunColor: mix(a.sun, b.sun),
+    sunIntensity: lerp(a.sunI, b.sunI, t),
+    hemiSky: mix(a.sky, b.sky),
+    hemiGround: mix(a.ground, b.ground),
+    hemiIntensity: lerp(a.hemiI, b.hemiI, t),
+    fogColor: mix(a.fog, b.fog),
+    haze: lerp(a.haze, b.haze, t),
+    night: lerp(a.night, b.night, t),
+    rayleigh: lerp(a.rayleigh, b.rayleigh, t),
+  }
+}
+
+/** Fog density for FogExp2 so that the horizon is ~98% fogged at `far` metres. */
+export function fogDensity(far: number, haze: number): number {
+  return (2 / Math.max(1, far)) * haze
+}
+
+export function nextPreset(hour: number): number {
+  const h = normaliseHour(hour)
+  const next = PRESETS.find((p) => p.hour > h + 0.01) ?? PRESETS[0]
+  return next.hour
+}
+
+/** Shared uniform: facade windows and lamps read it so no React state is involved. */
+export const nightUniform = { value: 0 }
+
+/** Seconds since start; animates water and other shaders without React state. */
+export const timeUniform = { value: 0 }
+
+/** Materials whose glow follows the night factor: value = base + night * gain, applied to `prop`. */
+export interface NightGlow {
+  readonly target: Record<string, unknown>
+  readonly prop: string
+  readonly base: number
+  readonly gain: number
+}
+export const nightGlows: NightGlow[] = []
+
+export function applyNight(night: number): void {
+  for (const g of nightGlows) g.target[g.prop] = g.base + night * g.gain
+}

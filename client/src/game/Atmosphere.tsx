@@ -1,0 +1,124 @@
+import { Sky } from '@react-three/drei'
+import { useFrame, useThree } from '@react-three/fiber'
+import { useEffect, useRef } from 'react'
+import { FogExp2, type DirectionalLight, type HemisphereLight, type Mesh, type ShaderMaterial } from 'three'
+import { playerRig } from './player/rig'
+import { useQualitySettings } from './quality/quality'
+import { applyNight, fogDensity, nextPreset, nightUniform, normaliseHour, skyAt, timeOfDay, timeUniform } from './timeOfDay'
+
+const SUN_DISTANCE = 120
+const SHADOW_EXTENT = 60
+/** Game hours per real second when the clock is running (a full day in ~12 minutes). */
+const HOURS_PER_SECOND = 24 / 720
+
+/**
+ * Sky, exponential fog and lighting driven by the time-of-day clock. Everything is mutated in useFrame
+ * (no React state): the sun follows the player so shadow resolution stays high, and the colours follow the keyframes.
+ * Press T to cycle the presets (the default is "Atardecer en el Paraná"), Y to run/pause the clock.
+ */
+export function Atmosphere() {
+  const { shadows, shadowMapSize, fogFar } = useQualitySettings()
+  const scene = useThree((s) => s.scene)
+  const light = useRef<DirectionalLight>(null)
+  const hemi = useRef<HemisphereLight>(null)
+  const sky = useRef<Mesh>(null)
+
+  useEffect(() => {
+    scene.fog = new FogExp2('#f1d9bc', fogDensity(fogFar, 1))
+    return () => {
+      scene.fog = null
+    }
+  }, [scene, fogFar])
+
+  useEffect(() => {
+    const sun = light.current
+    if (!sun) return
+    scene.add(sun.target)
+    return () => {
+      scene.remove(sun.target)
+    }
+  }, [scene])
+
+  useEffect(() => {
+    const sun = light.current
+    if (!sun) return
+    const cam = sun.shadow.camera
+    cam.left = -SHADOW_EXTENT
+    cam.right = SHADOW_EXTENT
+    cam.top = SHADOW_EXTENT
+    cam.bottom = -SHADOW_EXTENT
+    cam.near = 1
+    cam.far = 300
+    cam.updateProjectionMatrix()
+  }, [])
+
+  useEffect(() => {
+    const sun = light.current
+    if (!sun) return
+    sun.shadow.map?.dispose()
+    sun.shadow.map = null
+  }, [shadowMapSize])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.repeat) return
+      if (e.code === 'KeyT') timeOfDay.hour = nextPreset(timeOfDay.hour)
+      if (e.code === 'KeyY') timeOfDay.running = !timeOfDay.running
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  useFrame(({ camera }, delta) => {
+    if (timeOfDay.running) timeOfDay.hour = normaliseHour(timeOfDay.hour + Math.min(delta, 0.1) * HOURS_PER_SECOND)
+    const state = skyAt(timeOfDay.hour)
+    nightUniform.value = state.night
+    timeUniform.value += Math.min(delta, 0.1)
+    applyNight(state.night)
+
+    const sun = light.current
+    if (sun) {
+      sun.target.position.copy(playerRig.position)
+      sun.position.copy(playerRig.position).addScaledVector(state.sunDir, SUN_DISTANCE)
+      sun.target.updateMatrixWorld()
+      sun.color.copy(state.sunColor)
+      // below the horizon the "sun" becomes a faint moonlight from the opposite side
+      const below = state.sunDir.y < 0
+      if (below) sun.position.copy(playerRig.position).addScaledVector(state.sunDir, -SUN_DISTANCE).setY(playerRig.position.y + 60)
+      sun.intensity = state.sunIntensity
+    }
+    const h = hemi.current
+    if (h) {
+      h.color.copy(state.hemiSky)
+      h.groundColor.copy(state.hemiGround)
+      h.intensity = state.hemiIntensity
+    }
+    if (scene.fog instanceof FogExp2) {
+      scene.fog.color.copy(state.fogColor)
+      scene.fog.density = fogDensity(fogFar, state.haze)
+    }
+    // The sky box (450 m) must travel with the camera: the city spans kilometres around the origin.
+    sky.current?.position.copy(camera.position)
+    const mat = sky.current?.material as ShaderMaterial | undefined
+    if (mat?.uniforms) {
+      mat.uniforms.sunPosition?.value.copy(state.sunDir).multiplyScalar(450000)
+      if (mat.uniforms.rayleigh) mat.uniforms.rayleigh.value = state.rayleigh
+    }
+  })
+
+  return (
+    <>
+      <Sky ref={sky as never} distance={450} sunPosition={[85, 46, 45]} turbidity={10} rayleigh={2.2} mieCoefficient={0.01} mieDirectionalG={0.85} />
+      <hemisphereLight ref={hemi} args={['#ffe9d2', '#b08a68', 1.7]} />
+      <directionalLight
+        ref={light}
+        color="#ffe2b8"
+        intensity={2.3}
+        castShadow={shadows}
+        shadow-mapSize={[shadowMapSize, shadowMapSize]}
+        shadow-bias={-0.0005}
+        shadow-normalBias={0.05}
+      />
+    </>
+  )
+}

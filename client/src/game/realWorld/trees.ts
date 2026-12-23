@@ -1,0 +1,97 @@
+import { createRng, deriveSeed, range } from '../world/rng'
+import type { Box } from '../world/types'
+import { pointInRing } from './areas'
+import type { ChunkArea, ChunkData } from './types'
+
+export interface TreeSet {
+  readonly trunks: Box[]
+  /** Round crowns (icosahedron, 1 m diameter). */
+  readonly crowns: Box[]
+  /** Conifer cones (unit cone). */
+  readonly cones: Box[]
+}
+
+/** Average spacing between trees (m) per area kind; 0 = none. */
+const SPACING: Record<string, number> = { park: 12, wood: 7, grass: 34 }
+const LEAVES = ['#4f7f3a', '#5c8c40', '#6a9a48', '#46703a', '#7da24f', '#8a9a3c'] as const
+const CONIFER = ['#2f5a3a', '#3a6a40', '#2b4f35'] as const
+const BARK = '#5a4330'
+
+function distToSegment(px: number, pz: number, x0: number, z0: number, x1: number, z1: number): number {
+  const [dx, dz] = [x1 - x0, z1 - z0]
+  const len2 = dx * dx + dz * dz
+  const t = len2 > 0 ? Math.max(0, Math.min(1, ((px - x0) * dx + (pz - z0) * dz) / len2)) : 0
+  return Math.hypot(px - (x0 + dx * t), pz - (z0 + dz * t))
+}
+
+function nearRoad(chunk: ChunkData, x: number, z: number): boolean {
+  for (const r of chunk.roads) {
+    const clear = r.width / 2 + 1.5
+    for (let i = 2; i + 1 < r.points.length; i += 2) {
+      if (distToSegment(x, z, r.points[i - 2] ?? 0, r.points[i - 1] ?? 0, r.points[i] ?? 0, r.points[i + 1] ?? 0) < clear) return true
+    }
+  }
+  return false
+}
+
+export function addTree(set: { trunks: Box[]; crowns: Box[]; cones: Box[] }, x: number, z: number, rng: () => number): void {
+  const height = range(rng, 6, 13)
+  const conifer = rng() < 0.2
+  const trunkH = height * (conifer ? 0.25 : 0.42)
+  set.trunks.push({ position: [x, trunkH / 2, z], scale: [0.35 + height * 0.02, trunkH, 0.35 + height * 0.02], color: BARK })
+  if (conifer) {
+    const color = CONIFER[Math.floor(rng() * CONIFER.length)] ?? CONIFER[0]
+    set.cones.push({ position: [x, trunkH + (height - trunkH) * 0.5, z], scale: [height * 0.34, height - trunkH, height * 0.34], color })
+    return
+  }
+  const color = LEAVES[Math.floor(rng() * LEAVES.length)] ?? LEAVES[0]
+  const crown = height * 0.62
+  // A main blob and two offset blobs give a more irregular, less ball-like silhouette.
+  set.crowns.push({ position: [x, trunkH + crown * 0.45, z], scale: [crown, crown * 0.85, crown], color })
+  for (let k = 0; k < 2; k++) {
+    const a = rng() * Math.PI * 2
+    const d = crown * 0.28
+    set.crowns.push({ position: [x + Math.cos(a) * d, trunkH + crown * range(rng, 0.3, 0.6), z + Math.sin(a) * d], scale: [crown * 0.65, crown * 0.6, crown * 0.65], color })
+  }
+}
+
+/**
+ * Trees for the loaded chunks: OSM-tagged trees plus a deterministic scatter inside parks, woods and grass areas.
+ * A tree is only placed inside a loaded chunk (so roads can be checked) and never on a road.
+ */
+export function buildTrees(chunks: readonly ChunkData[], chunkSize: number): TreeSet {
+  const set: { trunks: Box[]; crowns: Box[]; cones: Box[] } = { trunks: [], crowns: [], cones: [] }
+  const byId = new Map(chunks.map((c) => [`${c.cx}_${c.cz}`, c]))
+  const areas = new Map<string, ChunkArea>()
+  for (const c of chunks) {
+    for (const t of c.trees) addTree(set, t.x, t.z, createRng(deriveSeed(7, hashId(t.id))))
+    for (const a of c.areas) areas.set(a.id, a)
+  }
+  for (const a of areas.values()) {
+    const spacing = SPACING[a.kind] ?? 0
+    if (spacing === 0) continue
+    let [x0, z0, x1, z1] = [Infinity, Infinity, -Infinity, -Infinity]
+    for (let i = 0; i + 1 < a.ring.length; i += 2) {
+      const [x, z] = [a.ring[i] ?? 0, a.ring[i + 1] ?? 0]
+      ;[x0, z0, x1, z1] = [Math.min(x0, x), Math.min(z0, z), Math.max(x1, x), Math.max(z1, z)]
+    }
+    const seed = hashId(a.id)
+    for (let gx = Math.floor(x0 / spacing); gx <= Math.ceil(x1 / spacing); gx++)
+      for (let gz = Math.floor(z0 / spacing); gz <= Math.ceil(z1 / spacing); gz++) {
+        const rng = createRng(deriveSeed(seed, gx * 73856093 + gz * 19349663))
+        const x = (gx + rng()) * spacing
+        const z = (gz + rng()) * spacing
+        if (rng() < 0.15 || !pointInRing(a.ring, x, z)) continue
+        const chunk = byId.get(`${Math.floor(x / chunkSize)}_${Math.floor(z / chunkSize)}`)
+        if (!chunk || nearRoad(chunk, x, z)) continue
+        addTree(set, x, z, rng)
+      }
+  }
+  return set
+}
+
+function hashId(s: string): number {
+  let h = 2166136261
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
+  return h >>> 0
+}

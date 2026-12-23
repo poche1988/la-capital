@@ -1,0 +1,20 @@
+import { create } from 'zustand'
+
+/** Mutable, per-frame vehicle state shared by the car, the player and the camera. Deliberately not React state. */
+export const drive = {
+  driving: false,
+  /** Position and heading of the car the player may enter (set every frame by the car). */
+  car: { x: 0, y: 0, z: 0, yaw: 0, speed: 0 },
+  /** Where to put the player when they get out; consumed by the player controller. */
+  exitTo: null as { x: number; y: number; z: number } | null,
+}
+
+interface VehicleHud {
+  readonly nearCar: boolean
+  readonly driving: boolean
+  readonly kmh: number
+  readonly set: (next: Partial<Omit<VehicleHud, 'set'>>) => void
+}
+
+/** Low-frequency copy of the vehicle state for the HUD; only written when a displayed value changes. */
+export const useVehicleHud = create<VehicleHud>((set) => ({ nearCar: false, driving: false, kmh: 0, set }))

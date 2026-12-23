@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "assets": [
+    {
+      "id": "rough_concrete",
+      "sourceUrl": "https://polyhaven.com/a/rough_concrete",
+      "author": "Poly Haven (various)",
+      "license": "CC0-1.0",
+      "category": "texture",
+      "files": [
+        "textures/rough_concrete_diff.jpg",
+        "textures/rough_concrete_nor.jpg",
+        "textures/rough_concrete_rough.jpg"
+      ],
+      "dimensions": {
+        "width": 1024,
+        "height": 1024
+      },
+      "lods": [],
+      "notes": "Stadium stands, paving"
+    },
+    {
+      "id": "aerial_grass_rock",
+      "sourceUrl": "https://polyhaven.com/a/aerial_grass_rock",
+      "author": "Poly Haven (various)",
+      "license": "CC0-1.0",
+      "category": "texture",
+      "files": [
+        "textures/aerial_grass_rock_diff.jpg",
+        "textures/aerial_grass_rock_nor.jpg",
+        "textures/aerial_grass_rock_rough.jpg"
+      ],
+      "dimensions": {
+        "width": 1024,
+        "height": 1024
+      },
+      "lods": [],
+      "notes": "Pitch"
+    },
+    {
+      "id": "brick_wall_001",
+      "sourceUrl": "https://polyhaven.com/a/brick_wall_001",
+      "author": "Poly Haven (various)",
+      "license": "CC0-1.0",
+      "category": "texture",
+      "files": [
+        "textures/brick_wall_001_diff.jpg",
+        "textures/brick_wall_001_nor.jpg",
+        "textures/brick_wall_001_rough.jpg"
+      ],
+      "dimensions": {
+        "width": 1024,
+        "height": 1024
+      },
+      "lods": [],
+      "notes": "Facades (planned)"
+    },
+    {
+      "id": "asphalt_02",
+      "sourceUrl": "https://polyhaven.com/a/asphalt_02",
+      "author": "Poly Haven (various)",
+      "license": "CC0-1.0",
+      "category": "texture",
+      "files": [
+        "textures/asphalt_02_diff.jpg",
+        "textures/asphalt_02_nor.jpg",
+        "textures/asphalt_02_rough.jpg"
+      ],
+      "dimensions": {
+        "width": 1024,
+        "height": 1024
+      },
+      "lods": [],
+      "notes": "Roads (planned)"
+    }
+  ]
+}

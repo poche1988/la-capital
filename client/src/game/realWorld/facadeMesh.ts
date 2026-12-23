@@ -1,0 +1,104 @@
+import { Color } from 'three'
+import { ATLAS_COLS, Bay, BAY_WIDTH, cellUV, STOREY_HEIGHT } from './facadeAtlas'
+import { FACADES, hashString } from './mesh'
+import type { ChunkBuilding } from './types'
+
+export interface FacadeMesh {
+  readonly positions: Float32Array
+  readonly colors: Float32Array
+  readonly uvs: Float32Array
+  /** One id per bay, used by the shader to pick which windows are lit at night. */
+  readonly bays: Float32Array
+}
+
+/** Fraction of wall colour kept at the ground; cheap ambient occlusion, as in the flat-coloured walls. */
+const BASE_SHADE = 0.78
+const MAX_STOREYS = 12
+
+function signedArea(pts: readonly (readonly [number, number])[]): number {
+  let a = 0
+  for (let i = 0; i < pts.length; i++) {
+    const [x0, z0] = pts[i] ?? [0, 0]
+    const [x1, z1] = pts[(i + 1) % pts.length] ?? [0, 0]
+    a += x0 * z1 - x1 * z0
+  }
+  return a / 2
+}
+
+/**
+ * Walls cut into bays (about 3.5 m wide) and storeys (about 3.2 m high), each bay a quad mapped to one cell of the facade atlas:
+ * a door or shop window on the ground floor, windows and balconies above. Deterministic per building id.
+ */
+export function buildFacades(buildings: readonly ChunkBuilding[]): FacadeMesh {
+  const positions: number[] = []
+  const colors: number[] = []
+  const uvs: number[] = []
+  const bays: number[] = []
+  let bayId = 0
+  const tint = new Color()
+
+  for (const b of buildings) {
+    const pts: [number, number][] = []
+    for (let i = 0; i + 1 < b.footprint.length; i += 2) pts.push([b.footprint[i] ?? 0, b.footprint[i + 1] ?? 0])
+    if (pts.length < 3) continue
+    const seed = hashString(b.id)
+    const col = seed % ATLAS_COLS
+    tint.set(FACADES[seed % FACADES.length] ?? FACADES[0])
+    const storeys = Math.max(1, Math.min(MAX_STOREYS, Math.round(b.height / STOREY_HEIGHT)))
+    const storeyH = b.height / storeys
+    const retail = (seed >>> 5) % 3 === 0
+    const balconies = (seed >>> 9) % 2 === 0
+    const flip = signedArea(pts) > 0 // keeps the texture reading left-to-right from outside
+    const doorEdge = (seed >>> 3) % pts.length
+
+    let bay = 0
+    let bayBase = 0
+    const vertex = (x: number, y: number, z: number, u: number, v: number, shade: number): void => {
+      positions.push(x, y, z)
+      colors.push(tint.r * shade, tint.g * shade, tint.b * shade)
+      uvs.push(u, v)
+      bays.push(bay)
+    }
+
+    for (let e = 0; e < pts.length; e++) {
+      const [x0, z0] = pts[e] ?? [0, 0]
+      const [x1, z1] = pts[(e + 1) % pts.length] ?? [0, 0]
+      const length = Math.hypot(x1 - x0, z1 - z0)
+      if (length < 0.5) continue
+      const bayCount = Math.max(1, Math.round(length / BAY_WIDTH))
+      const doorBay = e === doorEdge ? Math.floor(bayCount / 2) : -1
+      for (let k = 0; k < bayCount; k++) {
+        const ta = k / bayCount
+        const tb = (k + 1) / bayCount
+        bayBase = (bayId = (bayId + 1) % 4096) + (seed % 97) * 0.37
+        const [ax, az] = [x0 + (x1 - x0) * ta, z0 + (z1 - z0) * ta]
+        const [bx, bz] = [x0 + (x1 - x0) * tb, z0 + (z1 - z0) * tb]
+        for (let s = 0; s < storeys; s++) {
+          bay = bayBase + s * 131.17
+          const row =
+            s === 0
+              ? k === doorBay
+                ? Bay.Door
+                : retail
+                  ? Bay.Shop
+                  : Bay.Window
+              : balconies && (k + s) % 2 === 0
+                ? Bay.Balcony
+                : Bay.Window
+          const uv = cellUV(col, row)
+          const [ul, ur] = flip ? [uv.u1, uv.u0] : [uv.u0, uv.u1]
+          const [y0, y1] = [s * storeyH, (s + 1) * storeyH]
+          const [shadeLo, shadeHi] = s === 0 ? [BASE_SHADE, 1] : [1, 1]
+          // triangle a-b-c and a-c-d, counter-clockwise like the collision walls
+          vertex(ax, y0, az, ul, uv.vBottom, shadeLo)
+          vertex(bx, y0, bz, ur, uv.vBottom, shadeLo)
+          vertex(bx, y1, bz, ur, uv.vTop, shadeHi)
+          vertex(ax, y0, az, ul, uv.vBottom, shadeLo)
+          vertex(bx, y1, bz, ur, uv.vTop, shadeHi)
+          vertex(ax, y1, az, ul, uv.vTop, shadeHi)
+        }
+      }
+    }
+  }
+  return { positions: new Float32Array(positions), colors: new Float32Array(colors), uvs: new Float32Array(uvs), bays: new Float32Array(bays) }
+}
