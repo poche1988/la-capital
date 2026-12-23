@@ -283,7 +283,7 @@ function FullMap({ index, close }: { index: WorldIndex; close: () => void }) {
         <button type="button" onClick={close}>Cerrar <kbd>M</kbd></button>
       </div>
       <div className="fullmap-caption">
-        <span>© colaboradores de OpenStreetMap</span>
+        <span>© colaboradores de OpenStreetMap · Municipalidad de Rosario (ODC-By)</span>
         <span>Rueda para ampliar · Arrastrá para moverte</span>
       </div>
     </div>

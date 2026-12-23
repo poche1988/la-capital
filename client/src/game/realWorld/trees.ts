@@ -1,3 +1,4 @@
+import { inPark } from './parkRules'
 import { createRng, deriveSeed, range } from '../world/rng'
 import type { Box } from '../world/types'
 import { pointInRing } from './areas'
@@ -35,6 +36,7 @@ export function nearRoad(chunk: ChunkData, x: number, z: number, margin = 1.5): 
 }
 
 export function addTree(set: { trunks: Box[]; crowns: Box[]; cones: Box[] }, x: number, z: number, rng: () => number): void {
+  if (inPark(x, z)) return
   const height = range(rng, 6, 13)
   const conifer = rng() < 0.2
   const trunkH = height * (conifer ? 0.25 : 0.42)

@@ -1,7 +1,9 @@
+import { applyPark, parkChunk, inPark } from './parkRules'
+import { Park } from './Park'
 import { Grove } from './Grove'
 import { Frontages } from './Frontages'
 import { CuboidCollider, RigidBody, TrimeshCollider, useRapier } from '@react-three/rapier'
-import { memo, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { Suspense, memo, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, SRGBColorSpace } from 'three'
 import { nightGlows } from '../timeOfDay'
 import { requestChunkBuild } from './chunkBuilder'
@@ -47,6 +49,9 @@ const materials = {
 }
 
 /** Lamp heads brighten and light pools appear as night falls (driven by the time-of-day clock, no React state). */
+// The city-wide fallback can span tens of kilometres. Never allow its
+// interpolated depth to occlude detailed local surfaces.
+materials.ground.depthWrite = false
 const lampHead = new MeshStandardMaterial({ emissive: '#ffd08a', emissiveIntensity: 0.6, roughness: 0.4 })
 const lampPool = new MeshBasicMaterial({ map: glowTexture(), color: '#ffc477', transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 })
 nightGlows.push({ target: lampHead as unknown as Record<string, unknown>, prop: 'emissiveIntensity', base: 0.5, gain: 6 }, { target: lampPool as unknown as Record<string, unknown>, prop: 'opacity', base: 0, gain: 0.5 })
@@ -206,7 +211,7 @@ function SignBoard({ sign }: { sign: Sign }) {
 }
 
 function Stadiums({ index, chunks }: { index: WorldIndex; chunks: readonly ChunkData[] }) {
-  const models = useMemo(() => index.stadiums.map(stadiumModel), [index])
+  const models = useMemo(() => index.stadiums.filter(s => s.id !== 'w80117689').map(stadiumModel), [index])
   const solids = useMemo(() => models.flatMap((m) => m.solids), [models])
   const flats = useMemo(() => models.flatMap((m) => m.flats), [models])
   const turf = useMemo(() => models.flatMap((m) => m.turf), [models])
@@ -219,7 +224,7 @@ function Stadiums({ index, chunks }: { index: WorldIndex; chunks: readonly Chunk
     const grid = new Map(chunks.map((c) => [c.cx + ',' + c.cz, c]))
     const blocked = (x: number, z: number) => {
       const c = grid.get(Math.floor(x / index.chunkSize) + ',' + Math.floor(z / index.chunkSize))
-      return !c || nearRoad(c, x, z, 1)
+      return inPark(x, z) || !c || nearRoad(c, x, z, 1)
     }
     const all = models.flatMap((m) => (m.surround ? [m.surround(blocked)] : []))
     return {
@@ -301,7 +306,7 @@ export function RealWorld({ index, onChunks }: { index: WorldIndex; onChunks?: (
       void Promise.all(ids.map(fetchChunk)).then((loaded) => {
         if (current !== key) return
         const next = loaded.filter((c): c is ChunkData => c !== null)
-        setChunks(next)
+        setChunks(next.map(applyPark))
         onChunks?.(next)
       })
     }
@@ -315,11 +320,15 @@ export function RealWorld({ index, onChunks }: { index: WorldIndex; onChunks?: (
 
   return (
     <>
-      <mesh rotation-x={-Math.PI / 2} position={[ground.cx, -0.02, ground.cz]} receiveShadow>
-        <planeGeometry args={[ground.size, ground.size]} />
+      <mesh renderOrder={-1000} rotation-x={-Math.PI / 2} position={[ground.cx, -0.02, ground.cz]} receiveShadow>
+        <planeGeometry args={[ground.size, ground.size, 48, 48]} />
         <primitive object={materials.ground} attach="material" />
       </mesh>
       <Stadiums index={index} chunks={chunks} />
+      {chunks.some(parkChunk) && <Suspense fallback={null}>
+        <Park />
+        <SignBoard sign={{position:[-2619.04,4.05,881.12],yaw:.766,tilt:0,width:10,height:.85,text:'CAFÉ  DEL  MUELLE',spread:false,color:'#ffe9bd'}}/>
+      </Suspense>}
       <Terrain chunks={chunks} chunkSize={index.chunkSize} />
       {chunks.map((c) => (
         <ChunkMesh key={c.id} chunk={c} exclusions={exclusions} chunkSize={index.chunkSize} {...(index.boundary ? { boundary: index.boundary } : {})} />

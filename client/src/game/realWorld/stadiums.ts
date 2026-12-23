@@ -1,3 +1,4 @@
+import park from './parkData.json'
 import type { Faction } from '../npc/population'
 import { stadiumSurround, type Surround } from './surround'
 import type { Box, Vec3 } from '../world/types'
@@ -139,6 +140,9 @@ export function stadiumModel(info: StadiumInfo): StadiumModel {
   if (info.id === COLOSO_ID) {
     const sign: ColosoContext['sign'] = (s) =>
       signs.push({ position: toWorld(s.x, s.y, s.z), yaw: f.yaw + s.facing, tilt: s.tilt, width: s.width, height: s.height, text: s.text, spread: s.spread, color: s.color })
+    for (let i = 0; i < park.towers.length; i += 4) {
+      colliders.push({ position: [park.towers[i]!, 19, park.towers[i + 1]!], halfExtents: [.75, 19, .75], yaw: park.towers[i + 2]! })
+    }
     colosoStands({ yaw: f.yaw, halfLength: hl, halfWidth: hw, add, collide, solids, addRot, collideRot, sign })
     const xs = solids.map((b) => Math.abs((b.position[0] - f.cx) * cos - (b.position[2] - f.cz) * sin) + Math.max(b.scale[0], b.scale[2]) / 2).sort((a, b) => a - b)
     const zs = solids.map((b) => Math.abs((b.position[0] - f.cx) * sin + (b.position[2] - f.cz) * cos) + Math.max(b.scale[0], b.scale[2]) / 2).sort((a, b) => a - b)

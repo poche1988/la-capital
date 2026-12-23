@@ -79,10 +79,87 @@
       "author": "Greg Zaal / Poly Haven",
       "license": "CC0-1.0",
       "category": "texture",
-      "files": ["textures/venice_sunset_1k.hdr"],
-      "dimensions": { "width": 1024, "height": 512 },
+      "files": [
+        "textures/venice_sunset_1k.hdr"
+      ],
+      "dimensions": {
+        "width": 1024,
+        "height": 512
+      },
       "lods": [],
       "notes": "Local 1K environment for indirect light and reflections"
+    },
+    {
+      "id": "tree_small_02",
+      "sourceUrl": "https://polyhaven.com/a/tree_small_02",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "category": "model",
+      "files": [
+        "park/tree_small_02.glb"
+      ],
+      "notes": "Blender decimation and meshopt compression"
+    },
+    {
+      "id": "street_lamp_01",
+      "sourceUrl": "https://polyhaven.com/a/street_lamp_01",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "category": "model",
+      "files": [
+        "park/street_lamp_01.glb"
+      ],
+      "notes": "Blender decimation and meshopt compression"
+    },
+    {
+      "id": "shrub_01",
+      "sourceUrl": "https://polyhaven.com/a/shrub_01",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "category": "model",
+      "files": [
+        "park/shrub_01.glb"
+      ],
+      "notes": "Blender decimation and meshopt compression"
+    },
+    {
+      "id": "park_gravel",
+      "sourceUrl": "https://ambientcg.com/view?id=Ground037",
+      "author": "ambientCG",
+      "license": "CC0-1.0",
+      "category": "texture",
+      "files": [
+        "textures/park_gravel_diff.jpg",
+        "textures/park_gravel_nor.jpg",
+        "textures/park_gravel_rough.jpg"
+      ],
+      "dimensions": {
+        "width": 512,
+        "height": 512
+      },
+      "notes": "Ground037 with baked ambient occlusion and OpenGL normals"
+    },
+    {
+      "id": "walker",
+      "sourceUrl": "https://quaternius.com/packs/universalanimationlibrary.html",
+      "author": "Quaternius and MakeHuman community",
+      "license": "CC0-1.0",
+      "category": "model",
+      "files": [
+        "park/walker.glb",
+        "park/stride.glb"
+      ],
+      "notes": "UAL mannequin and five clips, MPFB 2.0.18 head from https://extensions.blender.org/add-ons/mpfb/ and original clothing atlas",
+      "lods": [
+        {
+          "file": "park/walker.glb",
+          "triangles": 9823
+        },
+        {
+          "file": "park/stride.glb",
+          "triangles": 3311
+        }
+      ]
     }
   ]
 }

@@ -1,1 +1,2 @@
 Map data (c) OpenStreetMap contributors, available under the Open Database Licence (ODbL): https://www.openstreetmap.org/copyright
+Parque Independencia includes Municipalidad de Rosario, Espacios Verdes (ODC-By 1.0). See ../park/ATTRIBUTION.txt

@@ -1,0 +1,87 @@
+import { useGLTF } from '@react-three/drei'
+import { useEffect, useMemo } from 'react'
+import { AnimationMixer, Color, Mesh, MeshStandardMaterial, type AnimationAction } from 'three'
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
+
+const url = import.meta.env.BASE_URL + 'park/walker.glb'
+useGLTF.preload(url, false, true)
+
+// Both LODs use the same atlas and palette. The UV bands are authored in park_people.py.
+export function walkerMaterial(base: MeshStandardMaterial, shirt?: Color) {
+  const material = base.clone()
+  material.customProgramCacheKey = () => (shirt ? 'walker-rig' : 'walker-instances')
+  material.onBeforeCompile = (shader) => {
+    if (shirt) {
+      shader.uniforms.walkerShirt = { value: shirt }
+      shader.fragmentShader = 'uniform vec3 walkerShirt;\n' + shader.fragmentShader
+    } else {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '')
+    }
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+      if (vMapUv.x < 0.167 || (vMapUv.x > 0.333 && vMapUv.x < 0.5 && vMapUv.y > 0.20))
+        diffuseColor.rgb = ${shirt ? 'walkerShirt' : 'vColor.rgb'} * (0.77 + diffuseColor.r * 0.4);`,
+    )
+  }
+  return material
+}
+
+export function useHumans(count: number, crowd = false) {
+  const { scene, animations } = useGLTF(url, false, true)
+  const people = useMemo(
+    () =>
+      Array.from({ length: count }, () => {
+        const model = clone(scene)
+        const mixer = new AnimationMixer(model)
+        const shirt = new Color()
+        const materials: MeshStandardMaterial[] = []
+        model.traverse((part) => {
+          if (!(part instanceof Mesh)) return
+          part.castShadow = true
+          part.frustumCulled = false
+          if (crowd) {
+            const material = walkerMaterial(part.material, shirt)
+            part.material = material
+            materials.push(material)
+          }
+        })
+        const clips = new Map(animations.map((clip) => [clip.name, mixer.clipAction(clip)]))
+        let active: AnimationAction | undefined
+        return {
+          model,
+          hide() {
+            model.visible = false
+          },
+          walk(x: number, z: number, yaw: number, scale: number, color: string, phase: number) {
+            model.visible = true
+            model.position.set(x, 0.07, z)
+            model.rotation.y = yaw
+            model.scale.setScalar(scale)
+            shirt.set(color)
+            const walk = clips.get('Walk_Loop')!
+            if (!walk.isRunning()) walk.play()
+            walk.time = phase * walk.getClip().duration
+            mixer.update(0)
+          },
+          animate(name: string, dt: number, rate = 1) {
+            const next = clips.get(name)
+            if (next && next !== active) {
+              active?.fadeOut(0.17)
+              next.reset().fadeIn(0.17).play()
+              active = next
+            }
+            mixer.update(Math.min(dt, 0.1) * rate)
+          },
+          dispose() {
+            mixer.stopAllAction()
+            active = undefined
+            materials.forEach((m) => m.dispose())
+          },
+        }
+      }),
+    [scene, animations, count, crowd],
+  )
+  useEffect(() => () => people.forEach((p) => p.dispose()), [people])
+  return people
+}

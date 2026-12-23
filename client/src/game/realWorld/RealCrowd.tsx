@@ -1,7 +1,10 @@
-import { StreetGeometry } from '../StreetKit'
+import { useHumans, walkerMaterial } from '../player/humans'
+import { playerRig } from '../player/rig'
+import { useQualitySettings } from '../quality/quality'
+import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { useLayoutEffect, useMemo, useRef } from 'react'
-import { Color, Object3D, type InstancedMesh } from 'three'
+import { useEffect, useMemo } from 'react'
+import { Color, Object3D, InstancedMesh, Frustum, Matrix4, Sphere, type Mesh, type MeshStandardMaterial, type BufferGeometry } from 'three'
 import type { Faction } from '../npc/population'
 import { createRng, pick, range, deriveSeed } from '../world/rng'
 import { pingPong } from './paths'
@@ -74,64 +77,97 @@ function walkersForChunk(chunk: ChunkData, stadiums: readonly StadiumInfo[], see
   return out
 }
 
+const strideUrl = import.meta.env.BASE_URL + 'park/stride.glb'
+useGLTF.preload(strideUrl, false, true)
+const strideLength = 1.45
 const dummy = new Object3D()
 const tint = new Color()
+const view = new Frustum()
+const clip = new Matrix4()
+const bounds = new Sphere()
+bounds.radius = 2.5
 
 /** Pedestrians pacing the roads of the loaded chunks; colours cluster around the two stadiums. */
-export function RealCrowd({ chunks, stadiums, seed }: { chunks: readonly ChunkData[]; stadiums: readonly StadiumInfo[]; seed: number }) {
-  const walkers = useMemo(() => chunks.flatMap((c) => walkersForChunk(c, stadiums, seed)).slice(0, MAX_NPCS), [chunks, stadiums, seed])
-  const legs = useRef<InstancedMesh>(null)
-  const torso = useRef<InstancedMesh>(null)
-  const head = useRef<InstancedMesh>(null)
-
-  useLayoutEffect(() => {
-    walkers.forEach((w, i) => {
-      legs.current?.setColorAt(i, tint.set(w.legs))
-      torso.current?.setColorAt(i, tint.set(w.shirt))
-      head.current?.setColorAt(i, tint.set(w.skin))
+export function RealCrowd({
+  chunks,
+  stadiums,
+  seed,
+}: {
+  chunks: readonly ChunkData[]
+  stadiums: readonly StadiumInfo[]
+  seed: number
+}) {
+  const { fogFar } = useQualitySettings()
+  const people = useHumans(fogFar <= 160 ? 2 : fogFar <= 200 ? 5 : 8, true)
+  const walkers = useMemo(
+    () => chunks.flatMap((c) => walkersForChunk(c, stadiums, seed)).slice(0, MAX_NPCS),
+    [chunks, stadiums, seed],
+  )
+  const { nodes } = useGLTF(strideUrl, false, true)
+  const batches = useMemo(() => {
+    const material = walkerMaterial((nodes.Stride0 as Mesh<BufferGeometry, MeshStandardMaterial>).material)
+    return Array.from({ length: 8 }, (_, i) => {
+      const batch = new InstancedMesh((nodes['Stride' + i] as Mesh).geometry, material, MAX_NPCS)
+      batch.frustumCulled = false
+      batch.castShadow = true
+      batch.count = 0
+      // Compile with instance colour even when the first frame has no pedestrians.
+      batch.setColorAt(0, tint)
+      return batch
     })
-    for (const mesh of [legs, torso, head]) {
-      if (!mesh.current) continue
-      mesh.current.count = walkers.length
-      if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true
-    }
-  }, [walkers])
+  }, [nodes])
+  useEffect(
+    () => () => {
+      batches[0]?.material.dispose()
+      batches.forEach((batch) => batch.dispose())
+    },
+    [batches],
+  )
 
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime
-    walkers.forEach((w, i) => {
-      const s = w.offset + t * w.speed
+  useFrame(({ clock, camera }) => {
+    view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    let used = 0
+    for (const batch of batches) batch.count = 0
+    for (const w of walkers) {
+      const s = w.offset + clock.elapsedTime * w.speed
       const p = pingPong(w.points, s, SIDEWALK_OFFSET * w.side)
-      const bob = Math.abs(Math.sin(t * w.speed * 3.2 + w.offset)) * 0.06
-      const place = (mesh: InstancedMesh | null, dy: number, sx: number, sy: number, sz: number): void => {
-        if (!mesh) return
-        dummy.position.set(p.x, 0.15 + bob + dy * w.height, p.z)
-        dummy.rotation.set(0, p.heading, 0)
-        dummy.scale.set(sx, sy * w.height, sz)
-        dummy.updateMatrix()
-        mesh.setMatrixAt(i, dummy.matrix)
+      const distance = Math.hypot(playerRig.position.x - p.x, playerRig.position.z - p.z)
+      if (distance > fogFar * 1.15) continue
+      // Keep nearby offscreen shadow casters, skip distant walkers outside the view.
+      bounds.center.set(p.x, 1, p.z)
+      if (distance > 32 && !view.intersectsSphere(bounds)) continue
+      const phase = (s / strideLength) % 1
+      const person = distance < 26 ? people[used] : undefined
+      if (person) {
+        used++
+        person.walk(p.x, p.z, p.heading, 0.93 * w.height, w.shirt, phase)
+        continue
       }
-      place(legs.current, 0.45, 1, 1, 1)
-      place(torso.current, 1.19, 1, 1, 1)
-      place(head.current, 1.59, 1, 1, 1)
-    })
-    for (const mesh of [legs, torso, head]) if (mesh.current) mesh.current.instanceMatrix.needsUpdate = true
+      const batch = batches[Math.round(phase * batches.length) % batches.length]!
+      dummy.position.set(p.x, 0.07, p.z)
+      dummy.rotation.y = p.heading
+      dummy.scale.setScalar(0.93 * w.height)
+      dummy.updateMatrix()
+      batch.setMatrixAt(batch.count, dummy.matrix)
+      batch.setColorAt(batch.count++, tint.set(w.shirt))
+    }
+    for (let i = used; i < people.length; i++) people[i]!.hide()
+    for (const batch of batches) {
+      batch.visible = batch.count > 0
+      if (!batch.visible) continue
+      batch.instanceMatrix.needsUpdate = true
+      if (batch.instanceColor) batch.instanceColor.needsUpdate = true
+    }
   })
 
   return (
     <>
-      <instancedMesh ref={legs} args={[undefined, undefined, MAX_NPCS]} castShadow frustumCulled={false}>
-        <StreetGeometry name="Denim" />
-        <meshLambertMaterial vertexColors />
-      </instancedMesh>
-      <instancedMesh ref={torso} args={[undefined, undefined, MAX_NPCS]} castShadow frustumCulled={false}>
-        <StreetGeometry name="Jacket" />
-        <meshLambertMaterial vertexColors />
-      </instancedMesh>
-      <instancedMesh ref={head} args={[undefined, undefined, MAX_NPCS]} castShadow frustumCulled={false}>
-        <StreetGeometry name="Citizen" />
-        <meshLambertMaterial vertexColors />
-      </instancedMesh>
+      {people.map((p) => (
+        <primitive key={p.model.uuid} object={p.model} />
+      ))}
+      {batches.map((batch) => (
+        <primitive key={batch.uuid} object={batch} />
+      ))}
     </>
   )
 }

@@ -472,12 +472,4 @@ export function colosoStands(ctx: ColosoContext): void {
   add(solids, -bx, -bx + 0.15, 0, bh, -bz, bz, '#25262b')
   add(solids, bx - 0.15, bx, 0, bh, -bz, bz, '#25262b')
 
-  // Floodlight masts in the four corners (the corners themselves stay open).
-  for (const sx of [-1, 1] as const)
-    for (const sz of [-1, 1] as const) {
-      const [mx, mz] = [sx * (ctx.halfLength + 30), sz * (ctx.halfWidth + 30)]
-      add(solids, mx - 0.5, mx + 0.5, 0, 38, mz - 0.5, mz + 0.5, '#6f737a')
-      add(solids, mx - 3.5, mx + 3.5, 38, 40.5, mz - 1, mz + 1, '#f4efd9')
-      collide(mx - 0.5, mx + 0.5, 38, mz - 0.5, mz + 0.5)
-    }
 }

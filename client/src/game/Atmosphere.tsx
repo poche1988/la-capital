@@ -24,6 +24,7 @@ export function Atmosphere() {
   const sky = useRef<Mesh>(null)
 
   useEffect(() => {
+    if (sky.current) sky.current.renderOrder = -1100
     const material = sky.current?.material as ShaderMaterial | undefined
     if (!material) return
     // Sky travels with the camera. The stock shader assumes the camera is at the world origin.
@@ -120,7 +121,7 @@ export function Atmosphere() {
     }
     if (scene.fog instanceof FogExp2) {
       scene.fog.color.copy(state.fogColor)
-      scene.fog.density = fogDensity(fogFar, state.haze)
+      scene.fog.density = fogDensity(fogFar, state.haze * (1 - .31 * Math.max(0, 1 - Math.hypot(playerRig.position.x + 2640, playerRig.position.z - 1100) / 900)))
     }
     // The sky box (450 m) must travel with the camera: the city spans kilometres around the origin.
     sky.current?.position.copy(camera.position)

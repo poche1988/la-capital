@@ -25,3 +25,7 @@ Stored in `client/public/textures/`. Source: https://polyhaven.com (license: CC0
 
 ## Registry
 The machine-checked list is `assets/manifest.json` (see ASSET_PIPELINE.md). Code repositories evaluated: ecctrl (MIT), Sketchbook (MIT, archived, reference only), Procedural-City-Generator (no licence: not reusable). Originals created in-project (El Coloso, trees, palms) are our own.
+
+## Parque Independencia
+
+See [park provenance](PARK.md) and the [public attribution](../client/public/park/ATTRIBUTION.txt) for the OSM and municipal data, CC0 models and material sources.

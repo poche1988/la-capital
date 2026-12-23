@@ -139,7 +139,7 @@ export function PlayerController({ spawn }: Props) {
     <RigidBody ref={bodyRef} type="kinematicPosition" position={[spawn[0], spawn[1], spawn[2]]} colliders={false}>
       <CapsuleCollider ref={colliderRef} args={[CAPSULE_HALF_HEIGHT, CAPSULE_RADIUS]} />
       <group position={[0, -FEET_OFFSET, 0]}>
-        <Avatar parts={parts} />
+        <Avatar locomotion={locomotion} parts={parts} />
       </group>
     </RigidBody>
   )

@@ -7,9 +7,12 @@ import { timeUniform } from '../timeOfDay'
  */
 let material: MeshStandardMaterial | null = null
 
-export function waterMaterial(): MeshStandardMaterial {
-  if (material) return material
-  const m = new MeshStandardMaterial({ color: new Color('#3b6f7c'), roughness: 0.08, metalness: 0.15, side: 2, transparent: true, opacity: 0.94 })
+let lake: MeshStandardMaterial | null = null
+
+export function waterMaterial(park = false): MeshStandardMaterial {
+  const cached = park ? lake : material
+  if (cached) return cached
+  const m = new MeshStandardMaterial({ color: new Color(park ? '#379fc7' : '#3b6f7c'), roughness: park ? 0.235 : 0.08, metalness: park ? 0.035 : 0.15, side: 2, transparent: !park, opacity: park ? 1 : 0.94 })
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = timeUniform
     shader.vertexShader = shader.vertexShader
@@ -22,6 +25,8 @@ export function waterMaterial(): MeshStandardMaterial {
         `#include <normal_fragment_begin>
         {
           vec2 p = vWaterXZ;
+          p += 0.42 * sin(p.yx * vec2(.73, .47) + uTime * .29)
+             + 0.13 * sin(p.yx * vec2(2.1, 1.7) - uTime * .43);
           float t = uTime;
           // sum of directional waves: slope (dh/dx, dh/dz)
           vec2 s = vec2(0.0);
@@ -29,12 +34,14 @@ export function waterMaterial(): MeshStandardMaterial {
           vec2 d2 = normalize(vec2(-0.4, 1.0)); float k2 = 0.47; s += d2 * k2 * 0.07 * cos(dot(d2, p) * k2 + t * 1.7);
           vec2 d3 = normalize(vec2(0.8, -0.6)); float k3 = 1.13; s += d3 * k3 * 0.03 * cos(dot(d3, p) * k3 + t * 2.6);
           vec2 d4 = normalize(vec2(-0.9, -0.2)); float k4 = 2.7; s += d4 * k4 * 0.012 * cos(dot(d4, p) * k4 + t * 3.9);
+          s += 0.017 * vec2(sin(dot(p, vec2(7.2, 4.1)) + t * 2.9), cos(dot(p, vec2(-3.1, 9.5)) - t * 3.1));
           vec3 nWorld = normalize(vec3(-s.x, 1.0, -s.y));
           normal = normalize((viewMatrix * vec4(nWorld, 0.0)).xyz);
         }`,
       )
   }
-  material = m
+  if (park) lake = m
+  else material = m
   return m
 }
 

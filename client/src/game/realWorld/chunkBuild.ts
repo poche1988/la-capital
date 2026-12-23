@@ -1,3 +1,4 @@
+import { parkChunk } from './parkRules'
 import { BufferAttribute, BufferGeometry } from 'three'
 import { buildFacades } from './facadeMesh'
 import { infillBuildings } from './infill'
@@ -65,7 +66,7 @@ function arrays(data: MeshData & { uvs?: Float32Array; bays?: Float32Array }, gr
 
 export function buildChunk(chunk: ChunkData, opts: BuildOptions): BuiltChunk {
   const mapped = chunk.buildings.filter((b) => !SKIPPED_BUILDINGS.has(b.kind) && !centroidExcluded(b.footprint, opts.exclusions))
-  const infill = infillBuildings(chunk, opts.chunkSize, {
+  const infill = parkChunk(chunk) ? [] : infillBuildings(chunk, opts.chunkSize, {
     ...(opts.boundary ? { boundary: opts.boundary } : {}),
     excluded: (x, z) => excludedAt(opts.exclusions, x, z),
   })
