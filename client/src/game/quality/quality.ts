@@ -23,7 +23,8 @@ export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualitySettings>> = 
 export const QUALITY_LEVELS: readonly QualityLevel[] = ['low', 'medium', 'high']
 
 const STORAGE_KEY = 'la-capital.quality'
-const DEFAULT_LEVEL: QualityLevel = 'medium'
+/** Phones start on the light preset; desktops on the balanced one. The choice is remembered either way. */
+const DEFAULT_LEVEL: QualityLevel = globalThis.matchMedia?.('(pointer: coarse)').matches ? 'low' : 'medium'
 
 export function parseLevel(value: string | null | undefined): QualityLevel {
   return QUALITY_LEVELS.find((l) => l === value) ?? DEFAULT_LEVEL

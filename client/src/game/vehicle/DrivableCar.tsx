@@ -1,7 +1,7 @@
-import { useFrame } from '@react-three/fiber'
+﻿import { useFrame } from '@react-three/fiber'
 import { CuboidCollider, RigidBody, useRapier, type RapierCollider, type RapierRigidBody } from '@react-three/rapier'
 import { useEffect, useRef } from 'react'
-import { cameraRig, consumeInteract, input } from '../input/input'
+import { cameraRig, consumeInteract, input, readAxes } from '../input/input'
 import { createPlayerController } from '../player/characterController'
 import { playerRig } from '../player/rig'
 import { CarModel } from './CarModel'
@@ -67,10 +67,8 @@ export function DrivableCar({ x, z, yaw, paint = '#2b5d8a' }: Props) {
       cameraRig.distance = CHASE_DISTANCE
     }
 
-    const keys = input.keys
-    const controls = drive.driving
-      ? { throttle: (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0), steer: (keys.has('KeyA') ? 1 : 0) - (keys.has('KeyD') ? 1 : 0) }
-      : { throttle: 0, steer: 0 }
+    const axes = readAxes(input.keys)
+    const controls = drive.driving ? { throttle: axes.z, steer: -axes.x } : { throttle: 0, steer: 0 }
     // An empty, parked car holds still instead of rolling forever.
     if (!drive.driving && Math.abs(s.speed) < 3) s.speed *= Math.exp(-4 * dt)
     stepCar(s, controls, COMPACT_CAR, dt)

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Atmosphere } from './game/Atmosphere'
 import { Effects } from './game/Effects'
 import { FollowCamera } from './game/camera/FollowCamera'
-import { attachInput, cameraRig } from './game/input/input'
+import { attachInput, cameraRig, isTouchDevice } from './game/input/input'
 import { PlayerController } from './game/player/PlayerController'
 import { locomotionDebug, playerRig } from './game/player/rig'
 import { timeOfDay } from './game/timeOfDay'
@@ -16,6 +16,7 @@ import { Neighborhood } from './game/world/Neighborhood'
 import { Hud } from './ui/Hud'
 import { RealCrowd } from './game/realWorld/RealCrowd'
 import { Minimap } from './ui/Minimap'
+import { TouchControls } from './ui/TouchControls'
 import { findRoadNear, findStreetSpawn, type RoadSpot } from './game/realWorld/chunkStore'
 import { buildPath, laneOffset, sampleAt } from './game/vehicle/pathFollow'
 import { DrivableCar } from './game/vehicle/DrivableCar'
@@ -126,6 +127,7 @@ export function App() {
         <FpsProbe />
       </Canvas>
       <Hud />
+      {isTouchDevice && <TouchControls />}
       {!DEMO_MAP && index && <Minimap index={index} />}
     </>
   )

@@ -1,14 +1,19 @@
-import { useFrame } from '@react-three/fiber'
+﻿import { useFrame } from '@react-three/fiber'
 import { useRapier } from '@react-three/rapier'
 import { useRef } from 'react'
 import { Vector3 } from 'three'
 import { cameraRig, clamp, input } from '../input/input'
 import { playerRig } from '../player/rig'
+import { drive } from '../vehicle/vehicleStore'
+import { chaseYaw, wrapAngle } from './chase'
 
 const HEAD_HEIGHT = 1.5
 const KEY_TURN_SPEED = 1.8
 const MIN_DISTANCE = 0.6
 const WALL_MARGIN = 0.25
+const RECENTRE_DELAY_MS = 1500
+const RECENTRE_RATE = 2.2
+
 
 /** Orbiting third-person camera that pulls in when geometry is between it and the player. */
 export function FollowCamera() {
@@ -24,6 +29,11 @@ export function FollowCamera() {
     if (input.keys.has('ArrowRight')) cameraRig.yaw -= KEY_TURN_SPEED * dt
     if (input.keys.has('ArrowUp')) cameraRig.pitch = clamp(cameraRig.pitch - KEY_TURN_SPEED * dt * 0.5, -0.15, 1.2)
     if (input.keys.has('ArrowDown')) cameraRig.pitch = clamp(cameraRig.pitch + KEY_TURN_SPEED * dt * 0.5, -0.15, 1.2)
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].some((k) => input.keys.has(k))) cameraRig.lastLook = performance.now()
+    // Chase camera: while driving, swing back behind the car once the player stops aiming the camera.
+    if (drive.driving && Math.abs(drive.car.speed) > 2 && performance.now() - cameraRig.lastLook > RECENTRE_DELAY_MS) {
+      cameraRig.yaw += wrapAngle(chaseYaw(drive.car.yaw) - cameraRig.yaw) * (1 - Math.exp(-RECENTRE_RATE * dt))
+    }
 
     const goal = playerRig.position
     if (!s.initialised) {

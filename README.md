@@ -23,6 +23,17 @@ Open [localhost:5180](http://localhost:5180/). Vite uses this port exclusively. 
 - Use the mouse or arrow keys to look around. Scroll to zoom.
 - Press M or click the minimap to see Rosario. Scroll or use + and − to zoom and drag to pan. **Mi ubicación** centres on the player and **Ver ciudad** restores the city view. Press M or Esc to close.
 - Press T to cycle the time of day and Y to pause or resume the clock.
+- While driving, the camera swings back behind the car 1.5 s after you stop aiming it.
+
+### Phones and tablets
+
+Touch screens get on-screen controls automatically (add `?touch=1` to force them on a desktop):
+
+- **Joystick** (left thumb, wherever it lands): walk; push to the edge to run. In the car it accelerates, brakes, reverses and steers.
+- **Swipe the scene** to look around and **pinch** to zoom.
+- **⤒** jumps. **Subir / Bajar** appears next to the car.
+- **Mapa**, **Hora** and **⛶** (fullscreen in landscape, where the browser allows it) sit beside the minimap.
+- Phones start on the low quality preset; the choice in **Calidad** is remembered.
 
 ## World data
 
