@@ -1,5 +1,6 @@
 import { CanvasTexture, Color, MeshStandardMaterial, RepeatWrapping } from 'three'
 import { timeUniform } from '../timeOfDay'
+import { gpu } from '../gpu/registry'
 
 /**
  * River / lagoon water: a glossy standard material whose normal is replaced per pixel by moving wave slopes in world
@@ -13,6 +14,12 @@ export function waterMaterial(park = false): MeshStandardMaterial {
   const cached = park ? lake : material
   if (cached) return cached
   const m = new MeshStandardMaterial({ color: new Color(park ? '#379fc7' : '#3b6f7c'), roughness: park ? 0.235 : 0.08, metalness: park ? 0.035 : 0.15, side: 2, transparent: !park, opacity: park ? 1 : 0.94 })
+  if (gpu.kit) {
+    const node = gpu.kit.water(park, m)
+    if (park) lake = node
+    else material = node
+    return node
+  }
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = timeUniform
     shader.vertexShader = shader.vertexShader

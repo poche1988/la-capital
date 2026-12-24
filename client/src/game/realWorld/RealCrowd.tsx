@@ -3,7 +3,8 @@ import { playerRig } from '../player/rig'
 import { useQualitySettings } from '../quality/quality'
 import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
+import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
 import { Color, Object3D, InstancedMesh, Frustum, Matrix4, Sphere, type Mesh, type MeshStandardMaterial, type BufferGeometry } from 'three'
 import type { Faction } from '../npc/population'
 import { combat, type Club, type NearbyPed } from '../combat/combat'
@@ -138,13 +139,10 @@ export function RealCrowd({
       return batch
     })
   }, [nodes])
-  useEffect(
-    () => () => {
-      batches[0]?.material.dispose()
-      batches.forEach((batch) => batch.dispose())
-    },
-    [batches],
-  )
+  useDisposeOnUnmount(batches, (list) => {
+    list[0]?.material.dispose()
+    list.forEach((batch) => batch.dispose())
+  })
 
   useFrame(({ clock, camera }) => {
     view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))

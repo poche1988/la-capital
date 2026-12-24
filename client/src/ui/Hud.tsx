@@ -1,4 +1,5 @@
-import { QUALITY_LEVELS, parseLevel, useQualityStore } from '../game/quality/quality'
+import { gpu } from '../game/gpu/registry'
+import { QUALITY_LEVELS, QUALITY_PRESETS, parseLevel, useQualityStore, type QualityLevel } from '../game/quality/quality'
 import { useStatsStore } from '../game/stats/statsStore'
 import { useVehicleHud } from '../game/vehicle/vehicleStore'
 import { isTouchDevice } from '../game/input/input'
@@ -6,7 +7,13 @@ import { useCombatHud } from '../game/combat/combat'
 import { isMuted, setMuted, unlockAudio } from '../game/audio/sfx'
 import { useState } from 'react'
 
-const QUALITY_NAMES = { low: 'Baja', medium: 'Media', high: 'Alta' }
+const QUALITY_NAMES = { low: 'Baja', medium: 'Media', high: 'Alta', ultra: 'Ultra (WebGPU)' }
+
+/** The renderer is chosen at start-up, so moving to or from Ultra reloads the page with the new choice stored. */
+function changeLevel(setLevel: (l: QualityLevel) => void, next: QualityLevel): void {
+  setLevel(next)
+  if (QUALITY_PRESETS[next].renderer !== (gpu.kit ? 'webgpu' : 'webgl')) window.location.reload()
+}
 
 function carHint(driving: boolean, kmh: number): string {
   if (isTouchDevice) return driving ? `${kmh} km/h · joystick: acelerar, frenar y girar` : 'Tocá «Subir» para manejar'
@@ -40,7 +47,7 @@ export function Hud() {
         {chunkMs !== null && <div className="hud-perf" title="Promedio de los últimos 25 sectores, sin contar la descarga">Generación · {chunkMs.toFixed(1)} ms por sector</div>}
         <label>
           Calidad{' '}
-          <select value={level} onChange={(e) => setLevel(parseLevel(e.target.value))}>
+          <select value={level} onChange={(e) => changeLevel(setLevel, parseLevel(e.target.value))}>
             {QUALITY_LEVELS.map((l) => (
               <option key={l} value={l}>
                 {QUALITY_NAMES[l]}

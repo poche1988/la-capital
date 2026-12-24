@@ -51,6 +51,12 @@ describe('quality', () => {
     expect(parseLevel('low')).toBe('low')
   })
 
+  it('offers Ultra only where WebGPU exists', () => {
+    expect(parseLevel('ultra', ['low', 'medium', 'high', 'ultra'])).toBe('ultra')
+    expect(QUALITY_PRESETS.ultra.renderer).toBe('webgpu')
+    expect(QUALITY_PRESETS.high.renderer).toBe('webgl')
+  })
+
   it('disables shadows on low', () => {
     expect(QUALITY_PRESETS.low.shadows).toBe(false)
     expect(QUALITY_PRESETS.high.shadowMapSize).toBeGreaterThan(QUALITY_PRESETS.medium.shadowMapSize)

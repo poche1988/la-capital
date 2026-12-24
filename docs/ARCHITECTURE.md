@@ -24,6 +24,8 @@ The source lives on `main`. GitHub Pages serves the client, textures and generat
 - `game/vehicle`: kinematic bicycle model (`dynamics.ts`), drivable car (E to enter/exit), ambient traffic car on a road polyline, extruded car model.
 - `game/camera`: follow camera with Rapier raycast; `game/input`: keyboard/pointer singleton.
 - `game/Atmosphere.tsx` + `game/timeOfDay.ts`: time-of-day keyframes (T cycles presets, Y runs the clock), FogExp2, sun following the player, night factor uniform. `game/sun.ts` takes the sun's direction from real astronomy (astronomy-engine, MIT) for Rosario on 24 December, so shadows point where they would in the real city. `game/Effects.tsx`: post-processing.
+- `game/gpu`: the Ultra preset on WebGPU. `registry.ts` stays in the main bundle; `ultra.ts` (TSL twins of the custom shaders, node sky, renderer factory) and `pipeline.ts` (SSGI, SSR, TRAA, bloom) load as a separate chunk only when Ultra is chosen. See GRAPHICS_LIBRARIES.md.
+- `game/useDisposeOnUnmount.ts`: disposes memoised GPU resources a tick late so StrictMode's test remount does not leave them disposed.
 - `game/combat`: punches, NPC fights and brawls, run-overs, Rapier ragdolls and blood (see CHARACTER_SYSTEM.md).
 - `game/audio`: procedural Web Audio with no sound files. `sfx.ts` covers punches, swings, falls and car impacts, with distance falloff and a remembered mute. `engine.ts` is a pure gearbox and RPM model. `Soundscape.tsx` runs the engine, road noise, tyre squeal and city hum loops. The browser unlocks audio on the first click, key or touch. The 🔊 button in the HUD mutes it.
 - `game/npc`: population plan (80 % citizens / 20 % fans) and walkers. `game/world`: the Phase 1 procedural demo neighbourhood (DEMO_MAP).

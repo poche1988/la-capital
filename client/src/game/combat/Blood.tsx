@@ -1,5 +1,6 @@
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
+import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
 import { CircleGeometry, IcosahedronGeometry, InstancedMesh, MeshStandardMaterial, Object3D } from 'three'
 import { DROPS, drops, GRAVITY, spawnStain, STAINS, stains } from './bloodPool'
 
@@ -35,18 +36,15 @@ export function Blood() {
     stainMesh.count = 0
     return { dropMesh, stainMesh }
   }, [])
-  useEffect(
-    () => () => {
-      for (const m of [dropMesh, stainMesh]) {
-        m.geometry.dispose()
-        ;(m.material as MeshStandardMaterial).dispose()
-        m.dispose()
-      }
-      drops.length = 0
-      stains.length = 0
-    },
-    [dropMesh, stainMesh],
-  )
+  useDisposeOnUnmount(dropMesh, () => {
+    for (const m of [dropMesh, stainMesh]) {
+      m.geometry.dispose()
+      ;(m.material as MeshStandardMaterial).dispose()
+      m.dispose()
+    }
+    drops.length = 0
+    stains.length = 0
+  })
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05)

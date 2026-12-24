@@ -1,6 +1,7 @@
 import { Bloom, N8AO, BrightnessContrast, EffectComposer, HueSaturation, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import { useQualitySettings } from './quality/quality'
+import { gpu } from './gpu/registry'
 
 /**
  * Painterly, sun-baked look: gentle bloom on bright surfaces, warm saturation, a soft vignette and filmic tone mapping.
@@ -8,6 +9,7 @@ import { useQualitySettings } from './quality/quality'
  */
 export function Effects() {
   const { effects } = useQualitySettings()
+  if (gpu.kit) return <gpu.kit.Effects />
   if (effects === 'off') return null
   return (
     <EffectComposer multisampling={0}>

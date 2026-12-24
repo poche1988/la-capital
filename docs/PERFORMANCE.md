@@ -14,7 +14,7 @@ Targets: 60 fps on integrated graphics at low quality. Measure before optimising
 ## Phase 1 demo neighbourhood
 - Every static box (buildings, windows, road, props) is an instanced mesh grouped by material: ~25 draw calls, ~93k triangles at medium, ~15 draw calls at low.
 - Physics is a single fixed body with many cuboid colliders; the player is a kinematic capsule with Rapier's character controller.
-- Quality presets persist in localStorage. Low disables shadows, medium uses a 1536² shadow map and high uses 2048² with a higher DPR cap and farther fog. The sun's shadow frustum (±42 m) follows the player.
+- Quality presets persist in localStorage. Low disables shadows, medium uses a 1536² shadow map and high uses 2048² with a higher DPR cap and farther fog. The sun's shadow frustum (±42 m) follows the player. Ultra (WebGPU only) keeps the high shadow and fog settings, caps the resolution scale at 1 and adds SSGI, SSR at half resolution and TRAA. It is meant for discrete GPUs and has not been measured on one yet.
 - HUD shows FPS, draw calls and triangles.
 
 ## Not yet measured

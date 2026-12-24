@@ -1,5 +1,6 @@
 import { CanvasTexture, LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, type Texture } from 'three'
 import { nightUniform } from '../timeOfDay'
+import { gpu } from '../gpu/registry'
 import { ATLAS_COLS, ATLAS_H, ATLAS_ROWS, ATLAS_W, Bay, CELL_H, CELL_W, FINISH_STRIDE } from './facadeAtlas'
 
 /** Style per atlas column: how the windows look. Plaster is near-white so the per-building vertex colour tints it. */
@@ -381,7 +382,8 @@ export function facadeMaterial(): MeshStandardMaterial {
   atlas ??= buildAtlas()
   if (!material) {
     material = new MeshStandardMaterial({ map: atlas, side: 2, vertexColors: true, roughness: 0.92, metalness: 0, emissive: '#ffffff', emissiveMap: glowAtlas })
-    material.onBeforeCompile = patchWindowLights
+    if (gpu.kit && glowAtlas) material = gpu.kit.facade(material, { atlas, mask: glowAtlas, finishes: Object.fromEntries(Object.entries(finishUniforms()).map(([k, u]) => [k, u.value])) as never, stride: FINISH_STRIDE })
+    else material.onBeforeCompile = patchWindowLights
   }
   return material
 }

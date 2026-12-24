@@ -4,6 +4,7 @@ import { Grove } from './Grove'
 import { Frontages } from './Frontages'
 import { CuboidCollider, RigidBody, TrimeshCollider, useRapier } from '@react-three/rapier'
 import { Suspense, memo, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
 import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, SRGBColorSpace } from 'three'
 import { nightGlows } from '../timeOfDay'
 import { requestChunkBuild } from './chunkBuilder'
@@ -44,7 +45,7 @@ const materials = {
     return facadeMaterial()
   },
   roof: makeTriplanarMaterial({ name: 'brick_wall_001', tileSize: 1.6, brightness: 3.4, vertexColors: true }),
-  asphalt: makeTriplanarMaterial({ name: 'asphalt_02', tileSize: 4.4, brightness: 1.17, roughness: 0.76, normalStrength: 0.42, vertexColors: true }),
+  asphalt: makeTriplanarMaterial({ name: 'asphalt_02', tileSize: 4.4, brightness: 1.17, roughness: 0.76, normalStrength: 0.42, vertexColors: true, reflect: 0.22 }),
   sidewalk: makeTriplanarMaterial({ name: 'rough_concrete', tileSize: 2.5, brightness: 2.3, normalStrength: 0.65, vertexColors: true }),
 }
 
@@ -125,7 +126,7 @@ function Terrain({ chunks, chunkSize }: { chunks: readonly ChunkData[]; chunkSiz
     const list = [...areas.values()]
     return { land: toGeometry(buildAreas(list, false)), water: toGeometry(buildAreas(list, true)), trees: buildTrees(chunks, chunkSize), furniture: buildFurniture(chunks) }
   }, [chunks, chunkSize])
-  useEffect(() => () => [built.land, built.water].forEach((g) => g.dispose()), [built])
+  useDisposeOnUnmount(built, (b) => [b.land, b.water].forEach((g) => g.dispose()))
   return (
     <>
       <mesh geometry={built.land} receiveShadow>
@@ -201,7 +202,7 @@ function signTexture(sign: Sign): CanvasTexture {
 
 function SignBoard({ sign }: { sign: Sign }) {
   const texture = useMemo(() => signTexture(sign), [sign])
-  useEffect(() => () => texture.dispose(), [texture])
+  useDisposeOnUnmount(texture, (t) => t.dispose())
   return (
     <mesh position={[...sign.position]} rotation={[-sign.tilt, sign.yaw, 0, 'YXZ']} renderOrder={2}>
       <planeGeometry args={[sign.width, sign.height]} />

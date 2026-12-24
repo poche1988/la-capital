@@ -1,7 +1,9 @@
 import { useGLTF } from '@react-three/drei'
-import { useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
+import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
 import { AnimationMixer, Color, LoopOnce, Mesh, MeshStandardMaterial, type AnimationAction } from 'three'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { gpu } from '../gpu/registry'
 
 const url = import.meta.env.BASE_URL + 'park/walker.glb'
 useGLTF.preload(url, false, true)
@@ -11,6 +13,7 @@ useGLTF.preload(fightUrl, false, true)
 
 // Both LODs use the same atlas and palette. The UV bands are authored in park_people.py.
 export function walkerMaterial(base: MeshStandardMaterial, shirt?: Color) {
+  if (gpu.kit) return gpu.kit.walker(base, shirt)
   const material = base.clone()
   material.customProgramCacheKey = () => (shirt ? 'walker-rig' : 'walker-instances')
   material.onBeforeCompile = (shader) => {
@@ -46,9 +49,11 @@ export function useHumans(count: number, crowd = false) {
           part.castShadow = true
           part.frustumCulled = false
           if (crowd) {
+            // Ultra shares one rig material and reads the outfit from here; WebGL gets a material per person.
+            part.userData.walkerShirt = shirt
             const material = walkerMaterial(part.material, shirt)
             part.material = material
-            materials.push(material)
+            if (!gpu.kit) materials.push(material)
           }
         })
         const clips = new Map(animations.map((clip) => [clip.name, mixer.clipAction(clip)]))
@@ -112,6 +117,6 @@ ame; estart replays it even if it is already the active clip (a second punch). 
       }),
     [scene, animations, count, crowd],
   )
-  useEffect(() => () => people.forEach((p) => p.dispose()), [people])
+  useDisposeOnUnmount(people, (list) => list.forEach((p) => p.dispose()))
   return people
 }

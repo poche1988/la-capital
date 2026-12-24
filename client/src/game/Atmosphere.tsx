@@ -1,11 +1,12 @@
 import { Sky, Environment } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { FogExp2, Vector3, type DirectionalLight, type HemisphereLight, type Mesh, type ShaderMaterial } from 'three'
 import { playerRig } from './player/rig'
 import { useQualitySettings } from './quality/quality'
 import { applyNight, fogDensity, nextPreset, nightUniform, normaliseHour, skyAt, timeOfDay, timeUniform } from './timeOfDay'
 import { sunDirectionWorld } from './sun'
+import { gpu } from './gpu/registry'
 
 const realSun = new Vector3()
 
@@ -25,6 +26,8 @@ export function Atmosphere() {
   const light = useRef<DirectionalLight>(null)
   const hemi = useRef<HemisphereLight>(null)
   const sky = useRef<Mesh>(null)
+  // Ultra: the node-based sky (three's SkyMesh, with clouds) instead of drei's GLSL one.
+  const gpuSky = useMemo(() => gpu.kit?.sky() ?? null, [])
 
   useEffect(() => {
     if (sky.current) sky.current.renderOrder = -1100
@@ -130,6 +133,7 @@ export function Atmosphere() {
     }
     // The sky box (450 m) must travel with the camera: the city spans kilometres around the origin.
     sky.current?.position.copy(camera.position)
+    gpuSky?.update(state.sunDir, state.rayleigh, camera.position)
     const mat = sky.current?.material as ShaderMaterial | undefined
     if (mat?.uniforms) {
       mat.uniforms.sunPosition?.value.copy(state.sunDir).multiplyScalar(450000)
@@ -140,7 +144,7 @@ export function Atmosphere() {
   return (
     <>
       <Environment files={import.meta.env.BASE_URL + 'textures/venice_sunset_1k.hdr'} environmentIntensity={0.55} />
-      <Sky ref={sky as never} distance={450} sunPosition={[85, 46, 45]} turbidity={10} rayleigh={2.2} mieCoefficient={0.01} mieDirectionalG={0.85} />
+      {gpuSky ? <primitive object={gpuSky.object} /> : <Sky ref={sky as never} distance={450} sunPosition={[85, 46, 45]} turbidity={10} rayleigh={2.2} mieCoefficient={0.01} mieDirectionalG={0.85} />}
       <hemisphereLight ref={hemi} args={['#ffe9d2', '#b08a68', 1.7]} />
       <directionalLight
         ref={light}

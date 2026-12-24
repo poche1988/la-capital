@@ -27,7 +27,9 @@ export function FpsProbe() {
   useFrame(({ gl }) => {
     gl.info.autoReset = false
     // The counters now hold the whole previous frame (all passes).
-    sample.current.calls = gl.info.render.calls
+    // WebGPU's Info keeps `calls` as a running total and counts the frame's draws in `drawCalls`.
+    const render = gl.info.render as typeof gl.info.render & { drawCalls?: number }
+    sample.current.calls = render.drawCalls ?? render.calls
     sample.current.triangles = gl.info.render.triangles
     sample.current.frames++
     gl.info.reset()

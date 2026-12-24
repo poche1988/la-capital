@@ -1,5 +1,7 @@
-import { useLayoutEffect, useRef } from 'react'
-import { Color, Object3D, type InstancedMesh } from 'three'
+import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
+import { Color, DoubleSide, MeshLambertMaterial, Object3D, type InstancedMesh, type Material } from 'three'
+import { gpu } from '../gpu/registry'
 import { StreetGeometry } from '../StreetKit'
 import { playerRig } from '../player/rig'
 import { useQualitySettings } from '../quality/quality'
@@ -16,6 +18,14 @@ function fadeBranches(shader: { fragmentShader: string }) {
   `)
 }
 
+function branchMaterial(map?: typeof leafMap): Material {
+  const o = map ? { map, alphaTest: 0.45, side: DoubleSide } : { vertexColors: true }
+  if (gpu.kit) return gpu.kit.branches(o)
+  const m = new MeshLambertMaterial(o)
+  m.onBeforeCompile = fadeBranches
+  return m
+}
+
 const parts = ['Bark', 'Canopy', 'Cypress'] as const
 
 export function Grove({ trees }: { trees: TreeSet }) {
@@ -26,6 +36,10 @@ export function Grove({ trees }: { trees: TreeSet }) {
   const sprays = useRef<InstancedMesh>(null)
   const refs = [bark, canopy, cypress]
   const items = [trees.trunks, trees.crowns, trees.cones]
+  const solid = useMemo(() => branchMaterial(), [])
+  const leaves = useMemo(() => branchMaterial(leafMap), [])
+  useDisposeOnUnmount(solid, (m) => m.dispose())
+  useDisposeOnUnmount(leaves, (m) => m.dispose())
 
   useLayoutEffect(() => {
     const pivot = new Object3D()
@@ -76,14 +90,12 @@ export function Grove({ trees }: { trees: TreeSet }) {
   return (
     <>
       {parts.map((name, i) => (
-        <instancedMesh key={name} ref={refs[i] ?? null} args={[undefined, undefined, items[i]?.length ?? 0]} castShadow receiveShadow>
+        <instancedMesh key={name} ref={refs[i] ?? null} args={[undefined, solid, items[i]?.length ?? 0]} castShadow receiveShadow>
           <StreetGeometry name={name} />
-          <meshLambertMaterial onBeforeCompile={fadeBranches} vertexColors />
         </instancedMesh>
       ))}
-      <instancedMesh ref={sprays} args={[undefined, undefined, trees.crowns.length * 3]}>
+      <instancedMesh ref={sprays} args={[undefined, leaves, trees.crowns.length * 3]}>
         <planeGeometry />
-        <meshLambertMaterial onBeforeCompile={fadeBranches} map={leafMap} alphaTest={0.45} side={2} />
       </instancedMesh>
     </>
   )

@@ -11,6 +11,7 @@ import { PlayerController } from './game/player/PlayerController'
 import { locomotionDebug, playerRig } from './game/player/rig'
 import { timeOfDay } from './game/timeOfDay'
 import { useQualitySettings } from './game/quality/quality'
+import { gpu } from './game/gpu/registry'
 import { FpsProbe } from './game/stats/FpsProbe'
 import { generateNeighborhood } from './game/world/neighborhoodData'
 import { NpcCrowd } from './game/npc/NpcCrowd'
@@ -126,7 +127,7 @@ export function App() {
 
   return (
     <>
-      <Canvas shadows dpr={dpr} camera={{ fov: 60, near: 0.1, far: 600 }}>
+      <Canvas shadows dpr={dpr} camera={{ fov: 60, near: 0.1, far: 600 }} gl={gpu.kit ? (gpu.kit.createRenderer as never) : undefined}>
         <Atmosphere />
         {DEMO_MAP ? <DemoScene /> : index && spawn && <RosarioScene index={index} spawn={spawn} />}
         <Effects />

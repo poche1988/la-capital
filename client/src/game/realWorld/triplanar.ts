@@ -1,3 +1,4 @@
+import { gpu } from '../gpu/registry'
 import { LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, type Texture } from 'three'
 
 /**
@@ -14,6 +15,8 @@ export interface TriplanarOptions {
   readonly normalStrength?: number
   readonly vertexColors?: boolean
   readonly roughness?: number
+  /** Ultra only: screen-space reflection strength (wet asphalt), stronger at night. */
+  readonly reflect?: number
 }
 
 const loader = new TextureLoader()
@@ -36,6 +39,11 @@ export function makeTriplanarMaterial(o: TriplanarOptions): MeshStandardMaterial
   const diff = load(`${prefix}_diff.jpg`, true)
   const nor = load(`${prefix}_nor.jpg`, false)
   const rough = load(`${prefix}_rough.jpg`, false)
+  if (gpu.kit)
+    return gpu.kit.triplanar(
+      { tileSize: o.tileSize, brightness: o.brightness ?? 1.6, normalStrength: o.normalStrength ?? 1, roughness: o.roughness ?? 1, vertexColors: o.vertexColors ?? false, reflect: o.reflect ?? 0 },
+      { diff, nor, rough },
+    )
   const mat = new MeshStandardMaterial({ roughness: o.roughness ?? 1, metalness: 0, vertexColors: o.vertexColors ?? false })
   const inv = 1 / o.tileSize
   mat.onBeforeCompile = (shader) => {
