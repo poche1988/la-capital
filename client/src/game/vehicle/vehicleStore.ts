@@ -9,6 +9,8 @@ export const drive = {
   exitTo: null as { x: number; y: number; z: number } | null,
   /** Speed multiplier from hitting pedestrians this frame; the car applies and resets it. */
   bump: 1,
+  /** Tyre effects of the player's car this frame: skid 0…1 and the two rear contact points (x, y, z each). */
+  fx: { skid: 0, rear: [0, 0, 0, 0, 0, 0], speed: 0 },
 }
 
 interface VehicleHud {

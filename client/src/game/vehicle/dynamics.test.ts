@@ -52,4 +52,27 @@ describe('car dynamics', () => {
     expect(forward(0)).toEqual([0, 1])
     expect(forward(Math.PI / 2)[0]).toBeCloseTo(1)
   })
+  it('holds its line on dry asphalt at gentle speeds', () => {
+    const car = drive({ throttle: 0, steer: 0.3 }, 1, { ...createCar(), speed: 8 })
+    expect(Math.abs(car.slip)).toBeLessThan(0.02)
+    expect(car.skid).toBe(0)
+  })
+  it('slides and skids in a full-lock turn at speed, more on a wet street', () => {
+    const dry = drive({ throttle: 1, steer: 1 }, 1, { ...createCar(), speed: 24 })
+    const wet = drive({ throttle: 1, steer: 1, grip: 0.6 }, 1, { ...createCar(), speed: 24 })
+    expect(Math.abs(wet.slip)).toBeGreaterThan(Math.abs(dry.slip))
+    expect(wet.skid).toBeGreaterThan(0)
+  })
+  it('the handbrake kicks the tail out and scrubs speed', () => {
+    const plain = drive({ throttle: 0, steer: 1 }, 0.8, { ...createCar(), speed: 18 })
+    const hand = drive({ throttle: 0, steer: 1, handbrake: true }, 0.8, { ...createCar(), speed: 18 })
+    expect(Math.abs(hand.yaw)).toBeGreaterThan(Math.abs(plain.yaw))
+    expect(hand.speed).toBeLessThan(plain.speed)
+    expect(hand.skid).toBeGreaterThan(0.5)
+  })
+  it('stops longer on a wet street', () => {
+    const dry = drive({ throttle: -1, steer: 0 }, 1, { ...createCar(), speed: 20 })
+    const wet = drive({ throttle: -1, steer: 0, grip: 0.6 }, 1, { ...createCar(), speed: 20 })
+    expect(wet.speed).toBeGreaterThan(dry.speed)
+  })
 })

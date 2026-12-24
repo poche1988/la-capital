@@ -422,3 +422,10 @@ canvas {
   text-decoration: none;
   pointer-events: auto;
 }
+.touch-handbrake {
+  width: 76px;
+  height: 76px;
+  margin-bottom: 10px;
+  font-size: 14px;
+  font-weight: 700;
+}

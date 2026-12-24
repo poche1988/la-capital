@@ -100,7 +100,6 @@ function startLoops(): Loops | null {
 /** Engine, tyres and city ambience. Parameters glide with setTargetAtTime so nothing clicks; no React state per frame. */
 export function Soundscape() {
   const loops = useRef<Loops | null>(null)
-  const lastYaw = useRef(0)
 
   useEffect(() => {
     const unlock = (): void => unlockAudio()
@@ -111,14 +110,13 @@ export function Soundscape() {
     }
   }, [])
 
-  useFrame((_, delta) => {
+  useFrame(() => {
     const a = audio()
     if (!a) return
     loops.current ??= startLoops()
     const l = loops.current
     if (!l) return
     const t = a.ctx.currentTime
-    const dt = Math.max(1e-3, Math.min(delta, 0.1))
     const speed = Math.abs(drive.car.speed)
     const throttle = drive.driving ? Math.max(0, Math.abs(readAxes(input.keys).z)) : 0
     const note = engineNote(speed, throttle)
@@ -130,12 +128,8 @@ export function Soundscape() {
     l.roadFilter.frequency.setTargetAtTime(300 + speed * 22, t, 0.1)
     l.roadGain.gain.setTargetAtTime(drive.driving ? Math.min(0.16, speed * 0.008) : 0, t, 0.1)
 
-    // Lateral slip ~ speed × yaw rate.
-    let dyaw = drive.car.yaw - lastYaw.current
-    dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw))
-    lastYaw.current = drive.car.yaw
-    const slip = drive.driving ? Math.abs((dyaw / dt) * speed) : 0
-    const squeal = Math.max(0, Math.min(1, (slip - 9) / 10))
+    // Tyres squeal while they slide or lock (dynamics.ts skid); wet tyres hiss instead.
+    const squeal = drive.driving ? drive.fx.skid * (1 - weather.wet * 0.7) : 0
     l.squeal.frequency.setTargetAtTime(760 + squeal * 260 + Math.sin(t * 31) * 25, t, 0.03)
     l.squealGain.gain.setTargetAtTime(squeal * 0.09, t, 0.06)
 

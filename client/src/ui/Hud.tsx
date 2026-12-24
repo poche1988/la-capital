@@ -18,8 +18,8 @@ function changeLevel(setLevel: (l: QualityLevel) => void, next: QualityLevel): v
 }
 
 function carHint(driving: boolean, kmh: number): string {
-  if (isTouchDevice) return driving ? `${kmh} km/h · joystick: acelerar, frenar y girar` : 'Tocá «Subir» para manejar'
-  return driving ? `${kmh} km/h · W/S acelerar/frenar · A/D girar · E bajar` : 'E: subir al auto'
+  if (isTouchDevice) return driving ? `${kmh} km/h · joystick: acelerar, frenar y girar · «Freno»: freno de mano` : 'Tocá «Subir» para manejar'
+  return driving ? `${kmh} km/h · W/S acelerar/frenar · A/D girar · Espacio freno de mano · E bajar` : 'E: subir al auto'
 }
 
 const CONTROLS_HINT = isTouchDevice

@@ -27,6 +27,7 @@ import { Soundscape } from './game/audio/Soundscape'
 import { findRoadNear, findStreetSpawn, type RoadSpot } from './game/realWorld/chunkStore'
 import { buildPath, laneOffset, sampleAt } from './game/vehicle/pathFollow'
 import { DrivableCar } from './game/vehicle/DrivableCar'
+import { TyreFx } from './game/vehicle/TyreFx'
 import { TrafficCar } from './game/vehicle/TrafficCar'
 import type { WorldIndex } from './game/realWorld/types'
 import { RealWorld } from './game/realWorld/RealWorld'
@@ -90,6 +91,7 @@ function RosarioScene({ index, spawn }: { index: WorldIndex; spawn: [number, num
         <RealWorld index={index} onChunks={setChunks} />
         <PlayerController spawn={spawn} />
         {parked && <DrivableCar x={parked.x} z={parked.z} yaw={parked.yaw} />}
+        {parked && <TyreFx />}
         {road && <TrafficCar points={road.points} start={road.vertex * 10} />}
         <StreetFights />
         <FollowCamera />

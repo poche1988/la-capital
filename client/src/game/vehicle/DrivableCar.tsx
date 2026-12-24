@@ -6,13 +6,16 @@ import { createPlayerController } from '../player/characterController'
 import { playerRig } from '../player/rig'
 import { CarModel } from './CarModel'
 import { applyCar, CAR_COLLIDER, useCarParts } from './carParts'
-import { COMPACT_CAR, createCar, forward, stepCar } from './dynamics'
+import { COMPACT_CAR, createCar, forward, stepCar, travelYaw } from './dynamics'
+import { weather } from '../weather/weather'
 import { drive, useVehicleHud } from './vehicleStore'
 
 const GRAVITY = 26
 const ENTER_RANGE = 3.6
 const MAX_EXIT_SPEED = 5
 const CHASE_DISTANCE = 8.5
+/** Rear wheel contact points in the car frame (x right-ish, z forward). */
+const REAR = { x: 0.74, z: -1.32 }
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
 
@@ -68,14 +71,16 @@ export function DrivableCar({ x, z, yaw, paint = '#2b5d8a' }: Props) {
     }
 
     const axes = readAxes(input.keys)
-    const controls = drive.driving ? { throttle: axes.z, steer: -axes.x } : { throttle: 0, steer: 0 }
+    // Wet streets hold less: longer stops, easier slides. Space is the handbrake.
+    const grip = 1 - 0.4 * weather.wet
+    const controls = drive.driving ? { throttle: axes.z, steer: -axes.x, handbrake: input.keys.has('Space'), grip } : { throttle: 0, steer: 0, grip }
     // An empty, parked car holds still instead of rolling forever.
     if (!drive.driving && Math.abs(s.speed) < 3) s.speed *= Math.exp(-4 * dt)
     stepCar(s, controls, COMPACT_CAR, dt)
     s.speed *= drive.bump
     drive.bump = 1
 
-    const [fx, fz] = forward(s.yaw)
+    const [fx, fz] = forward(travelYaw(s))
     const desired = { x: fx * s.speed * dt, y: vy.current * dt, z: fz * s.speed * dt }
     vy.current -= GRAVITY * dt
     // Bodies on the road (ragdolls) are pushed by the car instead of stopping it.
@@ -97,6 +102,18 @@ export function DrivableCar({ x, z, yaw, paint = '#2b5d8a' }: Props) {
     drive.car.z = p.z
     drive.car.yaw = s.yaw
     drive.car.speed = s.speed
+    const fxState = drive.fx
+    fxState.skid = drive.driving ? s.skid : 0
+    fxState.speed = s.speed
+    const sy = Math.sin(s.yaw)
+    const cy = Math.cos(s.yaw)
+    const groundY = p.y + CAR_COLLIDER.centreY - CAR_COLLIDER.halfExtents[1] + 0.03
+    for (let i = 0; i < 2; i++) {
+      const lx = i === 0 ? REAR.x : -REAR.x
+      fxState.rear[i * 3] = p.x + lx * cy + REAR.z * sy
+      fxState.rear[i * 3 + 1] = groundY
+      fxState.rear[i * 3 + 2] = p.z - lx * sy + REAR.z * cy
+    }
 
     if (drive.driving) {
       playerRig.position.set(p.x, p.y + 0.4, p.z)

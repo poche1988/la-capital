@@ -85,6 +85,19 @@ export function TouchControls() {
             {driving ? 'Bajar' : 'Subir'}
           </button>
         )}
+        {driving && (
+          <button
+            type="button"
+            className="touch-btn touch-handbrake"
+            aria-label="Freno de mano"
+            onPointerDown={() => input.keys.add('Space')}
+            onPointerUp={() => input.keys.delete('Space')}
+            onPointerCancel={() => input.keys.delete('Space')}
+            onPointerLeave={() => input.keys.delete('Space')}
+          >
+            Freno
+          </button>
+        )}
         {!driving && (
           <div className="touch-pair">
             <button type="button" className="touch-btn touch-jump" aria-label="Saltar" onPointerDown={() => (input.jumpQueued = true)}>
