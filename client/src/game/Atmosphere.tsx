@@ -1,10 +1,13 @@
 import { Sky, Environment } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
-import { FogExp2, type DirectionalLight, type HemisphereLight, type Mesh, type ShaderMaterial } from 'three'
+import { FogExp2, Vector3, type DirectionalLight, type HemisphereLight, type Mesh, type ShaderMaterial } from 'three'
 import { playerRig } from './player/rig'
 import { useQualitySettings } from './quality/quality'
 import { applyNight, fogDensity, nextPreset, nightUniform, normaliseHour, skyAt, timeOfDay, timeUniform } from './timeOfDay'
+import { sunDirectionWorld } from './sun'
+
+const realSun = new Vector3()
 
 const SUN_DISTANCE = 120
 const SHADOW_EXTENT = 42
@@ -97,6 +100,8 @@ export function Atmosphere() {
   useFrame(({ camera }, delta) => {
     if (timeOfDay.running) timeOfDay.hour = normaliseHour(timeOfDay.hour + Math.min(delta, 0.1) * HOURS_PER_SECOND)
     const state = skyAt(timeOfDay.hour)
+    // Real sun position over Rosario (sun.ts); the keyframes keep colours and light levels.
+    state.sunDir.copy(sunDirectionWorld(timeOfDay.hour, realSun))
     scene.environmentIntensity = 0.42 - state.night * 0.25
     nightUniform.value = state.night
     timeUniform.value += Math.min(delta, 0.1)

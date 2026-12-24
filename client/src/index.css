@@ -389,3 +389,14 @@ canvas {
   background: rgba(190, 40, 40, 0.55);
   border-color: rgba(255, 190, 170, 0.8);
 }
+.hud-sound {
+  margin-left: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  padding: 3px 6px;
+}

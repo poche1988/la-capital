@@ -1,13 +1,13 @@
 import { Color, Vector3 } from 'three'
 
 /** Mutable clock shared with the renderer; read it inside useFrame, never subscribe React to it. */
-export const timeOfDay = { hour: 19.0, running: false }
+export const timeOfDay = { hour: 19.8, running: false }
 
 /** Named presets, in the order the T key cycles through them. */
 export const PRESETS = [
   { name: 'Mañana', hour: 9 },
   { name: 'Mediodía', hour: 13 },
-  { name: 'Atardecer en el Paraná', hour: 19 },
+  { name: 'Atardecer en el Paraná', hour: 19.8 },
   { name: 'Noche', hour: 23 },
 ] as const
 
@@ -41,7 +41,11 @@ interface Key {
   readonly rayleigh: number
 }
 
-/** The sun sets over the Paraná to the west/north-west, so dusk light is low, orange and raking across the streets. */
+/**
+ * Colours and light levels by local hour. The sun's direction comes from real astronomy for Rosario on a summer day
+ * (`sun.ts`: sunrise ~05:45 in the south-east, sunset ~20:18 in the south-west); the elevation and azimuth
+ * here only matter where that is not used (tests, fallbacks).
+ */
 const KEYS: readonly Key[] = [
   { hour: 0, elevation: -20, azimuth: 60, sun: '#6f84c8', sunI: 0.7, sky: '#3a4a8a', ground: '#262640', hemiI: 1.6, fog: '#1b2142', haze: 1.1, night: 1, rayleigh: 0.3 },
   { hour: 5.5, elevation: -4, azimuth: 80, sun: '#ff9a63', sunI: 0.6, sky: '#6b5a8a', ground: '#3a2c3a', hemiI: 1.0, fog: '#6e5b78', haze: 1.4, night: 0.7, rayleigh: 1.2 },
@@ -49,8 +53,8 @@ const KEYS: readonly Key[] = [
   { hour: 13, elevation: 68, azimuth: 180, sun: '#fff1d8', sunI: 2.6, sky: '#dbe9ff', ground: '#b09a80', hemiI: 1.8, fog: '#d9dccd', haze: 0.8, night: 0, rayleigh: 2.2 },
   { hour: 17.5, elevation: 24, azimuth: 262, sun: '#ffc27a', sunI: 2.5, sky: '#ffdcb4', ground: '#b08a68', hemiI: 1.6, fog: '#f1d0a6', haze: 1.1, night: 0, rayleigh: 2.2 },
   { hour: 19, elevation: 6, azimuth: 278, sun: '#ff8a3c', sunI: 2.9, sky: '#ffdfd2', ground: '#a28699', hemiI: 1.63, fog: '#d89184', haze: 0.64, night: 0.25, rayleigh: 3 },
-  { hour: 20, elevation: -3, azimuth: 285, sun: '#d9608a', sunI: 0.9, sky: '#7a5a9a', ground: '#3c2a4a', hemiI: 0.95, fog: '#6a4a82', haze: 1.5, night: 0.75, rayleigh: 1.4 },
-  { hour: 21.5, elevation: -14, azimuth: 295, sun: '#6f84c8', sunI: 0.7, sky: '#3a4a8a', ground: '#262640', hemiI: 1.5, fog: '#1f2547', haze: 1.1, night: 1, rayleigh: 0.4 },
+  { hour: 20.4, elevation: -3, azimuth: 285, sun: '#d9608a', sunI: 0.9, sky: '#7a5a9a', ground: '#3c2a4a', hemiI: 0.95, fog: '#6a4a82', haze: 1.5, night: 0.75, rayleigh: 1.4 },
+  { hour: 22, elevation: -14, azimuth: 295, sun: '#6f84c8', sunI: 0.7, sky: '#3a4a8a', ground: '#262640', hemiI: 1.5, fog: '#1f2547', haze: 1.1, night: 1, rayleigh: 0.4 },
   { hour: 24, elevation: -20, azimuth: 60, sun: '#6f84c8', sunI: 0.7, sky: '#3a4a8a', ground: '#262640', hemiI: 1.6, fog: '#1b2142', haze: 1.1, night: 1, rayleigh: 0.3 },
 ]
 

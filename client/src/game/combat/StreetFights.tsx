@@ -25,6 +25,7 @@ import {
   type NearbyPed,
 } from './combat'
 import { createRagdoll, type Ragdoll } from './ragdoll'
+import { falloff, sfx } from '../audio/sfx'
 
 /** Skinned rigs for pedestrians that left the crowd: fighters, runners and bodies on the ground. */
 const ACTORS = 8
@@ -229,6 +230,9 @@ export function StreetFights() {
       const nz = dz / d
       const floor = floorAt(a.x, a.z)
       a.health -= damage
+      const loud = falloff(Math.hypot(a.x - px, a.z - pz))
+      if (!launch) sfx.punch(Math.min(1, damage / 16), loud)
+      if (!launch && a.health <= 0) sfx.fall(loud)
       spawnBlood(a.x, floor + (launch ? 1.0 : 1.45) * a.scale, a.z, nx, nz, launch ? 28 : 7, launch ? 4.8 : 2.2, floor)
       a.attacker = attacker
       if (launch || a.health <= 0) {
@@ -302,6 +306,7 @@ export function StreetFights() {
           if (a) {
             a.lastCarHit = now
             drive.bump *= 0.84
+            sfx.carHit(car.speed)
           }
         } else {
           const a = strike(t, 6, car.x, car.z, 'player')
@@ -384,6 +389,7 @@ export function StreetFights() {
             if (before < NPC_PUNCH_IMPACT && a.punchT >= NPC_PUNCH_IMPACT && inFront(a.x, a.z, a.yaw, tx, tz, REACH + 0.4, 0.9)) {
               if (target === 'player') {
                 hurtPlayer(5 + Math.random() * 4)
+                sfx.punch(0.5)
                 const floor = floorAt(px, pz)
                 spawnBlood(px, floor + 1.45, pz, dx / (dist || 1), dz / (dist || 1), 5, 2, floor)
               } else if (target) strike({ kind: 'actor', actor: target, x: target.x, z: target.z }, 8 + Math.random() * 6, a.x, a.z, a)

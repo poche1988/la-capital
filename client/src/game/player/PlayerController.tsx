@@ -3,6 +3,7 @@ import { CapsuleCollider, RigidBody, useRapier, type RapierCollider, type Rapier
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { cameraRig, consumeJump, consumePunch, input, isSprinting, readAxes } from '../input/input'
 import { combat, inFront, PLAYER_MAX_HEALTH, queuePunch } from '../combat/combat'
+import { sfx } from '../audio/sfx'
 import type { Vec3 } from '../world/types'
 import { Avatar } from './Avatar'
 import { applyPose, useAvatarParts } from './avatarParts'
@@ -111,6 +112,7 @@ export function PlayerController({ spawn }: Props) {
     }
     const down = P.downT >= 0
     if (!down && consumePunch() && queuePunch()) {
+      sfx.swing()
       // Light auto-aim: turn to the closest pedestrian roughly ahead (makes touch fighting workable).
       // Someone ahead within AIM_RANGE wins; otherwise anyone within BACK_AIM_RANGE in any direction.
       const here = playerRig.position

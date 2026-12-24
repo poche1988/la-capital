@@ -13,7 +13,7 @@ All free, no new dependencies. Everything is generated at load time or uses the 
 
 ## Time of day and night lighting
 
-The default preset is **Atardecer en el Paraná** at 19:00. **T** cycles presets and **Y** runs or pauses the clock. `game/timeOfDay.ts` supplies lighting keyframes. `Atmosphere.tsx` updates uniforms directly each frame.
+The default preset is **Atardecer en el Paraná** at 19:48. The sun's direction is astronomically correct for Rosario (32.95° S, 60.63° W, UTC−3) on 24 December (`game/sun.ts`). It rises around 05:45 in the east-south-east, stands about 80° high to the north at noon and sets around 20:18 in the west-south-west. The keyframes only set colours and intensities. Libraries evaluated for bigger visual gains are in GRAPHICS_LIBRARIES.md. **T** cycles presets and **Y** runs or pauses the clock. `game/timeOfDay.ts` supplies lighting keyframes. `Atmosphere.tsx` updates uniforms directly each frame.
 
 A glass mask and per-bay identifier vary night lighting across windows. Streetlamp heads and additive pools brighten after dusk. The river uses animated wave normals in world space.
 

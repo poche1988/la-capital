@@ -21,6 +21,7 @@ import { Minimap } from './ui/Minimap'
 import { TouchControls } from './ui/TouchControls'
 import { StreetFights } from './game/combat/StreetFights'
 import { Blood } from './game/combat/Blood'
+import { Soundscape } from './game/audio/Soundscape'
 import { findRoadNear, findStreetSpawn, type RoadSpot } from './game/realWorld/chunkStore'
 import { buildPath, laneOffset, sampleAt } from './game/vehicle/pathFollow'
 import { DrivableCar } from './game/vehicle/DrivableCar'
@@ -130,6 +131,7 @@ export function App() {
         {DEMO_MAP ? <DemoScene /> : index && spawn && <RosarioScene index={index} spawn={spawn} />}
         <Effects />
         <InputBinding />
+        <Soundscape />
         <FpsProbe />
       </Canvas>
       <Hud />

@@ -3,6 +3,8 @@ import { useStatsStore } from '../game/stats/statsStore'
 import { useVehicleHud } from '../game/vehicle/vehicleStore'
 import { isTouchDevice } from '../game/input/input'
 import { useCombatHud } from '../game/combat/combat'
+import { isMuted, setMuted, unlockAudio } from '../game/audio/sfx'
+import { useState } from 'react'
 
 const QUALITY_NAMES = { low: 'Baja', medium: 'Media', high: 'Alta' }
 
@@ -21,6 +23,13 @@ export function Hud() {
   const { fps, drawCalls, triangles, chunkMs } = useStatsStore()
   const { nearCar, driving, kmh } = useVehicleHud()
   const { health, banner } = useCombatHud()
+  const [muted, setMutedState] = useState(isMuted)
+  const toggleSound = (): void => {
+    unlockAudio()
+    const next = !isMuted()
+    setMuted(next)
+    setMutedState(next)
+  }
 
   return (
     <div className={isTouchDevice ? 'hud hud-touch' : 'hud'}>
@@ -38,7 +47,10 @@ export function Hud() {
               </option>
             ))}
           </select>
-        </label>
+        </label>{' '}
+        <button type="button" className="hud-sound" onClick={toggleSound} aria-pressed={!muted} title={muted ? 'Activar sonido' : 'Silenciar'}>
+          {muted ? '🔇' : '🔊'}
+        </button>
       </div>
       {(nearCar || driving) && (
         <div className="hud-panel hud-help" style={{ bottom: 70, textAlign: 'center' }}>

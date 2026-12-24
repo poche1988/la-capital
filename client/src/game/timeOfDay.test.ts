@@ -17,7 +17,8 @@ describe('timeOfDay', () => {
   it('wraps hours and cycles presets', () => {
     expect(normaliseHour(25)).toBe(1)
     expect(normaliseHour(-1)).toBe(23)
-    expect(nextPreset(19)).toBe(23)
+    expect(nextPreset(13)).toBe(19.8)
+    expect(nextPreset(19.8)).toBe(23)
     expect(nextPreset(23)).toBe(9)
   })
   it('fog density is higher for shorter view distance', () => {

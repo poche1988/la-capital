@@ -1,0 +1,127 @@
+/**
+ * Procedural sound with the Web Audio API: no audio files, so nothing to license or download. The context starts on
+ * the first user gesture (browsers require it). Everything goes through one master gain that the HUD can mute.
+ */
+
+let ctx: AudioContext | null = null
+let master: GainNode | null = null
+let noise: AudioBuffer | null = null
+let muted = (() => {
+  try {
+    return globalThis.localStorage?.getItem('la-capital.muted') === '1'
+  } catch {
+    return false
+  }
+})()
+
+const MASTER = 0.7
+
+export function audio(): { ctx: AudioContext; out: GainNode; noise: AudioBuffer } | null {
+  return ctx && master && noise ? { ctx, out: master, noise } : null
+}
+
+/** Creates the context on the first gesture. Safe to call repeatedly. */
+export function unlockAudio(): void {
+  if (ctx) {
+    if (ctx.state === 'suspended') void ctx.resume()
+    return
+  }
+  const Ctor = globalThis.AudioContext ?? (globalThis as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+  if (!Ctor) return
+  ctx = new Ctor()
+  master = ctx.createGain()
+  master.gain.value = muted ? 0 : MASTER
+  master.connect(ctx.destination)
+  // Two seconds of white noise, reused by every noisy sound.
+  noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
+  const data = noise.getChannelData(0)
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+}
+
+export function isMuted(): boolean {
+  return muted
+}
+
+export function setMuted(value: boolean): void {
+  muted = value
+  try {
+    globalThis.localStorage?.setItem('la-capital.muted', value ? '1' : '0')
+  } catch {
+    // Private mode: the choice just isn't remembered.
+  }
+  if (ctx && master) master.gain.setTargetAtTime(value ? 0 : MASTER, ctx.currentTime, 0.05)
+}
+
+/** A short burst of filtered noise (whoosh, crunch, splat). */
+function noiseBurst(type: BiquadFilterType, freq: number, q: number, gain: number, attack: number, decay: number, freqEnd = freq): void {
+  const a = audio()
+  if (!a) return
+  const t = a.ctx.currentTime
+  const src = a.ctx.createBufferSource()
+  src.buffer = a.noise
+  src.playbackRate.value = 0.8 + Math.random() * 0.4
+  const filter = a.ctx.createBiquadFilter()
+  filter.type = type
+  filter.Q.value = q
+  filter.frequency.setValueAtTime(freq, t)
+  filter.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t + attack + decay)
+  const env = a.ctx.createGain()
+  env.gain.setValueAtTime(0.0001, t)
+  env.gain.exponentialRampToValueAtTime(gain, t + attack)
+  env.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay)
+  src.connect(filter).connect(env).connect(a.out)
+  src.start(t, Math.random() * 1.5)
+  src.stop(t + attack + decay + 0.05)
+}
+
+/** A pitched thump: a sine sweeping down (body hits, kicks of the bass drum kind). */
+function thump(from: number, to: number, gain: number, decay: number): void {
+  const a = audio()
+  if (!a) return
+  const t = a.ctx.currentTime
+  const osc = a.ctx.createOscillator()
+  osc.type = 'sine'
+  osc.frequency.setValueAtTime(from, t)
+  osc.frequency.exponentialRampToValueAtTime(to, t + decay)
+  const env = a.ctx.createGain()
+  env.gain.setValueAtTime(gain, t)
+  env.gain.exponentialRampToValueAtTime(0.0001, t + decay)
+  osc.connect(env).connect(a.out)
+  osc.start(t)
+  osc.stop(t + decay + 0.05)
+}
+
+/** Volume for a sound at a distance (m) from the listener: full up close, about a quarter at 25 m. */
+export function falloff(distance: number): number {
+  return 1 / (1 + Math.max(0, distance - 2) / 8)
+}
+
+export const sfx = {
+  /** The arm swinging through the air. */
+  swing(): void {
+    noiseBurst('bandpass', 900, 0.9, 0.22, 0.04, 0.16, 2600)
+  },
+  /** A fist landing; `strength` 0..1. */
+  punch(strength = 0.6, v = 1): void {
+    if (v < 0.03) return
+    thump(150, 55, (0.55 + strength * 0.35) * v, 0.16)
+    noiseBurst('lowpass', 2400, 0.7, (0.35 + strength * 0.25) * v, 0.003, 0.08, 600)
+  },
+  /** Someone hitting the ground. */
+  fall(v = 1): void {
+    if (v < 0.03) return
+    thump(90, 38, 0.6 * v, 0.25)
+    noiseBurst('lowpass', 700, 0.5, 0.3 * v, 0.005, 0.22, 200)
+  },
+  /** A car hitting a pedestrian at `speed` m/s. */
+  carHit(speed: number): void {
+    const s = Math.min(1, Math.abs(speed) / 20)
+    thump(120, 40, 0.7 + s * 0.3, 0.3)
+    noiseBurst('bandpass', 1400, 0.6, 0.45 + s * 0.4, 0.004, 0.3, 300)
+    noiseBurst('highpass', 3500, 0.5, 0.15 + s * 0.2, 0.01, 0.4, 2000)
+  },
+  /** The player getting hit. */
+  hurt(): void {
+    thump(110, 45, 0.6, 0.2)
+  },
+}

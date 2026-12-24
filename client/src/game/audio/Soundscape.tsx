@@ -1,0 +1,124 @@
+import { useFrame } from '@react-three/fiber'
+import { useEffect, useRef } from 'react'
+import { input, readAxes } from '../input/input'
+import { drive } from '../vehicle/vehicleStore'
+import { nightUniform } from '../timeOfDay'
+import { audio, unlockAudio } from './sfx'
+import { engineNote } from './engine'
+
+interface Loops {
+  engineA: OscillatorNode
+  engineB: OscillatorNode
+  engineFilter: BiquadFilterNode
+  engineGain: GainNode
+  roadFilter: BiquadFilterNode
+  roadGain: GainNode
+  squeal: OscillatorNode
+  squealGain: GainNode
+  cityGain: GainNode
+}
+
+function startLoops(): Loops | null {
+  const a = audio()
+  if (!a) return null
+  const { ctx, out, noise } = a
+  const loopNoise = (): AudioBufferSourceNode => {
+    const src = ctx.createBufferSource()
+    src.buffer = noise
+    src.loop = true
+    src.start(0, Math.random() * 1.9)
+    return src
+  }
+  // Engine: a sawtooth and a square an octave down, through a low-pass that opens with the throttle.
+  const engineFilter = ctx.createBiquadFilter()
+  engineFilter.type = 'lowpass'
+  engineFilter.Q.value = 2
+  const engineGain = ctx.createGain()
+  engineGain.gain.value = 0
+  const engineA = ctx.createOscillator()
+  engineA.type = 'sawtooth'
+  const engineB = ctx.createOscillator()
+  engineB.type = 'square'
+  const bGain = ctx.createGain()
+  bGain.gain.value = 0.5
+  engineA.connect(engineFilter)
+  engineB.connect(bGain).connect(engineFilter)
+  engineFilter.connect(engineGain).connect(out)
+  engineA.start()
+  engineB.start()
+  // Tyres on asphalt.
+  const roadFilter = ctx.createBiquadFilter()
+  roadFilter.type = 'bandpass'
+  roadFilter.Q.value = 0.6
+  const roadGain = ctx.createGain()
+  roadGain.gain.value = 0
+  loopNoise().connect(roadFilter).connect(roadGain).connect(out)
+  // Tyre squeal in hard turns.
+  const squeal = ctx.createOscillator()
+  squeal.type = 'sawtooth'
+  squeal.frequency.value = 820
+  const squealFilter = ctx.createBiquadFilter()
+  squealFilter.type = 'bandpass'
+  squealFilter.frequency.value = 1300
+  squealFilter.Q.value = 3
+  const squealGain = ctx.createGain()
+  squealGain.gain.value = 0
+  squeal.connect(squealFilter).connect(squealGain).connect(out)
+  squeal.start()
+  // Distant city: low rumble of traffic and wind.
+  const cityFilter = ctx.createBiquadFilter()
+  cityFilter.type = 'lowpass'
+  cityFilter.frequency.value = 260
+  const cityGain = ctx.createGain()
+  cityGain.gain.value = 0
+  loopNoise().connect(cityFilter).connect(cityGain).connect(out)
+  return { engineA, engineB, engineFilter, engineGain, roadFilter, roadGain, squeal, squealGain, cityGain }
+}
+
+/** Engine, tyres and city ambience. Parameters glide with setTargetAtTime so nothing clicks; no React state per frame. */
+export function Soundscape() {
+  const loops = useRef<Loops | null>(null)
+  const lastYaw = useRef(0)
+
+  useEffect(() => {
+    const unlock = (): void => unlockAudio()
+    const events = ['pointerdown', 'keydown', 'touchstart'] as const
+    for (const e of events) window.addEventListener(e, unlock, { passive: true })
+    return () => {
+      for (const e of events) window.removeEventListener(e, unlock)
+    }
+  }, [])
+
+  useFrame((_, delta) => {
+    const a = audio()
+    if (!a) return
+    loops.current ??= startLoops()
+    const l = loops.current
+    if (!l) return
+    const t = a.ctx.currentTime
+    const dt = Math.max(1e-3, Math.min(delta, 0.1))
+    const speed = Math.abs(drive.car.speed)
+    const throttle = drive.driving ? Math.max(0, Math.abs(readAxes(input.keys).z)) : 0
+    const note = engineNote(speed, throttle)
+    l.engineA.frequency.setTargetAtTime(note.hz, t, 0.05)
+    l.engineB.frequency.setTargetAtTime(note.hz / 2, t, 0.05)
+    l.engineFilter.frequency.setTargetAtTime(note.cutoff, t, 0.08)
+    l.engineGain.gain.setTargetAtTime(drive.driving ? note.gain : 0, t, 0.12)
+
+    l.roadFilter.frequency.setTargetAtTime(300 + speed * 22, t, 0.1)
+    l.roadGain.gain.setTargetAtTime(drive.driving ? Math.min(0.16, speed * 0.008) : 0, t, 0.1)
+
+    // Lateral slip ~ speed × yaw rate.
+    let dyaw = drive.car.yaw - lastYaw.current
+    dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw))
+    lastYaw.current = drive.car.yaw
+    const slip = drive.driving ? Math.abs((dyaw / dt) * speed) : 0
+    const squeal = Math.max(0, Math.min(1, (slip - 9) / 10))
+    l.squeal.frequency.setTargetAtTime(760 + squeal * 260 + Math.sin(t * 31) * 25, t, 0.03)
+    l.squealGain.gain.setTargetAtTime(squeal * 0.09, t, 0.06)
+
+    l.cityGain.gain.setTargetAtTime(0.11 - nightUniform.value * 0.05, t, 0.5)
+  })
+
+  return null
+}
