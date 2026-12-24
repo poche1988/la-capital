@@ -99,7 +99,6 @@ export function TouchControls() {
 
       <div className="touch-top">
         <button type="button" className="touch-small" onClick={() => tapKey('KeyM')}>Mapa</button>
-        <button type="button" className="touch-small" onClick={() => tapKey('KeyT')}>Hora</button>
         {canFullscreen() && (
           <button type="button" className="touch-small" aria-label="Pantalla completa" onClick={() => void toggleFullscreen()}>⛶</button>
         )}

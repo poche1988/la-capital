@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { input, readAxes } from '../input/input'
 import { drive } from '../vehicle/vehicleStore'
 import { nightUniform } from '../timeOfDay'
+import { weather } from '../weather/weather'
 import { audio, unlockAudio } from './sfx'
 import { engineNote } from './engine'
 
@@ -16,6 +17,9 @@ interface Loops {
   squeal: OscillatorNode
   squealGain: GainNode
   cityGain: GainNode
+  rainGain: GainNode
+  windFilter: BiquadFilterNode
+  windGain: GainNode
 }
 
 function startLoops(): Loops | null {
@@ -72,7 +76,25 @@ function startLoops(): Loops | null {
   const cityGain = ctx.createGain()
   cityGain.gain.value = 0
   loopNoise().connect(cityFilter).connect(cityGain).connect(out)
-  return { engineA, engineB, engineFilter, engineGain, roadFilter, roadGain, squeal, squealGain, cityGain }
+  // Rain: hiss of drops on pavement, roofs and leaves.
+  const rainHigh = ctx.createBiquadFilter()
+  rainHigh.type = 'highpass'
+  rainHigh.frequency.value = 700
+  const rainLow = ctx.createBiquadFilter()
+  rainLow.type = 'lowpass'
+  rainLow.frequency.value = 7000
+  const rainGain = ctx.createGain()
+  rainGain.gain.value = 0
+  loopNoise().connect(rainHigh).connect(rainLow).connect(rainGain).connect(out)
+  // Wind: a resonant band that wanders.
+  const windFilter = ctx.createBiquadFilter()
+  windFilter.type = 'bandpass'
+  windFilter.Q.value = 1.4
+  windFilter.frequency.value = 400
+  const windGain = ctx.createGain()
+  windGain.gain.value = 0
+  loopNoise().connect(windFilter).connect(windGain).connect(out)
+  return { engineA, engineB, engineFilter, engineGain, roadFilter, roadGain, squeal, squealGain, cityGain, rainGain, windFilter, windGain }
 }
 
 /** Engine, tyres and city ambience. Parameters glide with setTargetAtTime so nothing clicks; no React state per frame. */
@@ -118,6 +140,10 @@ export function Soundscape() {
     l.squealGain.gain.setTargetAtTime(squeal * 0.09, t, 0.06)
 
     l.cityGain.gain.setTargetAtTime(0.11 - nightUniform.value * 0.05, t, 0.5)
+    l.rainGain.gain.setTargetAtTime(weather.rain * 0.16, t, 0.8)
+    const gust = Math.max(0, weather.wind - 4) / 10
+    l.windFilter.frequency.setTargetAtTime(300 + Math.sin(t * 0.7) * 120 + Math.sin(t * 0.23) * 90 + gust * 300, t, 0.4)
+    l.windGain.gain.setTargetAtTime(Math.min(0.12, gust * 0.1) * (0.7 + 0.3 * Math.sin(t * 0.5)), t, 0.6)
   })
 
   return null

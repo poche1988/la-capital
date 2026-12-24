@@ -9,7 +9,8 @@ import type { Color, Material, MeshStandardMaterial, Object3D, Side, Texture, Ve
  */
 export interface GpuSky {
   readonly object: Object3D
-  update(sunDir: Vector3, rayleigh: number, camera: Vector3): void
+  /** `overcast` greys the sky and thickens the clouds (0…1); `flash` is lightning. */
+  update(sunDir: Vector3, rayleigh: number, camera: Vector3, overcast: number, flash: number): void
 }
 
 export interface TriplanarTextures {

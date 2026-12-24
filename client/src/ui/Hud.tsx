@@ -5,7 +5,9 @@ import { useVehicleHud } from '../game/vehicle/vehicleStore'
 import { isTouchDevice } from '../game/input/input'
 import { useCombatHud } from '../game/combat/combat'
 import { isMuted, setMuted, unlockAudio } from '../game/audio/sfx'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { timeOfDay } from '../game/timeOfDay'
+import { describeWeather, weather } from '../game/weather/weather'
 
 const QUALITY_NAMES = { low: 'Baja', medium: 'Media', high: 'Alta', ultra: 'Ultra (WebGPU)' }
 
@@ -22,7 +24,32 @@ function carHint(driving: boolean, kmh: number): string {
 
 const CONTROLS_HINT = isTouchDevice
   ? 'Joystick: caminar (al borde, correr) · 👊 piña · Deslizá la pantalla para mirar · Pellizcá para acercar'
-  : 'Arrastrá para mirar · WASD moverte · Shift correr · Espacio saltar · F o clic piña · E auto · M mapa · T hora · Esc soltar el mouse'
+  : 'Arrastrá para mirar · WASD moverte · Shift correr · Espacio saltar · F o clic piña · E auto · M mapa · Esc soltar el mouse'
+
+function clockText(hour: number): string {
+  const total = Math.floor(hour * 60)
+  return `${String(Math.floor(total / 60) % 24).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+}
+
+/** Rosario's real time and weather; re-reads the shared state twice a minute (no per-frame React updates). */
+function WeatherBadge() {
+  const read = (): string => {
+    const w = weather.target
+    const time = clockText(timeOfDay.clock)
+    return weather.live ? `Rosario · ${time} · ${Math.round(w.temp)} °C · ${describeWeather(w.code)}` : `Rosario · ${time}`
+  }
+  const [text, setText] = useState(read)
+  useEffect(() => {
+    const id = window.setInterval(() => setText(read()), 2_000)
+    return () => window.clearInterval(id)
+  }, [])
+  return (
+    <div className="hud-panel hud-weather" title="Hora y clima reales de Rosario (Open-Meteo)">
+      {text}
+      <a className="hud-credit" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>
+    </div>
+  )
+}
 
 export function Hud() {
   const level = useQualityStore((s) => s.level)
@@ -59,6 +86,7 @@ export function Hud() {
           {muted ? '🔇' : '🔊'}
         </button>
       </div>
+      <WeatherBadge />
       {(nearCar || driving) && (
         <div className="hud-panel hud-help" style={{ bottom: 70, textAlign: 'center' }}>
           {carHint(driving, kmh)}

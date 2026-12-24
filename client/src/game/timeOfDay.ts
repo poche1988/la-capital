@@ -1,15 +1,20 @@
 import { Color, Vector3 } from 'three'
 
-/** Mutable clock shared with the renderer; read it inside useFrame, never subscribe React to it. */
-export const timeOfDay = { hour: 19.8, running: false }
+/**
+ * Mutable clock shared with the renderer; read it inside useFrame, never subscribe React to it. The game runs on
+ * Rosario's real time: `date` is now (plus a debug offset), `clock` its local hour, and `hour` the hour of the
+ * reference summer day whose sky matches the real sun (`sun.ts` skyHourAt), which picks the colours below.
+ */
+export const timeOfDay = { hour: 19.8, clock: 19.8, date: new Date() }
 
-/** Named presets, in the order the T key cycles through them. */
-export const PRESETS = [
-  { name: 'Mañana', hour: 9 },
-  { name: 'Mediodía', hour: 13 },
-  { name: 'Atardecer en el Paraná', hour: 19.8 },
-  { name: 'Noche', hour: 23 },
-] as const
+/** Debug override for screenshots: `?hora=23.5` shows that local time today in Rosario. Returns ms to add to now. */
+export function debugClockOffset(search: string, localHour: number): number {
+  const raw = new URLSearchParams(search).get('hora')
+  if (raw === null || raw === '') return 0
+  const want = Number(raw)
+  if (!Number.isFinite(want)) return 0
+  return (normaliseHour(want) - localHour) * 3_600_000
+}
 
 export interface SkyState {
   readonly sunDir: Vector3
@@ -95,12 +100,6 @@ export function skyAt(hourIn: number): SkyState {
 /** Fog density for FogExp2 so that the horizon is ~98% fogged at `far` metres. */
 export function fogDensity(far: number, haze: number): number {
   return (2 / Math.max(1, far)) * haze
-}
-
-export function nextPreset(hour: number): number {
-  const h = normaliseHour(hour)
-  const next = PRESETS.find((p) => p.hour > h + 0.01) ?? PRESETS[0]
-  return next.hour
 }
 
 /** Shared uniform: facade windows and lamps read it so no React state is involved. */

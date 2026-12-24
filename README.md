@@ -25,6 +25,7 @@ Open [localhost:5180](http://localhost:5180/). Vite uses this port exclusively. 
 - Press M or click the minimap to see Rosario. Scroll or use + and − to zoom and drag to pan. **Mi ubicación** centres on the player and **Ver ciudad** restores the city view. Press M or Esc to close.
 - Press T to cycle the time of day and Y to pause or resume the clock.
 - While driving, the camera swings back behind the car 1.5 s after you stop aiming it.
+- **Real time and weather of Rosario**: the sun, the night, clouds, rain, wet streets, lightning and thunder follow the real city live (Open-Meteo). The badge under the health bar shows the time, temperature and sky.
 - **Calidad › Ultra (WebGPU)** appears in browsers with WebGPU (desktop Chrome and Edge, Safari 26). It adds global illumination, reflections on the river and on wet streets, temporal anti-aliasing and clouds. It needs a strong graphics card. Picking it reloads the page, and if WebGPU fails the game falls back to High.
 - Sound is generated in the browser: engine, tyres, punches and the city. The 🔊 button in the panel mutes or unmutes it, and the choice is remembered.
 

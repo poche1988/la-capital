@@ -32,6 +32,8 @@ Pedestrians and the player use the mannequin and clips of the [Universal Animati
 
 The sun position comes from [astronomy-engine](https://github.com/cosinekitty/astronomy) (MIT), an npm dependency with no data files. All sound is synthesised at runtime with the Web Audio API, so the game ships no audio files.
 
+Live weather comes from [Open-Meteo](https://open-meteo.com/) (free, no key; data under CC-BY 4.0). The HUD weather badge credits it with a link. Only Rosario's fixed coordinates are sent.
+
 ## Registry
 The machine-checked list is `assets/manifest.json` (see ASSET_PIPELINE.md). Code repositories evaluated: ecctrl (MIT), Sketchbook (MIT, archived, reference only), Procedural-City-Generator (no licence: not reusable). Originals created in-project (El Coloso, trees, palms) are our own.
 

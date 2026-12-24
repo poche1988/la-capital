@@ -2,6 +2,7 @@ import { Canvas, useThree } from '@react-three/fiber'
 import { Physics } from '@react-three/rapier'
 import { useEffect, useMemo, useState } from 'react'
 import { Atmosphere } from './game/Atmosphere'
+import { Rain } from './game/weather/Rain'
 import { Effects } from './game/Effects'
 import { FollowCamera } from './game/camera/FollowCamera'
 import { attachInput, cameraRig, input, isTouchDevice } from './game/input/input'
@@ -129,6 +130,7 @@ export function App() {
     <>
       <Canvas shadows dpr={dpr} camera={{ fov: 60, near: 0.1, far: 600 }} gl={gpu.kit ? (gpu.kit.createRenderer as never) : undefined}>
         <Atmosphere />
+        <Rain />
         {DEMO_MAP ? <DemoScene /> : index && spawn && <RosarioScene index={index} spawn={spawn} />}
         <Effects />
         <InputBinding />

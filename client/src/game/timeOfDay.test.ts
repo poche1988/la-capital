@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fogDensity, nextPreset, normaliseHour, skyAt } from './timeOfDay'
+import { debugClockOffset, fogDensity, normaliseHour, skyAt } from './timeOfDay'
 
 describe('timeOfDay', () => {
   it('is bright by day and dark at night', () => {
@@ -14,12 +14,15 @@ describe('timeOfDay', () => {
     expect(s.sunDir.x).toBeLessThan(-0.5)
     expect(s.sunColor.r).toBeGreaterThan(s.sunColor.b)
   })
-  it('wraps hours and cycles presets', () => {
+  it('wraps hours', () => {
     expect(normaliseHour(25)).toBe(1)
     expect(normaliseHour(-1)).toBe(23)
-    expect(nextPreset(13)).toBe(19.8)
-    expect(nextPreset(19.8)).toBe(23)
-    expect(nextPreset(23)).toBe(9)
+  })
+  it('debug ?hora= shifts the real clock to that local hour', () => {
+    expect(debugClockOffset('', 10)).toBe(0)
+    expect(debugClockOffset('?hora=abc', 10)).toBe(0)
+    expect(debugClockOffset('?hora=23', 21)).toBe(2 * 3_600_000)
+    expect(debugClockOffset('?hora=1', 23)).toBe(-22 * 3_600_000)
   })
   it('fog density is higher for shorter view distance', () => {
     expect(fogDensity(100, 1)).toBeGreaterThan(fogDensity(300, 1))

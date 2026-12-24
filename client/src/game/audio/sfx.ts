@@ -124,4 +124,32 @@ export const sfx = {
   hurt(): void {
     thump(110, 45, 0.6, 0.2)
   },
+  /** Thunder after a lightning flash: a crack, then a long low rumble. `delay` seconds = distance / 343 m/s. */
+  thunder(delay: number): void {
+    const a = audio()
+    if (!a) return
+    const t = a.ctx.currentTime + delay
+    const near = Math.max(0, 1 - delay / 6)
+    const layer = (freq: number, gain: number, attack: number, decay: number, type: BiquadFilterType): void => {
+      const src = a.ctx.createBufferSource()
+      src.buffer = a.noise
+      src.loop = true
+      src.playbackRate.value = 0.5 + Math.random() * 0.2
+      const filter = a.ctx.createBiquadFilter()
+      filter.type = type
+      filter.frequency.value = freq
+      const env = a.ctx.createGain()
+      env.gain.setValueAtTime(0.0001, t)
+      env.gain.exponentialRampToValueAtTime(gain, t + attack)
+      // A rumble rolls: a couple of swells on the way down.
+      env.gain.setTargetAtTime(gain * 0.45, t + attack, decay * 0.18)
+      env.gain.setTargetAtTime(gain * 0.7, t + attack + decay * 0.3, 0.25)
+      env.gain.setTargetAtTime(0.0001, t + attack + decay * 0.4, decay * 0.25)
+      src.connect(filter).connect(env).connect(a.out)
+      src.start(t, Math.random() * 1.5)
+      src.stop(t + attack + decay * 1.6)
+    }
+    layer(120, 0.55 + near * 0.3, 0.08 + (1 - near) * 0.5, 5, 'lowpass')
+    if (near > 0.3) layer(1800, near * 0.35, 0.01, 0.6, 'bandpass')
+  },
 }

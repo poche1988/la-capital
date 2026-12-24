@@ -43,6 +43,7 @@ import {
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js'
 import { UltraEffects } from './UltraEffects'
 import { nightUniform } from '../timeOfDay'
+import { wetUniform } from '../weather/weather'
 import type { BranchOptions, FacadeInputs, GpuKit, GpuSky, TriplanarTextures } from './registry'
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL's typings are looser than its runtime; nodes are composed as `any`. */
@@ -54,6 +55,8 @@ const toView = (n: N): N => cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize()
 const lum = (c: N): N => dot(c, vec3(0.2126, 0.7152, 0.0722))
 /** Night factor (0 day … 1 night), read from the WebGL-side uniform once per frame. */
 const night = uniform(0).onFrameUpdate(() => nightUniform.value)
+/** Street wetness (0 dry … 1 soaked) from the live Rosario weather. */
+const wet = uniform(0).onFrameUpdate(() => wetUniform.value)
 
 /**
  * Screen-space reflectivity for the SSR pass. WebGPU allows 32 bytes of colour attachments per pixel, so it rides in the
@@ -78,8 +81,10 @@ function triplanar(o: Parameters<GpuKit['triplanar']>[0], t: TriplanarTextures):
   })().toVar()
   const tri = (map: Texture): N =>
     texture(map, p.zy.mul(scale)).mul(w.x).add(texture(map, p.xz.mul(scale)).mul(w.y)).add(texture(map, p.xy.mul(scale)).mul(w.z))
-  m.colorNode = vec4(tri(t.diff).rgb.mul(o.brightness), 1)
-  m.roughnessNode = clamp(float(o.roughness).mul(tri(t.rough).g), 0.32, 1)
+  // Reflective ground (asphalt) darkens and turns glossy when the street is wet.
+  const soak = o.reflect > 0 ? wet : float(0)
+  m.colorNode = vec4(tri(t.diff).rgb.mul(o.brightness).mul(soak.mul(0.35).oneMinus()), 1)
+  m.roughnessNode = mix(clamp(float(o.roughness).mul(tri(t.rough).g), 0.32, 1), 0.1, soak.mul(0.85))
   m.normalNode = Fn(() => {
     const wn = normalize(n)
     const k = vec2(o.normalStrength, o.normalStrength)
@@ -92,8 +97,8 @@ function triplanar(o: Parameters<GpuKit['triplanar']>[0], t: TriplanarTextures):
     const pn = normalize(bx.zyx.mul(w.x).add(by.xzy.mul(w.y)).add(bz.xyz.mul(w.z)))
     return toView(pn)
   })()
-  // Asphalt glistens a little by day and like a wet street at night; other ground stays matte.
-  if (o.reflect > 0) m.mrtNode = reflectivity(float(o.reflect).mul(night.mul(1.6).add(0.4)), 0.32)
+  // Dry asphalt barely glints; wet asphalt mirrors shop windows, lamps and tail lights.
+  if (o.reflect > 0) m.mrtNode = reflectivity(float(o.reflect).mul(wet.mul(2.4).add(0.18)), mix(0.32, 0.08, wet))
   return m as unknown as MeshStandardMaterial
 }
 
@@ -228,6 +233,8 @@ function sky(): GpuSky {
   mesh.mieDirectionalG.value = 0.85
   mesh.cloudCoverage.value = 0.32
   mesh.cloudDensity.value = 0.35
+  const overcast = uniform(0)
+  const flash = uniform(0)
   const stock = mesh.material.colorNode as N
   // Same golden-hour grade as the WebGL sky (Atmosphere.tsx), blended over the physical sky towards dusk.
   mesh.material.colorNode = Fn(() => {
@@ -243,11 +250,18 @@ function sky(): GpuSky {
       .add(vec3(6, 3.5, 1.3).mul(smoothstep(0.99955, 0.9997, facing)))
     const deep = mix(vec3(0.045, 0.046, 0.12), vec3(0.004, 0.007, 0.03), smoothstep(0, 0.52, elevation))
     const dusk = mix(twilight, deep, midnight)
-    return vec4(mix(stock.rgb, dusk, evening), 1)
+    const graded = mix(stock.rgb, dusk, evening)
+    const l = lum(graded)
+    const cloudy = vec3(l.mul(0.96), l, l.mul(1.08)).mul(overcast.mul(0.45).oneMinus()).add(vec3(0.025, 0.027, 0.03).mul(overcast))
+    return vec4(mix(graded, cloudy, overcast.mul(0.88)).add(vec3(0.75, 0.8, 1).mul(flash)), 1)
   })()
   return {
     object: mesh,
-    update(sunDir: Vector3, rayleigh: number, cam: Vector3) {
+    update(sunDir: Vector3, rayleigh: number, cam: Vector3, grey: number, bolt: number) {
+      overcast.value = grey
+      flash.value = bolt
+      mesh.cloudCoverage.value = 0.2 + grey * 0.75
+      mesh.cloudDensity.value = 0.3 + grey * 0.6
       mesh.position.copy(cam)
       mesh.sunPosition.value.copy(sunDir).multiplyScalar(450000)
       mesh.rayleigh.value = rayleigh

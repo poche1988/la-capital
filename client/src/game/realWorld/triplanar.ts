@@ -1,4 +1,5 @@
 import { gpu } from '../gpu/registry'
+import { wetUniform } from '../weather/weather'
 import { LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, type Texture } from 'three'
 
 /**
@@ -15,7 +16,7 @@ export interface TriplanarOptions {
   readonly normalStrength?: number
   readonly vertexColors?: boolean
   readonly roughness?: number
-  /** Ultra only: screen-space reflection strength (wet asphalt), stronger at night. */
+  /** Asphalt: darkens and turns glossy with the live street wetness; in Ultra it also enters the reflection pass. */
   readonly reflect?: number
 }
 
@@ -53,6 +54,7 @@ export function makeTriplanarMaterial(o: TriplanarOptions): MeshStandardMaterial
     shader.uniforms.tpScale = { value: inv }
     shader.uniforms.tpBright = { value: o.brightness ?? 1.6 }
     shader.uniforms.tpNormal = { value: o.normalStrength ?? 1 }
+    shader.uniforms.tpWet = o.reflect ? wetUniform : { value: 0 }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTpPos;\nvarying vec3 vTpNrm;')
       .replace(
@@ -79,13 +81,14 @@ export function makeTriplanarMaterial(o: TriplanarOptions): MeshStandardMaterial
         uniform float tpScale;
         uniform float tpBright;
         uniform float tpNormal;
+        uniform float tpWet;
         vec3 tpWeights(vec3 n) { vec3 w = pow(abs(n), vec3(6.0)); return w / (w.x + w.y + w.z + 1e-5); }
         vec4 tpSample(sampler2D t, vec3 p, vec3 w) {
           return texture2D(t, p.zy * tpScale) * w.x + texture2D(t, p.xz * tpScale) * w.y + texture2D(t, p.xy * tpScale) * w.z;
         }`,
       )
-      .replace('#include <map_fragment>', 'diffuseColor.rgb *= tpSample(tpDiff, vTpPos, tpWeights(vTpNrm)).rgb * tpBright;')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(roughness * tpSample(tpRough, vTpPos, tpWeights(vTpNrm)).g, 0.32, 1.0);')
+      .replace('#include <map_fragment>', 'diffuseColor.rgb *= tpSample(tpDiff, vTpPos, tpWeights(vTpNrm)).rgb * tpBright * (1.0 - 0.35 * tpWet);')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(roughness * tpSample(tpRough, vTpPos, tpWeights(vTpNrm)).g, 0.32, 1.0), 0.12, tpWet * 0.85);')
       .replace(
         '#include <normal_fragment_maps>',
         `{

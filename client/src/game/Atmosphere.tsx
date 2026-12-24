@@ -1,24 +1,46 @@
 import { Sky, Environment } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { FogExp2, Vector3, type DirectionalLight, type HemisphereLight, type Mesh, type ShaderMaterial } from 'three'
+import { Color, FogExp2, Vector3, type DirectionalLight, type HemisphereLight, type Mesh, type ShaderMaterial } from 'three'
 import { playerRig } from './player/rig'
 import { useQualitySettings } from './quality/quality'
-import { applyNight, fogDensity, nextPreset, nightUniform, normaliseHour, skyAt, timeOfDay, timeUniform } from './timeOfDay'
-import { sunDirectionWorld } from './sun'
+import { applyNight, debugClockOffset, fogDensity, nightUniform, skyAt, timeOfDay, timeUniform } from './timeOfDay'
+import { rosarioHour, skyHourAt, sunDirectionAt } from './sun'
+import { sfx } from './audio/sfx'
+import { startWeatherFeed, stepWeather, weather, wetUniform } from './weather/weather'
 import { gpu } from './gpu/registry'
 
 const realSun = new Vector3()
+const grey = new Color()
+/** Shared with the WebGL sky shader: how grey the sky is, and the lightning flash. */
+const skyWeather = { uOvercast: { value: 0 }, uFlash: { value: 0 } }
 
 const SUN_DISTANCE = 120
 const SHADOW_EXTENT = 42
-/** Game hours per real second when the clock is running (a full day in ~12 minutes). */
-const HOURS_PER_SECOND = 24 / 720
+/** Recompute the real sun this often (seconds): it moves a quarter of a degree a minute. */
+const SUN_REFRESH = 2
+
+/** Pulls a colour towards its own grey (overcast light has no hue) and darkens it a little. */
+function overcastTint(c: Color, amount: number, darken: number): Color {
+  const l = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
+  grey.setRGB(l * 0.96, l, l * 1.08)
+  return c.lerp(grey, amount).multiplyScalar(1 - darken)
+}
+
+const clockOffset = debugClockOffset(globalThis.location?.search ?? '', rosarioHour(new Date()))
+
+function tickClock(): void {
+  timeOfDay.date = new Date(Date.now() + clockOffset)
+  timeOfDay.clock = rosarioHour(timeOfDay.date)
+  timeOfDay.hour = skyHourAt(timeOfDay.date)
+  sunDirectionAt(timeOfDay.date, realSun)
+}
+tickClock()
 
 /**
- * Sky, exponential fog and lighting driven by the time-of-day clock. Everything is mutated in useFrame
- * (no React state): the sun follows the player so shadow resolution stays high, and the colours follow the keyframes.
- * Press T to cycle the presets (the default is "Atardecer en el Paraná"), Y to run/pause the clock.
+ * Sky, exponential fog and lighting driven by Rosario's real clock and weather. Everything is mutated in useFrame
+ * (no React state): the sun follows the player so shadow resolution stays high, the colours follow the keyframes, and
+ * clouds, rain and storms grey the sky, dim the sun, thicken the fog and flash lightning.
  */
 export function Atmosphere() {
   const { shadows, shadowMapSize, fogFar } = useQualitySettings()
@@ -37,6 +59,7 @@ export function Atmosphere() {
     material.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader
         .replace('vWorldPosition - cameraPos )', 'vWorldPosition - cameraPosition )')
+        .replace('void main() {', 'uniform float uOvercast;\nuniform float uFlash;\nvoid main() {')
         .replace('gl_FragColor = vec4( retColor, 1.0 );', `
           float elevation = max(direction.y, 0.0);
           float evening = 1.0 - smoothstep(0.12, 0.45, vSunDirection.y);
@@ -48,8 +71,12 @@ export function Atmosphere() {
           twilight += vec3(1.4,0.53,0.16) * pow(facing, 80.0);
           twilight += vec3(6.0,3.5,1.3) * smoothstep(0.99955,0.9997,facing);
           vec3 dusk = mix(twilight, mix(vec3(0.045,0.046,0.12),vec3(0.004,0.007,0.03),smoothstep(0.0,0.52,elevation)), midnight);
-          gl_FragColor = vec4(mix(retColor,dusk,evening),1.0);
+          vec3 graded = mix(retColor,dusk,evening);
+          float lum = dot(graded, vec3(0.2126, 0.7152, 0.0722));
+          vec3 cloudy = vec3(lum * 0.96, lum, lum * 1.08) * (1.0 - 0.45 * uOvercast) + vec3(0.025, 0.027, 0.03) * uOvercast;
+          gl_FragColor = vec4(mix(graded, cloudy, uOvercast * 0.88) + vec3(0.75, 0.8, 1.0) * uFlash, 1.0);
         `)
+      Object.assign(shader.uniforms, skyWeather)
     }
     material.needsUpdate = true
   }, [])
@@ -90,50 +117,59 @@ export function Atmosphere() {
     sun.shadow.map = null
   }, [shadowMapSize])
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.repeat) return
-      if (e.code === 'KeyT') timeOfDay.hour = nextPreset(timeOfDay.hour)
-      if (e.code === 'KeyY') timeOfDay.running = !timeOfDay.running
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  useEffect(() => startWeatherFeed(), [])
+  const sinceSun = useRef(0)
 
-  useFrame(({ camera }, delta) => {
-    if (timeOfDay.running) timeOfDay.hour = normaliseHour(timeOfDay.hour + Math.min(delta, 0.1) * HOURS_PER_SECOND)
+  useFrame(({ camera, clock }, delta) => {
+    const dt = Math.min(delta, 0.1)
+    sinceSun.current += dt
+    if (sinceSun.current > SUN_REFRESH) {
+      sinceSun.current = 0
+      tickClock()
+    }
+    if (stepWeather(dt)) sfx.thunder(1 + Math.random() * 5)
+    const overcast = weather.overcast
+    const rain = weather.rain
+    // Lightning flickers: two or three strokes inside one flash.
+    const flash = weather.flash > 0 ? weather.flash * (0.55 + 0.45 * Math.sin(clock.elapsedTime * 55)) : 0
+    wetUniform.value = weather.wet
+    skyWeather.uOvercast.value = overcast
+    skyWeather.uFlash.value = flash * 0.6
+
     const state = skyAt(timeOfDay.hour)
-    // Real sun position over Rosario (sun.ts); the keyframes keep colours and light levels.
-    state.sunDir.copy(sunDirectionWorld(timeOfDay.hour, realSun))
-    scene.environmentIntensity = 0.42 - state.night * 0.25
-    nightUniform.value = state.night
-    timeUniform.value += Math.min(delta, 0.1)
-    applyNight(state.night)
+    // Real sun position over Rosario now (sun.ts); the keyframes keep colours and light levels.
+    state.sunDir.copy(realSun)
+    scene.environmentIntensity = (0.42 - state.night * 0.25) * (1 - overcast * 0.35)
+    nightUniform.value = Math.min(1, state.night + overcast * 0.25 * (1 - state.night))
+    timeUniform.value += dt
+    applyNight(nightUniform.value)
 
     const sun = light.current
     if (sun) {
       sun.target.position.copy(playerRig.position)
       sun.position.copy(playerRig.position).addScaledVector(state.sunDir, SUN_DISTANCE)
       sun.target.updateMatrixWorld()
-      sun.color.copy(state.sunColor)
+      sun.color.copy(overcastTint(state.sunColor, overcast * 0.7, 0))
       // below the horizon the "sun" becomes a faint moonlight from the opposite side
       const below = state.sunDir.y < 0
       if (below) sun.position.copy(playerRig.position).addScaledVector(state.sunDir, -SUN_DISTANCE).setY(playerRig.position.y + 60)
-      sun.intensity = state.sunIntensity
+      // Under cloud the direct sun (and its shadows) fade; the sky dome carries the light instead.
+      sun.intensity = state.sunIntensity * (1 - overcast * 0.85)
     }
     const h = hemi.current
     if (h) {
-      h.color.copy(state.hemiSky)
-      h.groundColor.copy(state.hemiGround)
-      h.intensity = state.hemiIntensity * 1.18
+      h.color.copy(overcastTint(state.hemiSky, overcast * 0.75, overcast * 0.12))
+      h.groundColor.copy(overcastTint(state.hemiGround, overcast * 0.6, overcast * 0.2))
+      h.intensity = state.hemiIntensity * 1.18 * (1 + overcast * 0.15) + flash * 5
     }
     if (scene.fog instanceof FogExp2) {
-      scene.fog.color.copy(state.fogColor)
-      scene.fog.density = fogDensity(fogFar, state.haze * (1 - .31 * Math.max(0, 1 - Math.hypot(playerRig.position.x + 2640, playerRig.position.z - 1100) / 900)))
+      scene.fog.color.copy(overcastTint(state.fogColor, overcast * 0.8, overcast * 0.25 + rain * 0.1))
+      const park = 1 - 0.31 * Math.max(0, 1 - Math.hypot(playerRig.position.x + 2640, playerRig.position.z - 1100) / 900)
+      scene.fog.density = fogDensity(fogFar, state.haze * park * (1 + overcast * 0.35 + rain * 1.6))
     }
     // The sky box (450 m) must travel with the camera: the city spans kilometres around the origin.
     sky.current?.position.copy(camera.position)
-    gpuSky?.update(state.sunDir, state.rayleigh, camera.position)
+    gpuSky?.update(state.sunDir, state.rayleigh, camera.position, overcast, flash * 0.6)
     const mat = sky.current?.material as ShaderMaterial | undefined
     if (mat?.uniforms) {
       mat.uniforms.sunPosition?.value.copy(state.sunDir).multiplyScalar(450000)
