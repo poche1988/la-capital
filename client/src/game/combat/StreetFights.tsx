@@ -1,0 +1,446 @@
+import { useFrame } from '@react-three/fiber'
+import { useRapier } from '@react-three/rapier'
+import { useEffect, useRef } from 'react'
+import { useHumans } from '../player/humans'
+import { playerRig } from '../player/rig'
+import { drive } from '../vehicle/vehicleStore'
+import { spawnBlood, spawnStain } from './bloodPool'
+import {
+  carContact,
+  combat,
+  hurtPlayer,
+  impactVelocity,
+  inFront,
+  PUNCH_CONE,
+  PUNCH_IMPACT,
+  PUNCH_RANGE,
+  PUNCH_TIME,
+  punchDamage,
+  PED_MAX_HEALTH,
+  pickBrawl,
+  reactsByFighting,
+  RESPAWN_AFTER,
+  useCombatHud,
+  type Club,
+  type NearbyPed,
+} from './combat'
+import { createRagdoll, type Ragdoll } from './ragdoll'
+
+/** Skinned rigs for pedestrians that left the crowd: fighters, runners and bodies on the ground. */
+const ACTORS = 8
+const FIGHT_SPEED = 3.6
+const FLEE_SPEED = 5.6
+const WALK_SPEED = 1.3
+const REACH = 1.05
+const NPC_PUNCH_IMPACT = 0.22
+const NPC_PUNCH_TIME = 0.62
+const GROUND_Y = 0.07
+const SURFACE_Y = 0.085
+/** Seconds between checks for a new fight, and how close to the player it must start (so it can be seen). */
+const BRAWL_EVERY = 4
+const BRAWL_RADIUS = 45
+
+type Human = ReturnType<typeof useHumans>[number]
+type Mode = 'hurt' | 'fight' | 'flee' | 'walkoff' | 'down'
+
+interface Actor {
+  readonly id: string
+  readonly human: Human
+  readonly scale: number
+  readonly club: Club | null
+  x: number
+  z: number
+  yaw: number
+  health: number
+  mode: Mode
+  t: number
+  target: 'player' | Actor | null
+  /** Who hit them last (decides whom to fight or flee from). */
+  attacker: 'player' | Actor | null
+  threatX: number
+  threatZ: number
+  cooldown: number
+  punchT: number
+  punchSide: number
+  hitClip: string
+  slideX: number
+  slideZ: number
+  ragdoll: Ragdoll | null
+  pooled: boolean
+  lastCarHit: number
+  acquired: number
+}
+
+type Target = { kind: 'walker'; ped: NearbyPed; x: number; z: number } | { kind: 'actor'; actor: Actor; x: number; z: number }
+
+function wrap(a: number): number {
+  return Math.atan2(Math.sin(a), Math.cos(a))
+}
+
+function turnTowards(a: Actor, yaw: number, dt: number, rate = 12): void {
+  a.yaw += wrap(yaw - a.yaw) * (1 - Math.exp(-rate * dt))
+}
+
+/**
+ * Street fights, run-overs and knockouts. Pedestrians stay cheap instanced walkers until something happens to them;
+ * then one of a few skinned rigs takes their place, reacts (fights back, calls their mates, runs) and, when knocked
+ * out, falls as a Rapier ragdoll and stays on the ground for a while.
+ */
+export function StreetFights() {
+  const { world, rapier } = useRapier()
+  const humans = useHumans(ACTORS, true)
+  const slots = useRef<(Actor | null)[]>(Array.from({ length: ACTORS }, () => null))
+  const brawlClock = useRef(0)
+  const hud = useRef({ health: 100, banner: '' })
+
+  useEffect(() => {
+    humans.forEach((h) => h.hide())
+    const current = slots.current
+    return () => {
+      current.forEach((a) => a?.ragdoll?.dispose())
+      current.fill(null)
+      combat.removed.clear()
+    }
+  }, [humans])
+
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05)
+    const now = performance.now()
+    const P = combat.player
+    const px = playerRig.position.x
+    const pz = playerRig.position.z
+    const flags = rapier.QueryFilterFlags.EXCLUDE_DYNAMIC | rapier.QueryFilterFlags.EXCLUDE_SENSORS
+
+    const floorAt = (x: number, z: number): number => {
+      const hit = world.castRay(new rapier.Ray({ x, y: 3, z }, { x: 0, y: -1, z: 0 }), 6, true, flags | rapier.QueryFilterFlags.EXCLUDE_KINEMATIC)
+      // Roads, footways and paint are drawn up to ~8 cm above the ground collider.
+      return Math.max(hit ? 3 - hit.timeOfImpact : 0, SURFACE_Y)
+    }
+    const blocked = (x: number, z: number, dx: number, dz: number, dist: number): boolean => {
+      const len = Math.hypot(dx, dz)
+      if (len < 1e-4) return false
+      const hit = world.castRay(new rapier.Ray({ x, y: 0.9, z }, { x: dx / len, y: 0, z: dz / len }), dist + 0.3, true, flags)
+      return hit !== null
+    }
+    const step = (a: Actor, dx: number, dz: number, speed: number): boolean => {
+      const len = Math.hypot(dx, dz)
+      if (len < 1e-4) return true
+      const d = speed * dt
+      if (blocked(a.x, a.z, dx, dz, d)) return false
+      a.x += (dx / len) * d
+      a.z += (dz / len) * d
+      return true
+    }
+
+    const release = (a: Actor, returnIn: number): void => {
+      a.ragdoll?.dispose()
+      a.human.hide()
+      const i = slots.current.indexOf(a)
+      if (i >= 0) slots.current[i] = null
+      combat.removed.set(a.id, now + returnIn * 1000)
+      // Anyone fighting this actor loses interest.
+      for (const o of slots.current) if (o && o.target === a) calm(o)
+    }
+    const calm = (a: Actor): void => {
+      if (a.mode === 'down') return
+      a.mode = 'walkoff'
+      a.t = 0
+      a.target = null
+      a.punchT = -1
+    }
+
+    const acquire = (ped: NearbyPed): Actor | null => {
+      let free = slots.current.indexOf(null)
+      if (free < 0) {
+        // Recycle the oldest body on the ground, then the oldest pedestrian walking away.
+        const old = [...slots.current]
+          .filter((a): a is Actor => !!a && (a.mode === 'down' ? a.t > 3 : a.mode === 'walkoff'))
+          .sort((a, b) => a.acquired - b.acquired)[0]
+        if (!old) return null
+        release(old, old.mode === 'down' ? RESPAWN_AFTER : 20)
+        free = slots.current.indexOf(null)
+      }
+      const human = humans[free]!
+      human.dress(ped.shirt)
+      human.model.position.set(ped.x, GROUND_Y, ped.z)
+      human.model.rotation.set(0, ped.heading, 0)
+      human.model.scale.setScalar(ped.scale)
+      human.model.visible = true
+      human.pose('Walk_Loop', ped.phase)
+      const a: Actor = {
+        id: ped.id,
+        human,
+        scale: ped.scale,
+        club: ped.club,
+        x: ped.x,
+        z: ped.z,
+        yaw: ped.heading,
+        health: PED_MAX_HEALTH,
+        mode: 'walkoff',
+        t: 0,
+        target: null,
+        attacker: null,
+        threatX: px,
+        threatZ: pz,
+        cooldown: 0.4,
+        punchT: -1,
+        punchSide: 0,
+        hitClip: 'Hit_Chest',
+        slideX: 0,
+        slideZ: 0,
+        ragdoll: null,
+        pooled: false,
+        lastCarHit: 0,
+        acquired: now,
+      }
+      slots.current[free] = a
+      combat.removed.set(ped.id, Infinity)
+      return a
+    }
+
+    const targets = (): Target[] => {
+      const out: Target[] = []
+      for (const a of slots.current) if (a && a.mode !== 'down') out.push({ kind: 'actor', actor: a, x: a.x, z: a.z })
+      for (const ped of combat.nearby) if (!combat.removed.has(ped.id)) out.push({ kind: 'walker', ped, x: ped.x, z: ped.z })
+      return out
+    }
+    const asActor = (t: Target): Actor | null => (t.kind === 'actor' ? t.actor : acquire(t.ped))
+
+    const knockDown = (a: Actor, v: { x: number; y: number; z: number }): void => {
+      a.human.model.position.set(a.x, GROUND_Y, a.z)
+      a.human.model.rotation.set(0, a.yaw, 0)
+      const spin = { x: (Math.random() - 0.5) * 9, y: (Math.random() - 0.5) * 4, z: (Math.random() - 0.5) * 9 }
+      a.ragdoll = createRagdoll(world, rapier, a.human.model, v, spin)
+      if (!a.ragdoll) a.human.animate('Death01', 0, 1, true)
+      a.mode = 'down'
+      a.t = 0
+      a.health = 0
+      a.punchT = -1
+      for (const o of slots.current) if (o && o.target === a) calm(o)
+    }
+
+    const strike = (t: Target, damage: number, fromX: number, fromZ: number, attacker: 'player' | Actor, launch?: { x: number; y: number; z: number }): Actor | null => {
+      const a = asActor(t)
+      if (!a || a.mode === 'down') return null
+      const dx = a.x - fromX
+      const dz = a.z - fromZ
+      const d = Math.hypot(dx, dz) || 1
+      const nx = dx / d
+      const nz = dz / d
+      const floor = floorAt(a.x, a.z)
+      a.health -= damage
+      spawnBlood(a.x, floor + (launch ? 1.0 : 1.45) * a.scale, a.z, nx, nz, launch ? 28 : 7, launch ? 4.8 : 2.2, floor)
+      a.attacker = attacker
+      if (launch || a.health <= 0) {
+        knockDown(a, launch ?? { x: nx * 3.4, y: 1.8, z: nz * 3.4 })
+        combat.shake = Math.max(combat.shake, launch ? 0.3 : 0.15)
+        return a
+      }
+      if (a.mode !== 'fight') a.target = null
+      a.mode = 'hurt'
+      a.t = 0
+      a.punchT = -1
+      a.hitClip = Math.random() < 0.5 ? 'Hit_Head' : 'Hit_Chest'
+      a.slideX = nx
+      a.slideZ = nz
+      a.yaw = Math.atan2(-nx, -nz)
+      a.human.animate(a.hitClip, 0, 1, true)
+      return a
+    }
+
+    const fightersOnPlayer = (): number => slots.current.filter((a) => a && a.mode !== 'down' && a.target === 'player').length
+
+    // ---- The player's punch ----
+    if (P.punchT >= 0) {
+      const before = P.punchT
+      P.punchT += dt
+      if (before < PUNCH_IMPACT && P.punchT >= PUNCH_IMPACT) {
+        let best: Target | null = null
+        let bestD = Infinity
+        for (const t of targets()) {
+          if (!inFront(px, pz, P.facing, t.x, t.z, PUNCH_RANGE, PUNCH_CONE)) continue
+          const d = Math.hypot(t.x - px, t.z - pz)
+          if (d < bestD) [best, bestD] = [t, d]
+        }
+        const victim = best ? strike(best, punchDamage(P.punchSide, Math.random()), px, pz, 'player') : null
+        if (victim) {
+          combat.shake = Math.max(combat.shake, 0.08)
+          // The victim's mates join in; some bystanders run.
+          let fled = 0
+          for (const t of targets()) {
+            const d = Math.hypot(t.x - victim.x, t.z - victim.z)
+            const other = t.kind === 'actor' ? t.actor : null
+            if (other === victim || (other && other.mode !== 'walkoff')) continue
+            const club = t.kind === 'actor' ? t.actor.club : t.ped.club
+            if (victim.club && club === victim.club && d < 10 && fightersOnPlayer() < 3) {
+              const mate = asActor(t)
+              if (mate) Object.assign(mate, { mode: 'fight', target: 'player', t: 0, cooldown: 0.6 + Math.random() })
+            } else if (!club && d < 9 && fled < 2 && Math.random() < 0.35 && slots.current.filter((s) => !s).length > 2) {
+              const runner = asActor(t)
+              if (runner) Object.assign(runner, { mode: 'flee', t: 0, threatX: px, threatZ: pz })
+              fled++
+            }
+          }
+        }
+      }
+      if (P.punchT > PUNCH_TIME) P.punchT = -1
+    }
+
+    // ---- Health ----
+    P.hurtT += dt
+    if (P.downT < 0 && P.hurtT > 5 && P.health < 100) P.health = Math.min(100, P.health + 4 * dt)
+    if (P.downT >= 0) for (const a of slots.current) if (a && a.target === 'player') calm(a)
+
+    // ---- Run-overs ----
+    const car = drive.car
+    if (drive.driving && Math.abs(car.speed) > 1.2) {
+      for (const t of targets()) {
+        if (carContact(car, t.x, t.z) === null) continue
+        if (t.kind === 'actor' && now - t.actor.lastCarHit < 800) continue
+        if (Math.abs(car.speed) > 3.5) {
+          const a = strike(t, 999, car.x, car.z, 'player', impactVelocity(car.yaw, car.speed, (Math.random() - 0.5) * 2.5))
+          if (a) {
+            a.lastCarHit = now
+            drive.bump *= 0.84
+          }
+        } else {
+          const a = strike(t, 6, car.x, car.z, 'player')
+          if (a) a.lastCarHit = now
+        }
+      }
+    }
+
+    // ---- Rival fans (and now and then two hotheads) start fights near the player ----
+    brawlClock.current += dt
+    if (brawlClock.current > BRAWL_EVERY) {
+      brawlClock.current = 0
+      if (slots.current.filter((s) => !s).length >= 3) {
+        const free = combat.nearby.filter((p) => !combat.removed.has(p.id))
+        const pair = pickBrawl(free, px, pz, BRAWL_RADIUS, Math.random())
+        if (pair) {
+          const A = acquire(pair[0])
+          const B = A ? acquire(pair[1]) : null
+          if (A && B) {
+            Object.assign(A, { mode: 'fight', target: B, t: 0, cooldown: 0.3 })
+            Object.assign(B, { mode: 'fight', target: A, t: 0, cooldown: 0.9 })
+          } else if (A) calm(A)
+        }
+      }
+    }
+
+    // ---- Actors ----
+    for (const a of slots.current) {
+      if (!a) continue
+      const h = a.human
+      const toPlayer = Math.hypot(a.x - px, a.z - pz)
+      a.t += dt
+      if (a.mode === 'down') {
+        if (a.ragdoll) {
+          a.ragdoll.update()
+          const hip = a.ragdoll.hips()
+          a.x = hip.x
+          a.z = hip.z
+        } else h.animate('Death01', dt)
+        if (!a.pooled && a.t > 1.2 && (a.t > 4 || a.ragdoll?.settled() !== false)) {
+          a.pooled = true
+          spawnStain(a.x, floorAt(a.x, a.z), a.z, 1.0 + Math.random() * 0.6, 3.5)
+        }
+        if (a.t > 40 || toPlayer > 120) release(a, RESPAWN_AFTER)
+        continue
+      }
+
+      if (a.mode === 'hurt') {
+        const push = Math.max(0, 1 - a.t / 0.4) * 2.2
+        step(a, a.slideX, a.slideZ, push)
+        h.animate(a.hitClip, dt, 1.1)
+        if (a.t > 0.45) {
+          const attacker = a.attacker
+          if (a.target) a.mode = 'fight'
+          else if (attacker && (attacker === 'player' ? !drive.driving : attacker.mode !== 'down') && reactsByFighting(a.club, Math.random())) {
+            Object.assign(a, { mode: 'fight', target: attacker, cooldown: 0.3 + Math.random() * 0.5 })
+          } else {
+            const from = attacker === 'player' || !attacker ? { x: px, z: pz } : { x: attacker.x, z: attacker.z }
+            Object.assign(a, { mode: 'flee', threatX: from.x, threatZ: from.z })
+          }
+          a.t = 0
+        }
+      } else if (a.mode === 'fight') {
+        const target = a.target
+        let tx = px
+        let tz = pz
+        if (target === 'player') {
+          if (P.downT >= 0 || drive.driving) calm(a)
+        } else if (!target || target.mode === 'down' || !slots.current.includes(target)) calm(a)
+        else [tx, tz] = [target.x, target.z]
+        if (a.mode === 'fight') {
+          const dx = tx - a.x
+          const dz = tz - a.z
+          const dist = Math.hypot(dx, dz)
+          turnTowards(a, Math.atan2(dx, dz), dt)
+          if (a.punchT >= 0) {
+            const before = a.punchT
+            a.punchT += dt
+            h.animate(a.punchSide ? 'Punch_Cross' : 'Punch_Jab', dt, 1.5)
+            if (before < NPC_PUNCH_IMPACT && a.punchT >= NPC_PUNCH_IMPACT && inFront(a.x, a.z, a.yaw, tx, tz, REACH + 0.4, 0.9)) {
+              if (target === 'player') {
+                hurtPlayer(5 + Math.random() * 4)
+                const floor = floorAt(px, pz)
+                spawnBlood(px, floor + 1.45, pz, dx / (dist || 1), dz / (dist || 1), 5, 2, floor)
+              } else if (target) strike({ kind: 'actor', actor: target, x: target.x, z: target.z }, 8 + Math.random() * 6, a.x, a.z, a)
+            }
+            if (a.punchT > NPC_PUNCH_TIME) a.punchT = -1
+          } else if (dist > REACH + 0.1) {
+            step(a, dx, dz, Math.min(FIGHT_SPEED, (dist - REACH) / dt))
+            h.animate('Jog_Fwd_Loop', dt)
+            if (dist > 40) calm(a)
+          } else {
+            h.animate('Idle_Loop', dt)
+            a.cooldown -= dt
+            if (a.cooldown <= 0) {
+              a.punchT = 0
+              a.punchSide = 1 - a.punchSide
+              a.cooldown = 0.8 + Math.random() * 0.9
+              h.animate(a.punchSide ? 'Punch_Cross' : 'Punch_Jab', 0, 1.5, true)
+            }
+          }
+        }
+      } else if (a.mode === 'flee') {
+        const dx = a.x - a.threatX
+        const dz = a.z - a.threatZ
+        turnTowards(a, Math.atan2(dx, dz), dt, 8)
+        if (!step(a, Math.sin(a.yaw), Math.cos(a.yaw), FLEE_SPEED)) a.yaw += Math.PI / 2
+        h.animate('Sprint_Loop', dt)
+        if (a.t > 7) calm(a)
+      } else {
+        if (!step(a, Math.sin(a.yaw), Math.cos(a.yaw), WALK_SPEED)) a.yaw += Math.PI / 2
+        h.animate('Walk_Loop', dt)
+        if (toPlayer > 40 || a.t > 25) {
+          release(a, 20)
+          continue
+        }
+      }
+      h.model.position.set(a.x, GROUND_Y, a.z)
+      h.model.rotation.set(0, a.yaw, 0)
+    }
+
+    combat.actors = slots.current.filter((a): a is Actor => !!a && a.mode !== 'down')
+    combat.downed = slots.current.filter((a): a is Actor => !!a && a.mode === 'down').map((a) => ({ x: a.x, z: a.z }))
+
+    // ---- HUD (only on change) ----
+    const health = Math.round(P.health)
+    const banner = now < combat.banner.until ? combat.banner.text : ''
+    if (health !== hud.current.health || banner !== hud.current.banner) {
+      hud.current = { health, banner }
+      useCombatHud.setState(hud.current)
+    }
+    combat.shake = Math.max(0, combat.shake - dt)
+  })
+
+  return (
+    <>
+      {humans.map((h) => (
+        <primitive key={h.model.uuid} object={h.model} />
+      ))}
+    </>
+  )
+}

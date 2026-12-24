@@ -1,4 +1,4 @@
-﻿import { useFrame } from '@react-three/fiber'
+import { useFrame } from '@react-three/fiber'
 import { CuboidCollider, RigidBody, useRapier, type RapierCollider, type RapierRigidBody } from '@react-three/rapier'
 import { useEffect, useRef } from 'react'
 import { cameraRig, consumeInteract, input, readAxes } from '../input/input'
@@ -28,7 +28,7 @@ export function DrivableCar({ x, z, yaw, paint = '#2b5d8a' }: Props) {
   const bodyRef = useRef<RapierRigidBody>(null)
   const colliderRef = useRef<RapierCollider>(null)
   const parts = useCarParts()
-  const { world } = useRapier()
+  const { world, rapier } = useRapier()
   const controller = useRef<ReturnType<typeof createPlayerController<ReturnType<typeof world.createCharacterController>>> | null>(null)
   const car = useRef(createCar(yaw))
   const vy = useRef(0)
@@ -72,11 +72,14 @@ export function DrivableCar({ x, z, yaw, paint = '#2b5d8a' }: Props) {
     // An empty, parked car holds still instead of rolling forever.
     if (!drive.driving && Math.abs(s.speed) < 3) s.speed *= Math.exp(-4 * dt)
     stepCar(s, controls, COMPACT_CAR, dt)
+    s.speed *= drive.bump
+    drive.bump = 1
 
     const [fx, fz] = forward(s.yaw)
     const desired = { x: fx * s.speed * dt, y: vy.current * dt, z: fz * s.speed * dt }
     vy.current -= GRAVITY * dt
-    cc.computeColliderMovement(collider, desired)
+    // Bodies on the road (ragdolls) are pushed by the car instead of stopping it.
+    cc.computeColliderMovement(collider, desired, rapier.QueryFilterFlags.EXCLUDE_DYNAMIC)
     const move = cc.computedMovement()
     const planned = Math.hypot(desired.x, desired.z)
     if (planned > 1e-4) {

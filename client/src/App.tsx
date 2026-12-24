@@ -1,10 +1,12 @@
-﻿import { Canvas, useThree } from '@react-three/fiber'
+import { Canvas, useThree } from '@react-three/fiber'
 import { Physics } from '@react-three/rapier'
 import { useEffect, useMemo, useState } from 'react'
 import { Atmosphere } from './game/Atmosphere'
 import { Effects } from './game/Effects'
 import { FollowCamera } from './game/camera/FollowCamera'
-import { attachInput, cameraRig, isTouchDevice } from './game/input/input'
+import { attachInput, cameraRig, input, isTouchDevice } from './game/input/input'
+import { combat } from './game/combat/combat'
+import { drive } from './game/vehicle/vehicleStore'
 import { PlayerController } from './game/player/PlayerController'
 import { locomotionDebug, playerRig } from './game/player/rig'
 import { timeOfDay } from './game/timeOfDay'
@@ -17,6 +19,8 @@ import { Hud } from './ui/Hud'
 import { RealCrowd } from './game/realWorld/RealCrowd'
 import { Minimap } from './ui/Minimap'
 import { TouchControls } from './ui/TouchControls'
+import { StreetFights } from './game/combat/StreetFights'
+import { Blood } from './game/combat/Blood'
 import { findRoadNear, findStreetSpawn, type RoadSpot } from './game/realWorld/chunkStore'
 import { buildPath, laneOffset, sampleAt } from './game/vehicle/pathFollow'
 import { DrivableCar } from './game/vehicle/DrivableCar'
@@ -31,7 +35,7 @@ const WORLD_SEED = 1810
 const DEMO_MAP = new URLSearchParams(window.location.search).get('map') === 'demo'
 
 // Dev-only hook so automated screenshots can teleport the player.
-if (import.meta.env.DEV) (window as unknown as { __lc: unknown }).__lc = { playerRig, cameraRig, locomotionDebug, timeOfDay }
+if (import.meta.env.DEV) (window as unknown as { __lc: unknown }).__lc = { playerRig, cameraRig, locomotionDebug, timeOfDay, combat, input, drive }
 
 function InputBinding() {
   const canvas = useThree((s) => s.gl.domElement)
@@ -84,8 +88,10 @@ function RosarioScene({ index, spawn }: { index: WorldIndex; spawn: [number, num
         <PlayerController spawn={spawn} />
         {parked && <DrivableCar x={parked.x} z={parked.z} yaw={parked.yaw} />}
         {road && <TrafficCar points={road.points} start={road.vertex * 10} />}
+        <StreetFights />
         <FollowCamera />
       </Physics>
+      <Blood />
       <RealCrowd chunks={chunks} stadiums={index.stadiums} seed={WORLD_SEED} />
     </>
   )

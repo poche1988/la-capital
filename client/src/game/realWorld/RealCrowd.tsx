@@ -6,6 +6,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import { Color, Object3D, InstancedMesh, Frustum, Matrix4, Sphere, type Mesh, type MeshStandardMaterial, type BufferGeometry } from 'three'
 import type { Faction } from '../npc/population'
+import { combat, type Club, type NearbyPed } from '../combat/combat'
 import { createRng, pick, range, deriveSeed } from '../world/rng'
 import { pingPong } from './paths'
 import { isPedestrianRoute } from './pedestrianRoutes'
@@ -38,6 +39,7 @@ interface Walker {
   readonly legs: string
   readonly skin: string
   readonly height: number
+  readonly club: Club | null
 }
 
 function walkersForChunk(chunk: ChunkData, stadiums: readonly StadiumInfo[], seed: number): Walker[] {
@@ -58,10 +60,12 @@ function walkersForChunk(chunk: ChunkData, stadiums: readonly StadiumInfo[], see
     const road = roads[Math.floor(rng() * roads.length)] ?? roads[0]
     if (!road) continue
     let look: { shirt: string; legs: string } = { shirt: pick(rng, SHIRTS), legs: pick(rng, PANTS) }
+    let club: Club | null = null
     if (nearest && rng() < fanShare) {
       const home = STADIUM_CLUB[nearest.id] ?? 'fiebre'
-      const club = rng() < AWAY_FAN_SHARE ? (home === 'fiebre' ? 'guerreros' : 'fiebre') : home
-      look = LOOK[club]
+      const team = rng() < AWAY_FAN_SHARE ? (home === 'fiebre' ? 'guerreros' : 'fiebre') : home
+      look = LOOK[team]
+      club = team
     }
     out.push({
       id: `${chunk.id}#${i}`,
@@ -72,6 +76,7 @@ function walkersForChunk(chunk: ChunkData, stadiums: readonly StadiumInfo[], see
       ...look,
       skin: pick(rng, SKIN),
       height: range(rng, 0.92, 1.08),
+      club,
     })
   }
   return out
@@ -81,6 +86,23 @@ const strideUrl = import.meta.env.BASE_URL + 'park/stride.glb'
 useGLTF.preload(strideUrl, false, true)
 const strideLength = 1.45
 const dummy = new Object3D()
+/** Walkers within this distance of the player can be punched, run over or start a brawl. */
+const NEARBY = 50
+const nearbyPool: NearbyPed[] = []
+
+/** Writes walker `i` of this frame into the shared nearby list, reusing records to avoid per-frame garbage. */
+function publish(i: number, w: Walker, x: number, z: number, heading: number, phase: number): void {
+  const rec = (nearbyPool[i] ??= { id: '', x: 0, z: 0, heading: 0, phase: 0, scale: 1, shirt: '', club: null })
+  rec.id = w.id
+  rec.x = x
+  rec.z = z
+  rec.heading = heading
+  rec.phase = phase
+  rec.scale = 0.93 * w.height
+  rec.shirt = w.shirt
+  rec.club = w.club
+  combat.nearby[i] = rec
+}
 const tint = new Color()
 const view = new Frustum()
 const clip = new Matrix4()
@@ -127,12 +149,21 @@ export function RealCrowd({
   useFrame(({ clock, camera }) => {
     view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     let used = 0
+    let near = 0
+    const now = performance.now()
     for (const batch of batches) batch.count = 0
     for (const w of walkers) {
+      // Walkers taken over by the fight system (or knocked out) are drawn there until they may return.
+      const away = combat.removed.get(w.id)
+      if (away !== undefined) {
+        if (away > now) continue
+        combat.removed.delete(w.id)
+      }
       const s = w.offset + clock.elapsedTime * w.speed
       const p = pingPong(w.points, s, SIDEWALK_OFFSET * w.side)
       const distance = Math.hypot(playerRig.position.x - p.x, playerRig.position.z - p.z)
       if (distance > fogFar * 1.15) continue
+      if (distance < NEARBY) publish(near++, w, p.x, p.z, p.heading, (s / strideLength) % 1)
       // Keep nearby offscreen shadow casters, skip distant walkers outside the view.
       bounds.center.set(p.x, 1, p.z)
       if (distance > 32 && !view.intersectsSphere(bounds)) continue
@@ -151,6 +182,7 @@ export function RealCrowd({
       batch.setMatrixAt(batch.count, dummy.matrix)
       batch.setColorAt(batch.count++, tint.set(w.shirt))
     }
+    combat.nearby.length = near
     for (let i = used; i < people.length; i++) people[i]!.hide()
     for (const batch of batches) {
       batch.visible = batch.count > 0

@@ -1,4 +1,4 @@
-﻿# La Capital
+# La Capital
 
 [Play La Capital in your browser](https://poche1988.github.io/la-capital/)
 
@@ -20,6 +20,7 @@ Open [localhost:5180](http://localhost:5180/). Vite uses this port exclusively. 
 ## Controls
 
 - Move with WASD, run with Shift or by holding Space, jump with Space and enter or leave the car with E.
+- Punch with F, or left click while the mouse is captured. Pedestrians fight back, call their mates or run; rival fans brawl on their own. Run people over with the car. If your health bar empties you wake up at the start.
 - Use the mouse or arrow keys to look around. Scroll to zoom.
 - Press M or click the minimap to see Rosario. Scroll or use + and − to zoom and drag to pan. **Mi ubicación** centres on the player and **Ver ciudad** restores the city view. Press M or Esc to close.
 - Press T to cycle the time of day and Y to pause or resume the clock.
@@ -31,7 +32,7 @@ Touch screens get on-screen controls automatically (add `?touch=1` to force them
 
 - **Joystick** (left thumb, wherever it lands): walk; push to the edge to run. In the car it accelerates, brakes, reverses and steers.
 - **Swipe the scene** to look around and **pinch** to zoom.
-- **⤒** jumps. **Subir / Bajar** appears next to the car.
+- **👊** punches and **⤒** jumps. **Subir / Bajar** appears next to the car.
 - **Mapa**, **Hora** and **⛶** (fullscreen in landscape, where the browser allows it) sit beside the minimap.
 - Phones start on the low quality preset; the choice in **Calidad** is remembered.
 

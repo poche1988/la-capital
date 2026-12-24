@@ -1,0 +1,153 @@
+/**
+ * Street fights and road accidents: shared mutable state plus the pure rules (hit cones, car impacts, damage).
+ * Single-player for now; when multiplayer lands, damage and knockouts must be decided by the server.
+ */
+
+import { create } from 'zustand'
+
+export type Club = 'fiebre' | 'guerreros'
+
+/** Low-frequency copy for the HUD: written only when the rounded health or the banner changes. */
+export const useCombatHud = create<{ health: number; banner: string }>(() => ({ health: 100, banner: '' }))
+
+/** A pedestrian close enough to the player to be punched or run over, published every frame by the crowd. */
+export interface NearbyPed {
+  id: string
+  x: number
+  z: number
+  heading: number
+  /** Walk-cycle phase (0..1) so a knocked-down walker starts from the pose it was drawn in. */
+  phase: number
+  scale: number
+  shirt: string
+  club: Club | null
+}
+
+export const PLAYER_MAX_HEALTH = 100
+export const PED_MAX_HEALTH = 34
+/** Seconds of a punch, and when in it the fist lands. */
+export const PUNCH_TIME = 0.5
+export const PUNCH_IMPACT = 0.2
+export const PUNCH_RANGE = 1.6
+export const PUNCH_CONE = 0.75
+/** A walker taken out of the crowd comes back on its route after this long (seconds), out of sight. */
+export const RESPAWN_AFTER = 60
+
+export const combat = {
+  player: {
+    health: PLAYER_MAX_HEALTH,
+    /** Seconds since the current punch started; < 0 when not punching. */
+    punchT: -1,
+    /** Alternates jab (0) and cross (1). */
+    punchSide: 0,
+    /** Seconds since the player was last hit (drives the flinch and health regeneration). */
+    hurtT: 99,
+    /** Seconds spent knocked out; < 0 when standing. */
+    downT: -1,
+    facing: 0,
+    /** Increments on every punch so the avatar restarts the clip. */
+    punchId: 0,
+  },
+  /** Walkers near the player this frame (not including peds that left the crowd). */
+  nearby: [] as NearbyPed[],
+  /** Standing pedestrians controlled by the fight system (fighters, runners), for aiming. */
+  actors: [] as { x: number; z: number }[],
+  /** Pedestrians lying on the ground (hips position). */
+  downed: [] as { x: number; z: number }[],
+  /** Walker ids that left the crowd (fighting, fleeing, knocked down) with the time they may return. */
+  removed: new Map<string, number>(),
+  /** Seconds the camera keeps shaking. */
+  shake: 0,
+  /** HUD message (knockout) and when it expires (performance.now()). */
+  banner: { text: '', until: 0 },
+}
+
+/** True when (bx, bz) is within `range` of (ax, az) and inside the half-angle `cone` around `facing` (yaw, +z forward). */
+export function inFront(ax: number, az: number, facing: number, bx: number, bz: number, range: number, cone: number): boolean {
+  const dx = bx - ax
+  const dz = bz - az
+  const d = Math.hypot(dx, dz)
+  if (d > range) return false
+  if (d < 0.35) return true
+  const dot = (dx * Math.sin(facing) + dz * Math.cos(facing)) / d
+  return dot >= Math.cos(cone)
+}
+
+/** Car footprint in its own frame: forward = (sin yaw, cos yaw). Returns how far in front of the centre the point is, or null if outside. */
+export function carContact(car: { x: number; z: number; yaw: number }, x: number, z: number, halfWidth = 1.05, halfLength = 2.35): number | null {
+  const dx = x - car.x
+  const dz = z - car.z
+  const along = dx * Math.sin(car.yaw) + dz * Math.cos(car.yaw)
+  const side = dx * Math.cos(car.yaw) - dz * Math.sin(car.yaw)
+  if (Math.abs(along) > halfLength + 0.3 || Math.abs(side) > halfWidth + 0.3) return null
+  return along
+}
+
+/** Launch velocity for a pedestrian hit at `speed` m/s by a car heading `yaw`: thrown forward, up and a little aside. */
+export function impactVelocity(yaw: number, speed: number, sideJitter: number): { x: number; y: number; z: number } {
+  const s = Math.abs(speed)
+  const dir = Math.sign(speed) || 1
+  const fx = Math.sin(yaw) * dir
+  const fz = Math.cos(yaw) * dir
+  const forward = s * 0.85
+  const lift = Math.min(9, 1.5 + s * 0.32)
+  return { x: fx * forward + Math.cos(yaw) * sideJitter, y: lift, z: fz * forward - Math.sin(yaw) * sideJitter }
+}
+
+/** Punch damage: the cross (second punch of a combo) hits harder. */
+export function punchDamage(side: number, roll: number): number {
+  return Math.round((side === 1 ? 14 : 10) + roll * 4)
+}
+
+/** Fans stick up for their own club; everyone else mostly runs. */
+export function reactsByFighting(club: Club | null, roll: number): boolean {
+  return roll < (club ? 0.8 : 0.4)
+}
+
+/** Rival fans square up from further away (they walk over); two ordinary pedestrians only when they are close. */
+export const RIVAL_BRAWL_RANGE = 18
+export const STREET_BRAWL_RANGE = 7
+export const STREET_BRAWL_CHANCE = 0.15
+
+/**
+ * Picks two pedestrians to start a fight near the player, or null. Rival fans first; otherwise, with probability
+ * STREET_BRAWL_CHANCE (`roll`), any two people standing close together.
+ */
+export function pickBrawl(peds: readonly NearbyPed[], px: number, pz: number, radius: number, roll: number): [NearbyPed, NearbyPed] | null {
+  const near = peds.filter((p) => Math.hypot(p.x - px, p.z - pz) < radius)
+  for (const a of near) {
+    if (!a.club) continue
+    for (const b of near) if (b.club && b.club !== a.club && Math.hypot(a.x - b.x, a.z - b.z) < RIVAL_BRAWL_RANGE) return [a, b]
+  }
+  if (roll >= STREET_BRAWL_CHANCE) return null
+  for (let i = 0; i < near.length; i++) {
+    for (let j = i + 1; j < near.length; j++) {
+      const a = near[i]!
+      const b = near[j]!
+      if (Math.hypot(a.x - b.x, a.z - b.z) < STREET_BRAWL_RANGE) return [a, b]
+    }
+  }
+  return null
+}
+
+export function hurtPlayer(amount: number): void {
+  const p = combat.player
+  if (p.downT >= 0) return
+  p.health = Math.max(0, p.health - amount)
+  p.hurtT = 0
+  combat.shake = Math.max(combat.shake, 0.18)
+  if (p.health === 0) {
+    p.downT = 0
+    p.punchT = -1
+    combat.banner = { text: 'TE DESMAYASTE', until: performance.now() + 3500 }
+  }
+}
+
+export function queuePunch(): boolean {
+  const p = combat.player
+  if (p.downT >= 0 || (p.punchT >= 0 && p.punchT < PUNCH_TIME * 0.7)) return false
+  p.punchT = 0
+  p.punchSide = 1 - p.punchSide
+  p.punchId++
+  return true
+}

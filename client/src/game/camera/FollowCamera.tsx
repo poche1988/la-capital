@@ -1,4 +1,4 @@
-﻿import { useFrame } from '@react-three/fiber'
+import { useFrame } from '@react-three/fiber'
 import { useRapier } from '@react-three/rapier'
 import { useRef } from 'react'
 import { Vector3 } from 'three'
@@ -6,6 +6,7 @@ import { cameraRig, clamp, input } from '../input/input'
 import { playerRig } from '../player/rig'
 import { drive } from '../vehicle/vehicleStore'
 import { chaseYaw, wrapAngle } from './chase'
+import { combat } from '../combat/combat'
 
 const HEAD_HEIGHT = 1.5
 const KEY_TURN_SPEED = 1.8
@@ -48,13 +49,20 @@ export function FollowCamera() {
     const dir = direction.current.set(Math.sin(cameraRig.yaw) * cp, Math.sin(cameraRig.pitch), Math.cos(cameraRig.yaw) * cp)
 
     let wanted = cameraRig.distance
-    const hit = world.castRay(new rapier.Ray(focus, dir), wanted, true, undefined, undefined, undefined, playerRig.body ?? undefined)
+    const hit = world.castRay(new rapier.Ray(focus, dir), wanted, true, rapier.QueryFilterFlags.EXCLUDE_DYNAMIC, undefined, undefined, playerRig.body ?? undefined)
     if (hit) wanted = Math.max(MIN_DISTANCE, hit.timeOfImpact - WALL_MARGIN)
 
     const rate = wanted < s.distance ? 30 : 5
     s.distance += (wanted - s.distance) * (1 - Math.exp(-rate * dt))
 
     camera.position.copy(focus).addScaledVector(dir, s.distance)
+    // Impacts (punches landing, run-overs, getting hit) shake the camera briefly.
+    if (combat.shake > 0) {
+      const k = combat.shake * 0.5
+      camera.position.x += (Math.random() - 0.5) * k
+      camera.position.y += (Math.random() - 0.5) * k
+      camera.position.z += (Math.random() - 0.5) * k
+    }
     camera.lookAt(focus)
   })
 

@@ -1,4 +1,4 @@
-﻿# ASSET_LICENSES
+# ASSET_LICENSES
 
 Register third-party art assets here and in `assets/manifest.json`.
 
@@ -23,6 +23,10 @@ Stored in `client/public/textures/`. Source: https://polyhaven.com (license: CC0
 | brick_wall_001 | roofs (triplanar), exposed-brick facades |
 | beige_wall_001 | painted plaster on facades |
 | asphalt_02 | roads (triplanar) |
+
+## Characters and animations
+
+Pedestrians and the player use the mannequin and clips of the [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) by Quaternius (CC0 1.0), with an MPFB 2 head (CC0) and an original clothing atlas. client/public/park/fight.glb holds only five of its clips (Punch_Jab, Punch_Cross, Hit_Chest, Hit_Head, Death01), exported by 	ools/assets/fight_clips.py from the cached library. Ragdolls use [Rapier](https://rapier.rs) (Apache-2.0), which the project already depends on; blood is original procedural geometry.
 
 ## Registry
 The machine-checked list is `assets/manifest.json` (see ASSET_PIPELINE.md). Code repositories evaluated: ecctrl (MIT), Sketchbook (MIT, archived, reference only), Procedural-City-Generator (no licence: not reusable). Originals created in-project (El Coloso, trees, palms) are our own.

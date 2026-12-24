@@ -1,10 +1,13 @@
 import { useGLTF } from '@react-three/drei'
 import { useEffect, useMemo } from 'react'
-import { AnimationMixer, Color, Mesh, MeshStandardMaterial, type AnimationAction } from 'three'
+import { AnimationMixer, Color, LoopOnce, Mesh, MeshStandardMaterial, type AnimationAction } from 'three'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 
 const url = import.meta.env.BASE_URL + 'park/walker.glb'
 useGLTF.preload(url, false, true)
+/** Punches, hit reactions and the knockdown fall (CC0 Quaternius UAL), bound to the same bones by name. */
+const fightUrl = import.meta.env.BASE_URL + 'park/fight.glb'
+useGLTF.preload(fightUrl, false, true)
 
 // Both LODs use the same atlas and palette. The UV bands are authored in park_people.py.
 export function walkerMaterial(base: MeshStandardMaterial, shirt?: Color) {
@@ -28,7 +31,9 @@ export function walkerMaterial(base: MeshStandardMaterial, shirt?: Color) {
 }
 
 export function useHumans(count: number, crowd = false) {
-  const { scene, animations } = useGLTF(url, false, true)
+  const { scene, animations: base } = useGLTF(url, false, true)
+  const { animations: fight } = useGLTF(fightUrl, false, true)
+  const animations = useMemo(() => [...base, ...fight], [base, fight])
   const people = useMemo(
     () =>
       Array.from({ length: count }, () => {
@@ -47,6 +52,12 @@ export function useHumans(count: number, crowd = false) {
           }
         })
         const clips = new Map(animations.map((clip) => [clip.name, mixer.clipAction(clip)]))
+        // One-shot clips (punches, hits, the fall) stop on their last frame instead of looping.
+        for (const [name, action] of clips) {
+          if (name.endsWith('_Loop')) continue
+          action.setLoop(LoopOnce, 1)
+          action.clampWhenFinished = true
+        }
         let active: AnimationAction | undefined
         return {
           model,
@@ -64,14 +75,33 @@ export function useHumans(count: number, crowd = false) {
             walk.time = phase * walk.getClip().duration
             mixer.update(0)
           },
-          animate(name: string, dt: number, rate = 1) {
+          /** Cross-fades to 
+ame; estart replays it even if it is already the active clip (a second punch). */
+          animate(name: string, dt: number, rate = 1, restart = false) {
             const next = clips.get(name)
-            if (next && next !== active) {
+            if (next && (next !== active || restart)) {
               active?.fadeOut(0.17)
               next.reset().fadeIn(0.17).play()
               active = next
             }
             mixer.update(Math.min(dt, 0.1) * rate)
+          },
+          dress(color: string) {
+            shirt.set(color)
+          },
+          /** Snaps to one frame of a clip with no blending (e.g. the walk phase a crowd walker was drawn in). */
+          pose(name: string, fraction: number) {
+            const next = clips.get(name)
+            if (!next) return
+            mixer.stopAllAction()
+            next.reset().play()
+            next.time = fraction * next.getClip().duration
+            active = next
+            mixer.update(0)
+          },
+          /** Seconds into the active clip. */
+          clipTime(): number {
+            return active?.time ?? 0
           },
           dispose() {
             mixer.stopAllAction()

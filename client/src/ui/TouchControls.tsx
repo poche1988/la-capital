@@ -86,9 +86,14 @@ export function TouchControls() {
           </button>
         )}
         {!driving && (
-          <button type="button" className="touch-btn touch-jump" aria-label="Saltar" onPointerDown={() => (input.jumpQueued = true)}>
-            ⤒
-          </button>
+          <div className="touch-pair">
+            <button type="button" className="touch-btn touch-jump" aria-label="Saltar" onPointerDown={() => (input.jumpQueued = true)}>
+              ⤒
+            </button>
+            <button type="button" className="touch-btn touch-punch" aria-label="Piña" onPointerDown={() => (input.punchQueued = true)}>
+              👊
+            </button>
+          </div>
         )}
       </div>
 

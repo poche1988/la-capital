@@ -1,7 +1,8 @@
-﻿import { useFrame } from '@react-three/fiber'
+import { useFrame } from '@react-three/fiber'
 import { CapsuleCollider, RigidBody, useRapier, type RapierCollider, type RapierRigidBody } from '@react-three/rapier'
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { cameraRig, consumeJump, input, isSprinting, readAxes } from '../input/input'
+import { cameraRig, consumeJump, consumePunch, input, isSprinting, readAxes } from '../input/input'
+import { combat, inFront, PLAYER_MAX_HEALTH, queuePunch } from '../combat/combat'
 import type { Vec3 } from '../world/types'
 import { Avatar } from './Avatar'
 import { applyPose, useAvatarParts } from './avatarParts'
@@ -20,6 +21,12 @@ const CAPSULE_RADIUS = 0.35
 /** Distance from the capsule centre down to the feet. */
 const FEET_OFFSET = CAPSULE_HALF_HEIGHT + CAPSULE_RADIUS
 const FALL_LIMIT = -20
+/** Seconds knocked out before waking up at the spawn point. */
+const KNOCKOUT_TIME = 3.4
+/** Punches turn the player towards the nearest pedestrian within this range and half-angle. */
+const AIM_RANGE = 2.6
+const AIM_CONE = 1.2
+const BACK_AIM_RANGE = 1.8
 
 type World = ReturnType<typeof useRapier>['world']
 type CharacterController = ReturnType<World['createCharacterController']>
@@ -38,9 +45,10 @@ export function PlayerController({ spawn }: Props) {
   const colliderRef = useRef<RapierCollider>(null)
   const controllerRef = useRef<CharacterController | null>(null)
   const parts = useAvatarParts()
-  const { world } = useRapier()
+  const { world, rapier } = useRapier()
   const motion = useRef({ vx: 0, vy: 0, vz: 0, facing: 0, grounded: false })
   const locomotion = useRef(createLocomotion())
+  const aim = useRef(0)
 
   // Streaming reads the rig before the first frame of the character controller.
   useLayoutEffect(() => {
@@ -89,7 +97,48 @@ export function PlayerController({ spawn }: Props) {
     }
     if (parts.root.current) parts.root.current.visible = true
 
-    const axes = readAxes(input.keys)
+    const P = combat.player
+    if (P.downT >= 0) {
+      // Knocked out: lie still, then wake up at the spawn point with full health.
+      P.downT += dt
+      input.punchQueued = input.jumpQueued = false
+      if (P.downT > KNOCKOUT_TIME) {
+        body.setTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] }, true)
+        body.setNextKinematicTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] })
+        Object.assign(P, { downT: -1, health: PLAYER_MAX_HEALTH, hurtT: 99 })
+        m.vx = m.vy = m.vz = 0
+      }
+    }
+    const down = P.downT >= 0
+    if (!down && consumePunch() && queuePunch()) {
+      // Light auto-aim: turn to the closest pedestrian roughly ahead (makes touch fighting workable).
+      // Someone ahead within AIM_RANGE wins; otherwise anyone within BACK_AIM_RANGE in any direction.
+      const here = playerRig.position
+      let best = AIM_RANGE
+      let ahead = false
+      const consider = (x: number, z: number): void => {
+        const d = Math.hypot(x - here.x, z - here.z)
+        const front = inFront(here.x, here.z, m.facing, x, z, AIM_RANGE, AIM_CONE)
+        if (!front && (ahead || d > BACK_AIM_RANGE)) return
+        if (front && !ahead) best = AIM_RANGE
+        if (d >= best) return
+        best = d
+        ahead = front
+        aim.current = Math.atan2(x - here.x, z - here.z)
+      }
+      for (const t of combat.nearby) if (!combat.removed.has(t.id)) consider(t.x, t.z)
+      for (const a of combat.actors) consider(a.x, a.z)
+      if (best < AIM_RANGE) {
+        // Turn and step into the punch so a moving target can still be reached.
+        m.facing = aim.current
+        const lunge = Math.min(6, Math.max(0, best - 0.8) * 8)
+        m.vx = Math.sin(m.facing) * lunge
+        m.vz = Math.cos(m.facing) * lunge
+      }
+    }
+    const punching = P.punchT >= 0
+
+    const axes = down ? { x: 0, z: 0 } : readAxes(input.keys)
     const sin = Math.sin(cameraRig.yaw)
     const cos = Math.cos(cameraRig.yaw)
     let dirX = axes.x * cos - axes.z * sin
@@ -99,16 +148,17 @@ export function PlayerController({ spawn }: Props) {
       dirX /= length
       dirZ /= length
     }
-    const speed = isSprinting(input.keys) ? SPRINT_SPEED : WALK_SPEED
-    const blend = 1 - Math.exp(-ACCELERATION * dt)
+    const speed = (isSprinting(input.keys) ? SPRINT_SPEED : WALK_SPEED) * (punching ? 0.25 : 1)
+    const accel = punching ? ACCELERATION * 0.35 : ACCELERATION
+    const blend = 1 - Math.exp(-accel * dt)
     m.vx += (dirX * speed - m.vx) * blend
     m.vz += (dirZ * speed - m.vz) * blend
 
-    if (consumeJump() && m.grounded) m.vy = JUMP_SPEED
+    if (consumeJump() && m.grounded && !down) m.vy = JUMP_SPEED
     m.vy -= GRAVITY * dt
 
     const desired = { x: m.vx * dt, y: m.vy * dt, z: m.vz * dt }
-    controller.computeColliderMovement(collider, desired)
+    controller.computeColliderMovement(collider, desired, rapier.QueryFilterFlags.EXCLUDE_DYNAMIC)
     const move = controller.computedMovement()
     const p = body.translation()
     body.setNextKinematicTranslation({ x: p.x + move.x, y: p.y + move.y, z: p.z + move.z })
@@ -124,12 +174,13 @@ export function PlayerController({ spawn }: Props) {
     }
 
     const horizontalSpeed = Math.hypot(m.vx, m.vz)
-    if (horizontalSpeed > 0.3) {
+    if (horizontalSpeed > 0.3 && !punching) {
       const target = Math.atan2(m.vx, m.vz)
       m.facing += wrapAngle(target - m.facing) * (1 - Math.exp(-12 * dt))
     }
     updateLocomotion(locomotion.current, locomotionDebug.override ?? { speed: horizontalSpeed, grounded: m.grounded, vy: m.vy }, dt)
     applyPose(parts, computePose(locomotion.current), m.facing)
+    P.facing = m.facing
 
     const root = parts.root.current
     root?.getWorldPosition(playerRig.position)

@@ -3,6 +3,7 @@ export const input = {
   keys: new Set<string>(),
   jumpQueued: false,
   interactQueued: false,
+  punchQueued: false,
   /** Analog movement from the on-screen joystick; x +1 = right, z +1 = forward. */
   stick: { x: 0, z: 0 },
 }
@@ -71,6 +72,12 @@ export function consumeInteract(): boolean {
   return queued
 }
 
+export function consumePunch(): boolean {
+  const queued = input.punchQueued
+  input.punchQueued = false
+  return queued
+}
+
 export function consumeJump(): boolean {
   const queued = input.jumpQueued
   input.jumpQueued = false
@@ -90,6 +97,7 @@ export function attachInput(canvas: HTMLElement): () => void {
     if (GAME_KEYS.has(e.code)) e.preventDefault()
     if (e.code === 'Space' && !e.repeat) input.jumpQueued = true
     if (e.code === 'KeyE' && !e.repeat) input.interactQueued = true
+    if (e.code === 'KeyF' && !e.repeat) input.punchQueued = true
     input.keys.add(e.code)
   }
   const onKeyUp = (e: KeyboardEvent): void => {
@@ -100,8 +108,10 @@ export function attachInput(canvas: HTMLElement): () => void {
     input.stick.x = input.stick.z = 0
   }
   let dragged = false
-  const onMouseDown = (): void => {
+  const onMouseDown = (e: MouseEvent): void => {
     dragged = false
+    // With the mouse captured, the left button throws a punch.
+    if (e.button === 0 && document.pointerLockElement === canvas) input.punchQueued = true
   }
   const onClick = async (): Promise<void> => {
     if (dragged || isTouchDevice || document.pointerLockElement === canvas) return
