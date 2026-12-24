@@ -124,6 +124,31 @@ export const sfx = {
   hurt(): void {
     thump(110, 45, 0.6, 0.2)
   },
+  /** A car horn, quieter with distance (m). */
+  horn(distance: number): void {
+    const a = audio()
+    if (!a) return
+    const v = falloff(distance) * 0.18
+    if (v < 0.02) return
+    const t = a.ctx.currentTime
+    const env = a.ctx.createGain()
+    env.gain.setValueAtTime(0.0001, t)
+    env.gain.exponentialRampToValueAtTime(v, t + 0.02)
+    env.gain.setValueAtTime(v, t + 0.32)
+    env.gain.exponentialRampToValueAtTime(0.0001, t + 0.42)
+    const filter = a.ctx.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.frequency.value = 1800
+    filter.connect(env).connect(a.out)
+    for (const hz of [415, 523]) {
+      const osc = a.ctx.createOscillator()
+      osc.type = 'square'
+      osc.frequency.value = hz
+      osc.connect(filter)
+      osc.start(t)
+      osc.stop(t + 0.45)
+    }
+  },
   /** Thunder after a lightning flash: a crack, then a long low rumble. `delay` seconds = distance / 343 m/s. */
   thunder(delay: number): void {
     const a = audio()

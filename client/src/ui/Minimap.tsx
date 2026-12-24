@@ -6,6 +6,7 @@ import { displayName } from '../game/realWorld/stadiums'
 import type { WorldIndex } from '../game/realWorld/types'
 import type { Overview } from '../game/realWorld/chunkStore'
 import { cityView, mapOffset, panView, zoomView, type MapView } from './mapView'
+import { fleet } from '../game/vehicle/fleet'
 
 const MINI_SIZE = 200
 const MINI_RADIUS = 160
@@ -150,6 +151,32 @@ function drawBase(canvas: HTMLCanvasElement, index: WorldIndex, view: MapView, b
       ctx.strokeText(label, left, y + 4)
       ctx.fillText(label, left, y + 4)
     }
+  }
+  ctx.restore()
+}
+
+/** Patrol cars with their siren on, as flashing red/blue dots (same rotation as the map). */
+function drawPatrols(canvas: HTMLCanvasElement, view: MapView, heading: number): void {
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  const w = canvas.width
+  const h = canvas.height
+  const blink = Math.floor(performance.now() / 250) % 2 === 0
+  ctx.save()
+  ctx.translate(w / 2, h / 2)
+  ctx.rotate(heading)
+  for (const v of fleet.live.values()) {
+    if (v.role !== 'police') continue
+    const x = (v.x - view.cx) * view.scale
+    const y = (v.z - view.cz) * view.scale
+    if (Math.hypot(x, y) > w / 2 - 6) continue
+    ctx.fillStyle = v.siren ? (blink ? '#ff3344' : '#3d6bff') : '#9fb0d0'
+    ctx.strokeStyle = '#111'
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.arc(x, y, 5, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
   }
   ctx.restore()
 }
@@ -314,7 +341,9 @@ export function Minimap({ index }: { index: WorldIndex }) {
     const timer = window.setInterval(() => {
       if (!mini.current) return
       const p = playerRig.position
-      drawBase(mini.current, index, { cx: p.x, cz: p.z, scale: MINI_SIZE / 2 / MINI_RADIUS }, false, cameraRig.yaw)
+      const view = { cx: p.x, cz: p.z, scale: MINI_SIZE / 2 / MINI_RADIUS }
+      drawBase(mini.current, index, view, false, cameraRig.yaw)
+      drawPatrols(mini.current, view, cameraRig.yaw)
       drawPlayer(mini.current)
     }, 66)
     return () => window.clearInterval(timer)

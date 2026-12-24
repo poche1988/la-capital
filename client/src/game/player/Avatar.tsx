@@ -5,6 +5,7 @@ import { combat, PUNCH_TIME } from '../combat/combat'
 import type { AvatarParts } from './avatarParts'
 import type { LocomotionState } from './locomotion'
 import { useHumans } from './humans'
+import { boarding, boardingBusy } from '../vehicle/fleet'
 
 /** Clip lengths (Quaternius UAL) squeezed into one punch. */
 const JAB_RATE = 0.83 / PUNCH_TIME
@@ -14,6 +15,11 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
   const human = useHumans(1)[0]!
   const lastPunch = useRef(0)
   useFrame((_, dt) => {
+    if (boardingBusy() && boarding.clip) {
+      human.animate(boarding.clip, dt, boarding.clipRate, boarding.restart)
+      boarding.restart = false
+      return
+    }
     const p = combat.player
     if (p.downT >= 0) {
       human.animate('Death01', dt)

@@ -8,6 +8,7 @@ import { isMuted, setMuted, unlockAudio } from '../game/audio/sfx'
 import { useEffect, useState } from 'react'
 import { timeOfDay } from '../game/timeOfDay'
 import { describeWeather, weather } from '../game/weather/weather'
+import { useWantedHud } from '../game/police/wanted'
 
 const QUALITY_NAMES = { low: 'Baja', medium: 'Media', high: 'Alta', ultra: 'Ultra (WebGPU)' }
 
@@ -24,7 +25,7 @@ function carHint(driving: boolean, kmh: number): string {
 
 const CONTROLS_HINT = isTouchDevice
   ? 'Joystick: caminar (al borde, correr) · 👊 piña · Deslizá la pantalla para mirar · Pellizcá para acercar'
-  : 'Arrastrá para mirar · WASD moverte · Shift correr · Espacio saltar · F o clic piña · E auto · M mapa · Esc soltar el mouse'
+  : 'Arrastrá para mirar · WASD moverte · Shift correr · Espacio saltar · F o clic piña · E subir/bajar o robar un auto · M mapa · Esc soltar el mouse'
 
 function clockText(hour: number): string {
   const total = Math.floor(hour * 60)
@@ -47,6 +48,19 @@ function WeatherBadge() {
     <div className="hud-panel hud-weather" title="Hora y clima reales de Rosario (Open-Meteo)">
       {text}
       <a className="hud-credit" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>
+    </div>
+  )
+}
+
+/** Wanted level: five stars under the minimap, lit ones pulse. */
+function WantedStars() {
+  const stars = useWantedHud((s) => s.stars)
+  if (stars === 0) return null
+  return (
+    <div className="hud-wanted" role="status" aria-label={`Buscado: ${stars} de 5 estrellas`}>
+      {[1, 2, 3, 4, 5].map((i) => (
+        <span key={i} className={i <= stars ? 'on' : ''}>★</span>
+      ))}
     </div>
   )
 }
@@ -87,6 +101,7 @@ export function Hud() {
         </button>
       </div>
       <WeatherBadge />
+      <WantedStars />
       {(nearCar || driving) && (
         <div className="hud-panel hud-help" style={{ bottom: 70, textAlign: 'center' }}>
           {carHint(driving, kmh)}

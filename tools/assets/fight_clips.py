@@ -1,4 +1,4 @@
-"""Exports the fight and knockdown clips of the CC0 Quaternius Universal Animation Library as an
+"""Exports the fight, knockdown and car (open door, sit in, drive, get out) clips of the CC0 Quaternius Universal Animation Library as an
 animation-only GLB. The bones match walker.glb (same armature, same export settings), so the client
 binds these clips to the walker rigs by bone name.
 
@@ -8,7 +8,7 @@ Then: npx -y gltfpack -i tools/worldgen/cache/park/fight.glb -o client/public/pa
 import bpy
 from pathlib import Path
 
-CLIPS = ['Punch_Jab', 'Punch_Cross', 'Hit_Chest', 'Hit_Head', 'Death01']
+CLIPS = ['Punch_Jab', 'Punch_Cross', 'Hit_Chest', 'Hit_Head', 'Death01', 'Interact', 'Sitting_Enter', 'Sitting_Exit', 'Driving_Loop']
 src = Path(__file__).resolve().parents[1] / 'worldgen/cache/park'
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=str(src / 'ual.glb'))

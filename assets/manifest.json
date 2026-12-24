@@ -150,7 +150,7 @@
         "park/stride.glb",
         "park/fight.glb"
       ],
-      "notes": "UAL mannequin and five locomotion clips; fight.glb holds Punch_Jab, Punch_Cross, Hit_Chest, Hit_Head and Death01 (animation only, tools/assets/fight_clips.py), MPFB 2.0.18 head from https://extensions.blender.org/add-ons/mpfb/ and original clothing atlas",
+      "notes": "UAL mannequin and five locomotion clips; fight.glb holds Punch_Jab, Punch_Cross, Hit_Chest, Hit_Head, Death01, Interact, Sitting_Enter, Sitting_Exit and Driving_Loop (animation only, tools/assets/fight_clips.py), MPFB 2.0.18 head from https://extensions.blender.org/add-ons/mpfb/ and original clothing atlas",
       "lods": [
         {
           "file": "park/walker.glb",

@@ -26,7 +26,7 @@ Stored in `client/public/textures/`. Source: https://polyhaven.com (license: CC0
 
 ## Characters and animations
 
-Pedestrians and the player use the mannequin and clips of the [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) by Quaternius (CC0 1.0), with an MPFB 2 head (CC0) and an original clothing atlas. client/public/park/fight.glb holds only five of its clips (Punch_Jab, Punch_Cross, Hit_Chest, Hit_Head, Death01), exported by `tools/assets/fight_clips.py` from the cached library. Ragdolls use [Rapier](https://rapier.rs) (Apache-2.0), which the project already depends on; blood is original procedural geometry.
+Pedestrians and the player use the mannequin and clips of the [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) by Quaternius (CC0 1.0), with an MPFB 2 head (CC0) and an original clothing atlas. client/public/park/fight.glb holds only nine of its clips (Punch_Jab, Punch_Cross, Hit_Chest, Hit_Head, Death01, and for cars Interact, Sitting_Enter, Sitting_Exit, Driving_Loop), exported by `tools/assets/fight_clips.py` from the cached library. Ragdolls use [Rapier](https://rapier.rs) (Apache-2.0), which the project already depends on; blood is original procedural geometry.
 
 ## Code libraries and sound
 

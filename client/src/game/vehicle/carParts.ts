@@ -1,6 +1,7 @@
 import { useRef, type RefObject } from 'react'
 import type { Group } from 'three'
 import type { CarState } from './dynamics'
+import { VEHICLES } from './kinds'
 
 export type Ref = RefObject<Group | null>
 
@@ -33,4 +34,4 @@ export function applyCar(parts: CarParts, s: Pick<CarState, 'steer' | 'wheelSpin
 }
 
 /** The bottom sits 3 cm below the wheel soles. With Rapier's 2 cm skin the wheels rest at asphalt height. */
-export const CAR_COLLIDER = { halfExtents: [0.9, 0.6, 2.1] as const, centreY: 0.57 }
+export const CAR_COLLIDER = VEHICLES.litoral.collider

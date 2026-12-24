@@ -8,6 +8,8 @@ import { FollowCamera } from './game/camera/FollowCamera'
 import { attachInput, cameraRig, input, isTouchDevice } from './game/input/input'
 import { combat } from './game/combat/combat'
 import { drive } from './game/vehicle/vehicleStore'
+import { boarding, fleet } from './game/vehicle/fleet'
+import { wanted } from './game/police/wanted'
 import { PlayerController } from './game/player/PlayerController'
 import { locomotionDebug, playerRig } from './game/player/rig'
 import { timeOfDay } from './game/timeOfDay'
@@ -25,10 +27,8 @@ import { StreetFights } from './game/combat/StreetFights'
 import { Blood } from './game/combat/Blood'
 import { Soundscape } from './game/audio/Soundscape'
 import { findRoadNear, findStreetSpawn, type RoadSpot } from './game/realWorld/chunkStore'
-import { buildPath, laneOffset, sampleAt } from './game/vehicle/pathFollow'
-import { DrivableCar } from './game/vehicle/DrivableCar'
+import { VehicleFleet } from './game/vehicle/VehicleFleet'
 import { TyreFx } from './game/vehicle/TyreFx'
-import { TrafficCar } from './game/vehicle/TrafficCar'
 import type { WorldIndex } from './game/realWorld/types'
 import { RealWorld } from './game/realWorld/RealWorld'
 import { useWorldIndex } from './game/realWorld/useWorldIndex'
@@ -39,7 +39,7 @@ const WORLD_SEED = 1810
 const DEMO_MAP = new URLSearchParams(window.location.search).get('map') === 'demo'
 
 // Dev-only hook so automated screenshots can teleport the player.
-if (import.meta.env.DEV) (window as unknown as { __lc: unknown }).__lc = { playerRig, cameraRig, locomotionDebug, timeOfDay, combat, input, drive }
+if (import.meta.env.DEV) (window as unknown as { __lc: unknown }).__lc = { playerRig, cameraRig, locomotionDebug, timeOfDay, combat, input, drive, fleet, boarding, wanted }
 
 function InputBinding() {
   const canvas = useThree((s) => s.gl.domElement)
@@ -61,21 +61,6 @@ function DemoScene() {
   )
 }
 
-function parkedCarSpot(road: RoadSpot, spawn: readonly number[]): { x: number; z: number; yaw: number } {
-  const path = buildPath(road.points)
-  // Nearest point on the centreline to the spawn, sampled every 2 m.
-  let best = 0
-  let bestD = Infinity
-  for (let d = 0; d <= path.length; d += 2) {
-    const s = sampleAt(path, d)
-    const dist = Math.hypot(s.x - (spawn[0] ?? 0), s.z - (spawn[2] ?? 0))
-    if (dist < bestD) [best, bestD] = [d, dist]
-  }
-  const s = sampleAt(path, Math.min(path.length, best + 8))
-  const p = laneOffset(s, 2.2)
-  return { x: p.x, z: p.z, yaw: s.yaw }
-}
-
 /** Spawn on the street just south of the first stadium that has a club, so the ground is in view. */
 function RosarioScene({ index, spawn }: { index: WorldIndex; spawn: [number, number, number] }) {
   const [chunks, setChunks] = useState<ChunkData[]>([])
@@ -83,16 +68,13 @@ function RosarioScene({ index, spawn }: { index: WorldIndex; spawn: [number, num
   useEffect(() => {
     void findRoadNear(index, spawn[0], spawn[2]).then(setRoad)
   }, [index, spawn])
-  // Parked car a few metres from the spawn, in the lane, and one ambient car on the same street.
-  const parked = road ? parkedCarSpot(road, spawn) : null
   return (
     <>
       <Physics gravity={[0, 0, 0]}>
         <RealWorld index={index} onChunks={setChunks} />
         <PlayerController spawn={spawn} />
-        {parked && <DrivableCar x={parked.x} z={parked.z} yaw={parked.yaw} />}
-        {parked && <TyreFx />}
-        {road && <TrafficCar points={road.points} start={road.vertex * 10} />}
+        {road && <VehicleFleet index={index} home={road} spawn={spawn} />}
+        <TyreFx />
         <StreetFights />
         <FollowCamera />
       </Physics>

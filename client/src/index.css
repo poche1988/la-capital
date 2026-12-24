@@ -429,3 +429,30 @@ canvas {
   font-size: 14px;
   font-weight: 700;
 }
+
+/* Wanted level, under the minimap. */
+.hud-wanted {
+  position: absolute;
+  top: 226px;
+  right: 16px;
+  display: flex;
+  gap: 2px;
+  font-size: 24px;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.28);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+.hud-wanted .on {
+  color: #ffd54a;
+  animation: wanted-pulse 0.9s ease-in-out infinite alternate;
+}
+@keyframes wanted-pulse {
+  from { opacity: 1; }
+  to { opacity: 0.55; }
+}
+@media (max-width: 680px) {
+  .hud-wanted { top: calc(25vw + 24px); font-size: 18px; }
+}
+@media (pointer: coarse) {
+  .hud-wanted { top: 136px; font-size: 18px; }
+}

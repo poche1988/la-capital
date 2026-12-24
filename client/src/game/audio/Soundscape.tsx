@@ -4,7 +4,9 @@ import { input, readAxes } from '../input/input'
 import { drive } from '../vehicle/vehicleStore'
 import { nightUniform } from '../timeOfDay'
 import { weather } from '../weather/weather'
-import { audio, unlockAudio } from './sfx'
+import { fleet } from '../vehicle/fleet'
+import { playerRig } from '../player/rig'
+import { audio, falloff, unlockAudio } from './sfx'
 import { engineNote } from './engine'
 
 interface Loops {
@@ -20,6 +22,8 @@ interface Loops {
   rainGain: GainNode
   windFilter: BiquadFilterNode
   windGain: GainNode
+  siren: OscillatorNode
+  sirenGain: GainNode
 }
 
 function startLoops(): Loops | null {
@@ -94,7 +98,18 @@ function startLoops(): Loops | null {
   const windGain = ctx.createGain()
   windGain.gain.value = 0
   loopNoise().connect(windFilter).connect(windGain).connect(out)
-  return { engineA, engineB, engineFilter, engineGain, roadFilter, roadGain, squeal, squealGain, cityGain, rainGain, windFilter, windGain }
+  // Police siren: a wailing sawtooth through a band-pass, like a horn speaker.
+  const siren = ctx.createOscillator()
+  siren.type = 'sawtooth'
+  const sirenFilter = ctx.createBiquadFilter()
+  sirenFilter.type = 'bandpass'
+  sirenFilter.frequency.value = 1100
+  sirenFilter.Q.value = 1.2
+  const sirenGain = ctx.createGain()
+  sirenGain.gain.value = 0
+  siren.connect(sirenFilter).connect(sirenGain).connect(out)
+  siren.start()
+  return { engineA, engineB, engineFilter, engineGain, roadFilter, roadGain, squeal, squealGain, cityGain, rainGain, windFilter, windGain, siren, sirenGain }
 }
 
 /** Engine, tyres and city ambience. Parameters glide with setTargetAtTime so nothing clicks; no React state per frame. */
@@ -135,6 +150,10 @@ export function Soundscape() {
 
     l.cityGain.gain.setTargetAtTime(0.11 - nightUniform.value * 0.05, t, 0.5)
     l.rainGain.gain.setTargetAtTime(weather.rain * 0.16, t, 0.8)
+    let nearest = Infinity
+    for (const v of fleet.live.values()) if (v.siren) nearest = Math.min(nearest, Math.hypot(v.x - playerRig.position.x, v.z - playerRig.position.z))
+    l.siren.frequency.setTargetAtTime(720 + 480 * (0.5 + 0.5 * Math.sin(t * 2.4)), t, 0.03)
+    l.sirenGain.gain.setTargetAtTime(Number.isFinite(nearest) ? falloff(nearest / 3) * 0.07 : 0, t, 0.2)
     const gust = Math.max(0, weather.wind - 4) / 10
     l.windFilter.frequency.setTargetAtTime(300 + Math.sin(t * 0.7) * 120 + Math.sin(t * 0.23) * 90 + gust * 300, t, 0.4)
     l.windGain.gain.setTargetAtTime(Math.min(0.12, gust * 0.1) * (0.7 + 0.3 * Math.sin(t * 0.5)), t, 0.6)

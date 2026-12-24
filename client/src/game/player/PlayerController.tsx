@@ -11,6 +11,7 @@ import { createPlayerController } from './characterController'
 import { computePose, createLocomotion, updateLocomotion } from './locomotion'
 import { locomotionDebug, playerRig } from './rig'
 import { drive } from '../vehicle/vehicleStore'
+import { boarding, boardingBusy } from '../vehicle/fleet'
 
 const WALK_SPEED = 4.5
 const SPRINT_SPEED = 8
@@ -88,12 +89,26 @@ export function PlayerController({ spawn }: Props) {
       body.setNextKinematicTranslation({ x: e.x, y: e.y, z: e.z })
       m.vx = m.vy = m.vz = 0
     }
-    if (drive.driving) {
-      // Parked high above the car so the car's own collision query ignores the player; the car drives playerRig.
+    if (boarding.phase === 'driving') {
+      // Parked high above the car so the car's own collision query ignores the player; the car drives playerRig
+      // and shows the player seated at the wheel.
       const c = drive.car
       body.setNextKinematicTranslation({ x: c.x, y: c.y + 60, z: c.z })
       if (parts.root.current) parts.root.current.visible = false
       m.vx = m.vy = m.vz = 0
+      return
+    }
+    if (boardingBusy()) {
+      // Getting in or out: the sequence (boardingLogic.ts) walks the player to the door, into the seat and back.
+      body.setNextKinematicTranslation({ x: boarding.x, y: boarding.y + FEET_OFFSET, z: boarding.z })
+      if (parts.root.current) parts.root.current.visible = boarding.onFoot
+      m.vx = m.vy = m.vz = 0
+      m.facing = boarding.facing
+      combat.player.facing = m.facing
+      input.punchQueued = input.jumpQueued = false
+      updateLocomotion(locomotion.current, { speed: boarding.clip === 'Walk_Loop' ? 3.4 : 0, grounded: true, vy: 0 }, dt)
+      applyPose(parts, computePose(locomotion.current), m.facing)
+      parts.root.current?.getWorldPosition(playerRig.position)
       return
     }
     if (parts.root.current) parts.root.current.visible = true

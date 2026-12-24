@@ -80,8 +80,7 @@ export function useHumans(count: number, crowd = false) {
             walk.time = phase * walk.getClip().duration
             mixer.update(0)
           },
-          /** Cross-fades to 
-ame; estart replays it even if it is already the active clip (a second punch). */
+          /** Cross-fades to `name`; `restart` replays it even if it is already the active clip (a second punch). */
           animate(name: string, dt: number, rate = 1, restart = false) {
             const next = clips.get(name)
             if (next && (next !== active || restart)) {

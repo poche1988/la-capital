@@ -23,7 +23,22 @@ export interface NearbyPed {
   club: Club | null
 }
 
+/** Someone put on the street by another system: a driver yanked out of a car, or an officer out of a patrol car. */
+export interface Spawned {
+  readonly x: number
+  readonly z: number
+  readonly yaw: number
+  readonly shirt: string
+  readonly cop: boolean
+  /** thrown: lands as a ragdoll; stumble: staggers, then fights or flees; fight: goes for the player. */
+  readonly start: 'thrown' | 'stumble' | 'fight'
+  /** Push direction (thrown/stumble). */
+  readonly vx: number
+  readonly vz: number
+}
+
 export const PLAYER_MAX_HEALTH = 100
+export const COP_MAX_HEALTH = 70
 export const PED_MAX_HEALTH = 34
 /** Seconds of a punch, and when in it the fist lands. */
 export const PUNCH_TIME = 0.5
@@ -56,6 +71,10 @@ export const combat = {
   downed: [] as { x: number; z: number }[],
   /** Walker ids that left the crowd (fighting, fleeing, knocked down) with the time they may return. */
   removed: new Map<string, number>(),
+  /** People to put on the street this frame (StreetFights takes them). */
+  spawns: [] as Spawned[],
+  /** Officers on foot standing within 40 m of the player. */
+  copsNear: 0,
   /** Seconds the camera keeps shaking. */
   shake: 0,
   /** HUD message (knockout) and when it expires (performance.now()). */

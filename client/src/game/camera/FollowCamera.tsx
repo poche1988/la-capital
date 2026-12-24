@@ -49,7 +49,8 @@ export function FollowCamera() {
     const dir = direction.current.set(Math.sin(cameraRig.yaw) * cp, Math.sin(cameraRig.pitch), Math.cos(cameraRig.yaw) * cp)
 
     let wanted = cameraRig.distance
-    const hit = world.castRay(new rapier.Ray(focus, dir), wanted, true, rapier.QueryFilterFlags.EXCLUDE_DYNAMIC, undefined, undefined, playerRig.body ?? undefined)
+    // Buildings and terrain pull the camera in; cars (kinematic) do not, so it never ends up inside one.
+    const hit = world.castRay(new rapier.Ray(focus, dir), wanted, true, rapier.QueryFilterFlags.EXCLUDE_DYNAMIC | rapier.QueryFilterFlags.EXCLUDE_KINEMATIC, undefined, undefined, playerRig.body ?? undefined)
     if (hit) wanted = Math.max(MIN_DISTANCE, hit.timeOfImpact - WALL_MARGIN)
 
     const rate = wanted < s.distance ? 30 : 5

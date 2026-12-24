@@ -8,6 +8,7 @@ import { spawnBlood, spawnStain } from './bloodPool'
 import {
   carContact,
   combat,
+  COP_MAX_HEALTH,
   hurtPlayer,
   impactVelocity,
   inFront,
@@ -25,6 +26,7 @@ import {
   type NearbyPed,
 } from './combat'
 import { createRagdoll, type Ragdoll } from './ragdoll'
+import { commitCrime } from '../police/wanted'
 import { falloff, sfx } from '../audio/sfx'
 
 /** Skinned rigs for pedestrians that left the crowd: fighters, runners and bodies on the ground. */
@@ -70,9 +72,13 @@ interface Actor {
   pooled: boolean
   lastCarHit: number
   acquired: number
+  /** A police officer: tougher, never runs, always goes for the player. */
+  cop: boolean
 }
 
 type Target = { kind: 'walker'; ped: NearbyPed; x: number; z: number } | { kind: 'actor'; actor: Actor; x: number; z: number }
+
+let spawnSerial = 0
 
 function wrap(a: number): number {
   return Math.atan2(Math.sin(a), Math.cos(a))
@@ -138,7 +144,8 @@ export function StreetFights() {
       a.human.hide()
       const i = slots.current.indexOf(a)
       if (i >= 0) slots.current[i] = null
-      combat.removed.set(a.id, now + returnIn * 1000)
+      if (a.id.startsWith('spawn-')) combat.removed.delete(a.id)
+      else combat.removed.set(a.id, now + returnIn * 1000)
       // Anyone fighting this actor loses interest.
       for (const o of slots.current) if (o && o.target === a) calm(o)
     }
@@ -150,7 +157,7 @@ export function StreetFights() {
       a.punchT = -1
     }
 
-    const acquire = (ped: NearbyPed): Actor | null => {
+    const acquire = (ped: NearbyPed, cop = false): Actor | null => {
       let free = slots.current.indexOf(null)
       if (free < 0) {
         // Recycle the oldest body on the ground, then the oldest pedestrian walking away.
@@ -176,7 +183,7 @@ export function StreetFights() {
         x: ped.x,
         z: ped.z,
         yaw: ped.heading,
-        health: PED_MAX_HEALTH,
+        health: cop ? COP_MAX_HEALTH : PED_MAX_HEALTH,
         mode: 'walkoff',
         t: 0,
         target: null,
@@ -193,6 +200,7 @@ export function StreetFights() {
         pooled: false,
         lastCarHit: 0,
         acquired: now,
+        cop,
       }
       slots.current[free] = a
       combat.removed.set(ped.id, Infinity)
@@ -235,6 +243,7 @@ export function StreetFights() {
       if (!launch && a.health <= 0) sfx.fall(loud)
       spawnBlood(a.x, floor + (launch ? 1.0 : 1.45) * a.scale, a.z, nx, nz, launch ? 28 : 7, launch ? 4.8 : 2.2, floor)
       a.attacker = attacker
+      if (attacker === 'player') commitCrime(a.cop ? 'copHit' : launch ? 'runover' : a.health <= 0 ? 'knockout' : 'punch')
       if (launch || a.health <= 0) {
         knockDown(a, launch ?? { x: nx * 3.4, y: 1.8, z: nz * 3.4 })
         combat.shake = Math.max(combat.shake, launch ? 0.3 : 0.15)
@@ -299,7 +308,7 @@ export function StreetFights() {
     const car = drive.car
     if (drive.driving && Math.abs(car.speed) > 1.2) {
       for (const t of targets()) {
-        if (carContact(car, t.x, t.z) === null) continue
+        if (carContact(car, t.x, t.z, car.halfWidth, car.halfLength) === null) continue
         if (t.kind === 'actor' && now - t.actor.lastCarHit < 800) continue
         if (Math.abs(car.speed) > 3.5) {
           const a = strike(t, 999, car.x, car.z, 'player', impactVelocity(car.yaw, car.speed, (Math.random() - 0.5) * 2.5))
@@ -333,6 +342,20 @@ export function StreetFights() {
       }
     }
 
+    // ---- People put on the street by cars and patrols ----
+    while (combat.spawns.length) {
+      const s = combat.spawns.shift()!
+      const a = acquire({ id: 'spawn-' + ++spawnSerial, x: s.x, z: s.z, heading: s.yaw, phase: 0, scale: 0.95 + Math.random() * 0.1, shirt: s.shirt, club: null }, s.cop)
+      if (!a) continue
+      if (s.start === 'thrown') knockDown(a, { x: s.vx, y: 2.2, z: s.vz })
+      else if (s.start === 'fight') Object.assign(a, { mode: 'fight', target: 'player', cooldown: 0.5 + Math.random() * 0.6 })
+      else {
+        const len = Math.hypot(s.vx, s.vz) || 1
+        Object.assign(a, { mode: 'hurt', t: 0, attacker: 'player', hitClip: 'Hit_Chest', slideX: s.vx / len, slideZ: s.vz / len })
+        a.human.animate('Hit_Chest', 0, 1, true)
+      }
+    }
+
     // ---- Actors ----
     for (const a of slots.current) {
       if (!a) continue
@@ -361,7 +384,7 @@ export function StreetFights() {
         if (a.t > 0.45) {
           const attacker = a.attacker
           if (a.target) a.mode = 'fight'
-          else if (attacker && (attacker === 'player' ? !drive.driving : attacker.mode !== 'down') && reactsByFighting(a.club, Math.random())) {
+          else if (attacker && (attacker === 'player' ? !drive.driving : attacker.mode !== 'down') && (a.cop || reactsByFighting(a.club, Math.random()))) {
             Object.assign(a, { mode: 'fight', target: attacker, cooldown: 0.3 + Math.random() * 0.5 })
           } else {
             const from = attacker === 'player' || !attacker ? { x: px, z: pz } : { x: attacker.x, z: attacker.z }
@@ -388,7 +411,7 @@ export function StreetFights() {
             h.animate(a.punchSide ? 'Punch_Cross' : 'Punch_Jab', dt, 1.5)
             if (before < NPC_PUNCH_IMPACT && a.punchT >= NPC_PUNCH_IMPACT && inFront(a.x, a.z, a.yaw, tx, tz, REACH + 0.4, 0.9)) {
               if (target === 'player') {
-                hurtPlayer(5 + Math.random() * 4)
+                hurtPlayer(a.cop ? 8 + Math.random() * 5 : 5 + Math.random() * 4)
                 sfx.punch(0.5)
                 const floor = floorAt(px, pz)
                 spawnBlood(px, floor + 1.45, pz, dx / (dist || 1), dz / (dist || 1), 5, 2, floor)
@@ -429,6 +452,7 @@ export function StreetFights() {
       h.model.rotation.set(0, a.yaw, 0)
     }
 
+    combat.copsNear = slots.current.filter((a) => a && a.cop && a.mode !== 'down' && Math.hypot(a.x - px, a.z - pz) < 40).length
     combat.actors = slots.current.filter((a): a is Actor => !!a && a.mode !== 'down')
     combat.downed = slots.current.filter((a): a is Actor => !!a && a.mode === 'down').map((a) => ({ x: a.x, z: a.z }))
 
