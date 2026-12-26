@@ -1,6 +1,7 @@
-import { Bloom, N8AO, BrightnessContrast, EffectComposer, HueSaturation, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
+import { Bloom, N8AO, EffectComposer, HueSaturation, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import { useQualitySettings } from './quality/quality'
+import { Grade } from './Grade'
 import { gpu } from './gpu/registry'
 
 /**
@@ -13,10 +14,12 @@ export function Effects() {
   if (effects === 'off') return null
   return (
     <EffectComposer multisampling={0}>
-      {effects === 'full' ? <N8AO aoRadius={2.2} intensity={2.2} distanceFalloff={1} quality="medium" /> : <></>}
+      {effects === 'full'
+        ? <N8AO aoRadius={2.2} intensity={2.4} distanceFalloff={1} quality="medium" />
+        : <></>}
       <Bloom intensity={0.35} luminanceThreshold={0.85} luminanceSmoothing={0.3} mipmapBlur />
       <HueSaturation saturation={0.045} hue={0.02} />
-      <BrightnessContrast brightness={0.02} contrast={0.025} />
+      <Grade />
       <Vignette offset={0.3} darkness={0.32} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       {effects === 'full' ? <SMAA /> : <></>}

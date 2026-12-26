@@ -90,17 +90,6 @@
       "notes": "Local 1K environment for indirect light and reflections"
     },
     {
-      "id": "tree_small_02",
-      "sourceUrl": "https://polyhaven.com/a/tree_small_02",
-      "author": "Poly Haven",
-      "license": "CC0-1.0",
-      "category": "model",
-      "files": [
-        "park/tree_small_02.glb"
-      ],
-      "notes": "Blender decimation and meshopt compression"
-    },
-    {
       "id": "street_lamp_01",
       "sourceUrl": "https://polyhaven.com/a/street_lamp_01",
       "author": "Poly Haven",
@@ -179,6 +168,68 @@
       },
       "lods": [],
       "notes": "Painted plaster finish on facades (world-space detail layer)"
+    },
+    {
+      "id": "park_forest",
+      "sourceUrl": "https://polyhaven.com/a/jacaranda_tree",
+      "author": "La Capital (leaf and bark textures: Poly Haven jacaranda_tree and tree_small_02)",
+      "license": "CC0-1.0",
+      "category": "model",
+      "files": [
+        "park/forest.glb"
+      ],
+      "notes": "Original tree, palm and shrub meshes from tools/assets/forest.py, meshopt compressed"
+    },
+    {
+      "id": "park_foliage",
+      "sourceUrl": "https://polyhaven.com/a/tree_small_02",
+      "author": "La Capital, composed from Poly Haven CC0 leaf scans",
+      "license": "CC0-1.0",
+      "category": "texture",
+      "files": [
+        "park/foliage.png",
+        "park/impostors.png"
+      ],
+      "notes": "Leaf sprig atlas and baked side views"
+    },
+    {
+      "id": "jacaranda_bark",
+      "sourceUrl": "https://polyhaven.com/a/jacaranda_tree",
+      "author": "Poly Haven",
+      "license": "CC0-1.0",
+      "category": "texture",
+      "files": [
+        "textures/bark_diff.jpg"
+      ],
+      "notes": "Resized to 512 px"
+    },
+    {
+      "id": "grass004",
+      "sourceUrl": "https://ambientcg.com/view?id=Grass004",
+      "author": "ambientCG (Lennart Demes)",
+      "license": "CC0-1.0",
+      "category": "texture",
+      "files": [
+        "textures/lawn_diff.jpg",
+        "textures/lawn_nor.jpg",
+        "textures/lawn_rough.jpg"
+      ],
+      "notes": "1K source, re-encoded at JPEG quality 85"
+    },
+    {
+      "id": "kloofendal_day",
+      "sourceUrl": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+      "author": "Greg Zaal, Jarod Guest (Poly Haven)",
+      "license": "CC0-1.0",
+      "category": "texture",
+      "files": [
+        "textures/kloofendal_day_1k.hdr"
+      ],
+      "dimensions": {
+        "width": 1024,
+        "height": 512
+      },
+      "notes": "Daylight image-based lighting"
     }
   ]
 }

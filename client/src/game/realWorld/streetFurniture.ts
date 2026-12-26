@@ -3,6 +3,7 @@ import type { Box } from '../world/types'
 import { hashString } from './mesh'
 import { isPedestrianRoute } from './pedestrianRoutes'
 import { addTree, nearRoad } from './trees'
+import type { ForestTree } from './forestLod'
 import type { ChunkData, RoadKind } from './types'
 
 export interface Furniture {
@@ -15,6 +16,7 @@ export interface Furniture {
   readonly trunks: Box[]
   readonly crowns: Box[]
   readonly cones: Box[]
+  readonly forest: ForestTree[]
 }
 
 const LAMP_SPACING = 30
@@ -60,7 +62,7 @@ export function footprintIndex(buildings: readonly ChunkData['buildings'][number
  * even if several chunks list it, and nothing is placed inside a building footprint.
  */
 export function buildFurniture(chunks: readonly ChunkData[]): Furniture {
-  const out: { -readonly [K in keyof Furniture]: Furniture[K] } = { poles: [], arms: [], heads: [], pools: [], benches: [], trunks: [], crowns: [], cones: [] }
+  const out: { -readonly [K in keyof Furniture]: Furniture[K] } = { poles: [], arms: [], heads: [], pools: [], benches: [], trunks: [], crowns: [], cones: [], forest: [] }
   const roads = new Map<string, ChunkData['roads'][number]>()
   const buildings = chunks.flatMap((c) => c.buildings)
   for (const c of chunks) for (const r of c.roads) roads.set(r.id, r)

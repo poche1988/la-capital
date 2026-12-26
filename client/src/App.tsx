@@ -21,6 +21,7 @@ import { NpcCrowd } from './game/npc/NpcCrowd'
 import { Neighborhood } from './game/world/Neighborhood'
 import { Hud } from './ui/Hud'
 import { RealCrowd } from './game/realWorld/RealCrowd'
+import { LoadingScreen } from './ui/LoadingScreen'
 import { Minimap } from './ui/Minimap'
 import { TouchControls } from './ui/TouchControls'
 import { StreetFights } from './game/combat/StreetFights'
@@ -43,6 +44,11 @@ if (import.meta.env.DEV) (window as unknown as { __lc: unknown }).__lc = { playe
 
 function InputBinding() {
   const canvas = useThree((s) => s.gl.domElement)
+  const scene = useThree((s) => s.scene)
+  const camera = useThree((s) => s.camera)
+  useEffect(() => {
+    if (import.meta.env.DEV) Object.assign((window as unknown as { __lc: object }).__lc, { scene, camera })
+  }, [scene, camera])
   useEffect(() => attachInput(canvas), [canvas])
   return null
 }
@@ -95,24 +101,22 @@ export function App() {
   }, [index])
   const dpr = Math.min(quality.maxDpr, window.devicePixelRatio)
 
-  if (!DEMO_MAP && !spawn) {
+  if (failed && !DEMO_MAP) {
     return (
-      <main className="city-loading" role="status">
+      <main className="boot" role="alert">
         <strong>La Capital</strong>
-        {failed ? (
-          <>
-            <span>No pudimos cargar el mapa de Rosario.</span>
-            <button type="button" onClick={() => window.location.reload()}>Reintentar</button>
-            <a href="?map=demo">Jugar en el barrio de prueba</a>
-          </>
-        ) : <span>Cargando Rosario…</span>}
+        <span>No pudimos cargar el mapa de Rosario.</span>
+        <button type="button" onClick={() => window.location.reload()}>Reintentar</button>
+        <a href="?map=demo">Jugar en el barrio de prueba</a>
       </main>
     )
   }
 
+  const ready = DEMO_MAP || (index && spawn)
   return (
     <>
-      <Canvas shadows dpr={dpr} camera={{ fov: 60, near: 0.1, far: 600 }} gl={gpu.kit ? (gpu.kit.createRenderer as never) : undefined}>
+      {!DEMO_MAP && <LoadingScreen hasMap={index !== null} hasSpawn={spawn !== null} />}
+      {ready && <Canvas shadows dpr={dpr} camera={{ fov: 60, near: 0.1, far: 600 }} gl={gpu.kit ? (gpu.kit.createRenderer as never) : undefined}>
         <Atmosphere />
         <Rain />
         {DEMO_MAP ? <DemoScene /> : index && spawn && <RosarioScene index={index} spawn={spawn} />}
@@ -120,9 +124,9 @@ export function App() {
         <InputBinding />
         <Soundscape />
         <FpsProbe />
-      </Canvas>
-      <Hud />
-      {isTouchDevice && <TouchControls />}
+      </Canvas>}
+      {ready && <Hud />}
+      {ready && isTouchDevice && <TouchControls />}
       {!DEMO_MAP && index && <Minimap index={index} />}
     </>
   )

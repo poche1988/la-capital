@@ -2,7 +2,7 @@ import { Color, Group, HemisphereLight, InstancedMesh, Matrix4, Mesh, Scene, Web
 import { reflection } from './water'
 
 // Reflect only shore geometry. Share the instance buffers and skip the city, sky, actors and terrain.
-export function shoreReflection(source: Group) {
+export function shoreReflection(source: Group, trees: readonly InstancedMesh[] = []) {
   const scene = new Scene()
   const group = new Group()
   group.scale.y = -1
@@ -10,8 +10,8 @@ export function shoreReflection(source: Group) {
   const sky = new HemisphereLight(0x716557, 0xfff4df, 2)
   scene.add(group, sky)
   const pairs: [InstancedMesh, InstancedMesh][] = []
-  for (const obj of source.children) {
-    if (!(obj instanceof Mesh) || !obj.userData.shore) continue
+  for (const obj of [...source.children, ...trees]) {
+    if (!(obj instanceof Mesh) || !(obj.userData.shore || trees.includes(obj as InstancedMesh))) continue
     if (obj instanceof InstancedMesh) {
       const proxy = new InstancedMesh(obj.geometry, obj.material, 0)
       proxy.instanceMatrix = obj.instanceMatrix

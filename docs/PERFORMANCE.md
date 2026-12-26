@@ -7,9 +7,9 @@ Targets: 60 fps on integrated graphics at low quality. Measure before optimising
 - The HUD reports FPS, draw calls, triangles and mean build time over the last 25 chunks. **Generación** measures CPU work in `buildChunk`, excluding download and rendering time. Compare the same route near El Coloso on a real GPU before changing quality defaults.
 - The full map fetches one simplified overview when first opened. The player marker updates every 200 ms separately from the map canvas.
 - Per chunk: one mesh per layer (facades, roofs, roads, paint, sidewalks) with shared materials, one fixed TrimeshCollider. Built in a Web Worker pool (`chunkBuilder.ts`), buffers transferred, geometries disposed on unload. Chunk cache capped at 120 (LRU).
-- Street furniture, vegetation, balconies, shopfronts and lamp light pools are instanced. Balcony and shop transforms arrive from the worker. Detailed modules draw within 85 m, leaf cards within 56 m and tree meshes within 112% of the preset fog distance. Area geometry, tree placement and furniture placement still run on the main thread when the loaded set changes.
+- Street furniture, vegetation, balconies, shopfronts and lamp light pools are instanced. Balcony and shop transforms arrive from the worker. Detailed modules draw within 85 m, tree meshes to 220, 360 or 480 m by preset (full detail to 18, 28 or 48 m, a flat image beyond 60, 85 or 130 m) and grass blades to 60 m on medium and 90 m on high. Area geometry, tree placement and furniture placement still run on the main thread when the loaded set changes.
 - Lit windows, water waves and lamp glow are shader/uniform driven (no React updates per frame).
-- Not done yet: LOD/impostors for distant chunks, frustum-based culling beyond three.js defaults, real-GPU measurements.
+- Not done yet: LOD for distant buildings, frustum-based culling beyond three.js defaults. Iris Xe measurements are in [GRAPHICS_OVERHAUL.md](GRAPHICS_OVERHAUL.md).
 
 ## Phase 1 demo neighbourhood
 - Every static box (buildings, windows, road, props) is an instanced mesh grouped by material: ~25 draw calls, ~93k triangles at medium, ~15 draw calls at low.

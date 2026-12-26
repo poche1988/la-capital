@@ -14,6 +14,9 @@ const pending = new Map<number, Pending>()
 let nextId = 1
 let nextWorker = 0
 
+/** Running totals for the loading screen. */
+export const sectorBuilds = { asked: 0, done: 0 }
+
 function pool(): Worker[] | null {
   if (workers) return workers
   if (typeof Worker === 'undefined') return null
@@ -33,6 +36,11 @@ function pool(): Worker[] | null {
 }
 
 export function requestChunkBuild(chunk: ChunkData, opts: BuildOptions): Promise<BuiltChunk> {
+  sectorBuilds.asked++
+  return dispatch(chunk, opts).finally(() => sectorBuilds.done++)
+}
+
+function dispatch(chunk: ChunkData, opts: BuildOptions): Promise<BuiltChunk> {
   const ws = pool()
   if (!ws) {
     const start = performance.now()

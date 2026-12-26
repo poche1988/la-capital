@@ -2,6 +2,7 @@ import { inPark } from './parkRules'
 import { createRng, deriveSeed, range } from '../world/rng'
 import type { Box } from '../world/types'
 import { pointInRing } from './areas'
+import { SPECIES, type ForestTree } from './forestLod'
 import type { ChunkArea, ChunkData } from './types'
 
 export interface TreeSet {
@@ -10,6 +11,8 @@ export interface TreeSet {
   readonly crowns: Box[]
   /** Conifer cones (unit cone). */
   readonly cones: Box[]
+  /** The same trees as they are drawn: species, height and turn. */
+  readonly forest: ForestTree[]
 }
 
 /** Average spacing between trees (m) per area kind; 0 = none. */
@@ -35,11 +38,15 @@ export function nearRoad(chunk: ChunkData, x: number, z: number, margin = 1.5): 
   return false
 }
 
-export function addTree(set: { trunks: Box[]; crowns: Box[]; cones: Box[] }, x: number, z: number, rng: () => number): void {
+export function addTree(set: TreeSet, x: number, z: number, rng: () => number): void {
   if (inPark(x, z)) return
   const height = range(rng, 6, 13)
   const conifer = rng() < 0.2
   const trunkH = height * (conifer ? 0.25 : 0.42)
+  // Species and turn come from the position, so the random sequence of the layout stays unchanged.
+  const hash = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1
+  const species = conifer ? SPECIES.alamo : hash < 0.45 ? SPECIES.platano : hash < 0.82 ? SPECIES.tipa : SPECIES.jacaranda
+  set.forest.push({ x, z, species, height: height * 0.95, yaw: hash * Math.PI * 14 })
   set.trunks.push({ position: [x, trunkH / 2, z], scale: [0.35 + height * 0.02, trunkH, 0.35 + height * 0.02], color: BARK })
   if (conifer) {
     const color = CONIFER[Math.floor(rng() * CONIFER.length)] ?? CONIFER[0]
@@ -62,7 +69,7 @@ export function addTree(set: { trunks: Box[]; crowns: Box[]; cones: Box[] }, x: 
  * A tree is only placed inside a loaded chunk (so roads can be checked) and never on a road.
  */
 export function buildTrees(chunks: readonly ChunkData[], chunkSize: number): TreeSet {
-  const set: { trunks: Box[]; crowns: Box[]; cones: Box[] } = { trunks: [], crowns: [], cones: [] }
+  const set: TreeSet = { trunks: [], crowns: [], cones: [], forest: [] }
   const byId = new Map(chunks.map((c) => [`${c.cx}_${c.cz}`, c]))
   const areas = new Map<string, ChunkArea>()
   for (const c of chunks) {

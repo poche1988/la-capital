@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import type { Color, Material, MeshStandardMaterial, Object3D, Side, Texture, Vector3 } from 'three'
+import type { Color, MeshStandardMaterial, Object3D, Texture, Vector3 } from 'three'
 
 /**
  * The Ultra preset renders with three's WebGPU renderer and node (TSL) post-processing. That code lives in a separate
@@ -26,13 +26,6 @@ export interface FacadeInputs {
   readonly stride: number
 }
 
-export interface BranchOptions {
-  readonly vertexColors?: boolean
-  readonly map?: Texture
-  readonly alphaTest?: number
-  readonly side?: Side
-}
-
 export interface GpuKit {
   /** R3F `gl` factory: an initialised WebGPURenderer. */
   createRenderer(props: Record<string, unknown>): Promise<unknown>
@@ -43,7 +36,6 @@ export interface GpuKit {
   water(park: boolean, base: MeshStandardMaterial): MeshStandardMaterial
   facade(base: MeshStandardMaterial, inputs: FacadeInputs): MeshStandardMaterial
   walker(base: MeshStandardMaterial, shirt?: Color): MeshStandardMaterial
-  branches(o: BranchOptions): Material
 }
 
 export const gpu: { kit: GpuKit | null } = { kit: null }

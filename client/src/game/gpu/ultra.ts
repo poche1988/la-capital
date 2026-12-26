@@ -1,5 +1,5 @@
 import { Color as ColorClass, DoubleSide, type Color, type MeshStandardMaterial, type Texture, type Vector3 } from 'three'
-import { MeshLambertNodeMaterial, MeshStandardNodeMaterial, WebGPURenderer } from 'three/webgpu'
+import { MeshStandardNodeMaterial, WebGPURenderer } from 'three/webgpu'
 import {
   Fn,
   abs,
@@ -22,10 +22,8 @@ import {
   packNormalToRGB,
   diffuseColor,
   positionLocal,
-  positionView,
   positionWorld,
   pow,
-  screenCoordinate,
   select,
   sin,
   smoothstep,
@@ -44,7 +42,7 @@ import { SkyMesh } from 'three/addons/objects/SkyMesh.js'
 import { UltraEffects } from './UltraEffects'
 import { nightUniform } from '../timeOfDay'
 import { wetUniform } from '../weather/weather'
-import type { BranchOptions, FacadeInputs, GpuKit, GpuSky, TriplanarTextures } from './registry'
+import type { FacadeInputs, GpuKit, GpuSky, TriplanarTextures } from './registry'
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL's typings are looser than its runtime; nodes are composed as `any`. */
 type N = any
@@ -209,18 +207,6 @@ function walker(base: MeshStandardMaterial, shirt?: Color): MeshStandardMaterial
   return m as unknown as MeshStandardMaterial
 }
 
-/** Camera-side branches dissolve through screen-door dithering (the shadow pass sees them from far away). */
-function branches(o: BranchOptions) {
-  const m = new MeshLambertNodeMaterial({ vertexColors: o.vertexColors ?? false })
-  if (o.map) m.map = o.map
-  if (o.alphaTest !== undefined) m.alphaTest = o.alphaTest
-  if (o.side !== undefined) m.side = o.side
-  const coverage = smoothstep(1.3, 2.6, positionView.z.negate())
-  const dither = fract(dot(floor(screenCoordinate.xy), vec2(0.75487766, 0.56984029)))
-  m.maskNode = coverage.greaterThanEqual(dither)
-  return m
-}
-
 // --- Sky --------------------------------------------------------------------------------------------------------------
 
 function sky(): GpuSky {
@@ -275,4 +261,4 @@ async function createRenderer(props: Record<string, unknown>): Promise<unknown> 
   return renderer
 }
 
-export const kit: GpuKit = { createRenderer, Effects: UltraEffects, sky, triplanar, water, facade, walker, branches }
+export const kit: GpuKit = { createRenderer, Effects: UltraEffects, sky, triplanar, water, facade, walker }

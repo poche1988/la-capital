@@ -8,7 +8,7 @@ Register third-party art assets here and in `assets/manifest.json`.
 
 ## Image-based lighting
 
-[Venice Sunset](https://polyhaven.com/a/venice_sunset) by Greg Zaal, Poly Haven, [CC0 1.0](https://polyhaven.com/license). The 1K HDR file is bundled locally for reflections and ambient lighting.
+[Venice Sunset](https://polyhaven.com/a/venice_sunset) by Greg Zaal, Poly Haven, [CC0 1.0](https://polyhaven.com/license). The 1K HDR file is bundled locally for reflections and ambient lighting. Daytime uses [Kloofendal 48d Partly Cloudy](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal and Jarod Guest, Poly Haven, CC0 1.0.
 
 ## OpenStreetMap data
 
@@ -23,6 +23,9 @@ Stored in `client/public/textures/`. Source: https://polyhaven.com (license: CC0
 | brick_wall_001 | roofs (triplanar), exposed-brick facades |
 | beige_wall_001 | painted plaster on facades |
 | asphalt_02 | roads (triplanar) |
+| jacaranda_tree, tree_small_02 | tree bark and leaves, composed by `tools/assets/forest.py` |
+
+Lawns use [Grass004](https://ambientcg.com/view?id=Grass004) by ambientCG (CC0 1.0).
 
 ## Characters and animations
 

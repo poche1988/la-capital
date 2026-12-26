@@ -24,7 +24,7 @@ describe('Parque Independencia', () => {
     expect(chunk.roads[0]!.width).toBe(14)
   })
   it('keeps the old roadside and park generators out of the surveyed area', () => {
-    const trees = { trunks: [], crowns: [], cones: [] }
+    const trees = { trunks: [], crowns: [], cones: [], forest: [] }
     addTree(trees, -2600, 1000, () => 0.5)
     expect(trees.trunks).toHaveLength(0)
     expect(inPark(0, 0)).toBe(false)

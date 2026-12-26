@@ -40,13 +40,18 @@ export function makeTriplanarMaterial(o: TriplanarOptions): MeshStandardMaterial
   const diff = load(`${prefix}_diff.jpg`, true)
   const nor = load(`${prefix}_nor.jpg`, false)
   const rough = load(`${prefix}_rough.jpg`, false)
-  if (gpu.kit)
-    return gpu.kit.triplanar(
+  if (gpu.kit) {
+    const node = gpu.kit.triplanar(
       { tileSize: o.tileSize, brightness: o.brightness ?? 1.6, normalStrength: o.normalStrength ?? 1, roughness: o.roughness ?? 1, vertexColors: o.vertexColors ?? false, reflect: o.reflect ?? 0 },
       { diff, nor, rough },
     )
+    if (o.name === 'lawn') node.envMapIntensity = 0.3
+    return node
+  }
   const mat = new MeshStandardMaterial({ roughness: o.roughness ?? 1, metalness: 0, vertexColors: o.vertexColors ?? false })
   const inv = 1 / o.tileSize
+  // Turf barely mirrors the sky; without this it turns milky at grazing angles.
+  if (o.name === 'lawn') mat.envMapIntensity = 0.35
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.tpDiff = { value: diff }
     shader.uniforms.tpNor = { value: nor }
@@ -82,12 +87,25 @@ export function makeTriplanarMaterial(o: TriplanarOptions): MeshStandardMaterial
         uniform float tpBright;
         uniform float tpNormal;
         uniform float tpWet;
+        float tpHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float tpNoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(tpHash(i), tpHash(i + vec2(1, 0)), f.x), mix(tpHash(i + vec2(0, 1)), tpHash(i + 1.0), f.x), f.y);
+        }
         vec3 tpWeights(vec3 n) { vec3 w = pow(abs(n), vec3(6.0)); return w / (w.x + w.y + w.z + 1e-5); }
         vec4 tpSample(sampler2D t, vec3 p, vec3 w) {
           return texture2D(t, p.zy * tpScale) * w.x + texture2D(t, p.xz * tpScale) * w.y + texture2D(t, p.xy * tpScale) * w.z;
         }`,
       )
-      .replace('#include <map_fragment>', o.name === 'aerial_grass_rock' ?
+      .replace('#include <map_fragment>', o.name === 'lawn' ?
+        `vec2 field = vTpPos.xz * tpScale;
+         vec3 fine = texture2D(tpDiff,field).rgb;
+         vec3 broad = texture2D(tpDiff,mat2(.11,.17,-.17,.11)*field).rgb;
+         float macro = tpNoise(vTpPos.xz*.055)*.65 + tpNoise(vTpPos.xz*.23)*.35;
+         vec3 turf = mix(fine, broad, .35) * (.55 + 2.6 * dot(broad, vec3(.3,.6,.1)));
+         turf *= mix(vec3(.66,.86,.62), vec3(1.34,1.13,.72), smoothstep(.34,.76,macro));
+         diffuseColor.rgb *= turf*tpBright*(1.-.35*tpWet);`
+        : o.name === 'aerial_grass_rock' ?
         `vec2 field = vTpPos.xz * tpScale;
          vec3 fine = texture2D(tpDiff,field).rgb;
          vec3 broad = texture2D(tpDiff,mat2(.14,.23,-.23,.14)*field).rgb;
@@ -95,7 +113,7 @@ export function makeTriplanarMaterial(o: TriplanarOptions): MeshStandardMaterial
          diffuseColor.rgb *= mix(fine,broad,.32+.13*variation)*tpBright*(1.-.35*tpWet)
            *mix(vec3(.63,.86,.76),vec3(.96,1.,.97),.5+.5*variation);`
         : 'diffuseColor.rgb *= tpSample(tpDiff, vTpPos, tpWeights(vTpNrm)).rgb * tpBright * (1.0 - 0.35 * tpWet);')
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(roughness * tpSample(tpRough, vTpPos, tpWeights(vTpNrm)).g, 0.32, 1.0), 0.12, tpWet * 0.85);')
+      .replace('#include <roughnessmap_fragment>', o.name === 'lawn' ? 'float roughnessFactor = mix(.97, .35, tpWet);' : 'float roughnessFactor = mix(clamp(roughness * tpSample(tpRough, vTpPos, tpWeights(vTpNrm)).g, 0.32, 1.0), 0.12, tpWet * 0.85);')
       .replace(
         '#include <normal_fragment_maps>',
         `{

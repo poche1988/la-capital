@@ -1,10 +1,11 @@
 # Parque Independencia · prueba gráfica
 
-Se trabajó sobre 31caae3. El juego sigue usando los sectores de 250 m y las colisiones originales. La copa es un render de [tree_small_02 de Poly Haven](https://polyhaven.com/a/tree_small_02), CC0. Las superficies conservan las texturas PBR del proyecto, incluido [Ground037 de ambientCG](https://ambientcg.com/view?id=Ground037). El kit de arquitectura es propio. Las aberturas, equipos, portones y tanques son interpretaciones visuales sobre las huellas existentes. El eje de un muro no prueba dónde está el ingreso real.
+La vegetación de esta etapa fue reemplazada. Ver [GRAPHICS_OVERHAUL.md](GRAPHICS_OVERHAUL.md).
+
+Se trabajó sobre 31caae3. El juego sigue usando los sectores de 250 m y las colisiones originales. La copa era un render de [tree_small_02 de Poly Haven](https://polyhaven.com/a/tree_small_02), CC0. Las superficies conservan las texturas PBR del proyecto, incluido [Ground037 de ambientCG](https://ambientcg.com/view?id=Ground037). El kit de arquitectura es propio. Las aberturas, equipos, portones y tanques son interpretaciones visuales sobre las huellas existentes. El eje de un muro no prueba dónde está el ingreso real.
 
 ## Reproducción
 
-- Ejecutar tools/assets/canopy.py en Blender 5.3 con --background --factory-startup. Usa el glTF completo de 1K en tools/worldgen/cache/park/tree_small_02 y reinicia la escena del proceso de lote. No ejecutarlo en una sesión de trabajo.
 - tools/assets/architecture.py crea una escena temporal. Geometry Nodes instancia las lamas y se evalúa antes de exportar. Comprimir desde la raíz con `gltfpack -i tools/worldgen/cache/park/architecture.glb -o client/public/park/architecture.glb -c -kn -noq`. Los colores se guardan por vértice y los materiales se aplican en el cliente.
 - En tools/screens ejecutar `node showcase.mjs nombre`. Vite usa el puerto 5186, con Chromium y seis encuadres. Para recrear el informe se requieren las capturas de base31, art1, art2 y final31 y luego `node showcase-report.mjs`. Los resultados de esta ejecución quedaron en tools/worldgen/cache/park/showcase.html y no se publican con el juego.
 - WebGL medio y alto reflejan árboles, palmeras, café y terraza en una textura de 448 × 252 hasta 20 veces por segundo cerca del lago. Se reproyecta entre actualizaciones. No refleja actores ni toda la ciudad. Bajo evita este pase. Ultra conserva su ruta WebGPU, sin prueba visual en esta tanda.

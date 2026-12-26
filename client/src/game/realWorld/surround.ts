@@ -1,5 +1,6 @@
 import { createRng, deriveSeed, range } from '../world/rng'
 import type { Box } from '../world/types'
+import { SPECIES } from './forestLod'
 import { addTree, type TreeSet } from './trees'
 
 /** Trees, palms and the fronds of the palms that ring a stadium. */
@@ -39,6 +40,7 @@ function addPalm(set: Surround, x: number, z: number, rng: () => number): void {
       rot: [droop, yaw, 0],
     })
   }
+  set.forest.push({ x, z, species: SPECIES.palm, height: height * 0.82, yaw: base })
   set.crowns.push({ position: [top[0], top[1] + 0.2, top[2]], scale: [1.4, 1.1, 1.4], color: '#4d6b34' })
 }
 
@@ -49,7 +51,7 @@ function addPalm(set: Surround, x: number, z: number, rng: () => number): void {
  * half-extent in the pitch-local frame ([along, across]).
  */
 export function stadiumSurround(frame: SurroundFrame, half: readonly [number, number], blocked?: (x: number, z: number) => boolean): Surround {
-  const set: Surround = { trunks: [], crowns: [], cones: [], palmTrunks: [], fronds: [] }
+  const set: Surround = { trunks: [], crowns: [], cones: [], palmTrunks: [], fronds: [], forest: [] }
   const [ex, ez] = half
   const n = 3.2
   const cos = Math.cos(frame.yaw)

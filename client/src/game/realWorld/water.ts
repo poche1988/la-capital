@@ -68,6 +68,7 @@ export function waterMaterial(park = false): MeshStandardMaterial {
           s += 0.017 * vec2(sin(dot(p, vec2(7.2, 4.1)) + t * 2.9), cos(dot(p, vec2(-3.1, 9.5)) - t * 3.1));
           s += .032*vec2(sin(dot(p,vec2(11.4,3.7)) + t*3.2 + 1.7*sin(p.y*5.)),
                         cos(dot(p,vec2(-4.1,14.8)) - t*3.7 + 1.1*cos(p.x*6.)));
+          ${park ? 's *= .4; // a sheltered park lake: small, soft ripples' : ''}
           vec3 nWorld = normalize(vec3(-s.x, 1.0, -s.y));
           normal = normalize((viewMatrix * vec4(nWorld, 0.0)).xyz);
         }`,

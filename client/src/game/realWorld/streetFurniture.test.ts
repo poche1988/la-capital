@@ -14,7 +14,7 @@ describe('motorway frontage', () => {
     expect(normal.trunks.length).toBeGreaterThan(0)
     expect(normal.benches.length).toBeGreaterThan(0)
     expect(normal.heads.length).toBeGreaterThan(0)
-    expect(highway).toEqual({ ...normal, trunks: [], crowns: [], cones: [], benches: [] })
+    expect(highway).toEqual({ ...normal, trunks: [], crowns: [], cones: [], forest: [], benches: [] })
   })
 
   it('leaves the crossing clear of poles and trees', () => {

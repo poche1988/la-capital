@@ -23,3 +23,5 @@ El cliente crea cilindros de Rapier para troncos, palmeras, postes y torres a 24
 Los conductores ambientales siguen arcos al final de las rutas y emplean una curva de quinto grado al sobrepasar. Se comprueba la trayectoria con el controlador cinemático de Rapier. Los choques usan la componente normal de la velocidad relativa. A partir de 3 m/s se deforma una copia privada de las piezas de carrocería cerca del contacto. Los daños acumulados limitan la velocidad y a partir de 0,32 aparece humo del capó. Se conservan hasta retirar el vehículo de la simulación. El volumen físico sigue siendo una caja. No se simulan piezas desprendidas, impulso rígido completo ni daño persistente de servidor.
 
 Desde tools/screens ejecutar node crash.mjs prueba con Vite activo en 5180. En un navegador de prueba el script camina contra un tronco y una columna, fuerza un choque contra el árbol y otro contra el costado de una camioneta. Las capturas terminan en tools/worldgen/cache/park. Los vehículos en el césped son exclusivamente de prueba.
+
+Las cebras se pintan donde un sendero de OSM cruza una calle. Son solo visuales: los conductores no ceden el paso en ellas.

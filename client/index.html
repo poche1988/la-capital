@@ -8,9 +8,22 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23172a32'/%3E%3Ccircle cx='19' cy='15' r='9' fill='%23ffd68a'/%3E%3Cpath fill='%23186286' d='M0 18h32v6H0z'/%3E%3C/svg%3E" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>La Capital · Rosario</title>
+    <style>
+      html, body, #root { height: 100%; margin: 0; background: #172a32; }
+      .boot { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+        color: #fff; text-align: center; font: 16px/1.4 system-ui, sans-serif; background: linear-gradient(#2a1f3d, #7c3f55 55%, #d9804f 78%, #172a32 78.2%); transition: opacity .6s; }
+      .boot strong { color: #ffd68a; font-size: clamp(36px, 8vw, 64px); letter-spacing: .02em; }
+      .boot-bar { width: min(320px, 70vw); height: 6px; border-radius: 3px; overflow: hidden; background: rgba(0, 0, 0, .35); }
+      .boot-bar i { display: block; height: 100%; background: #ffd68a; transform: scaleX(.05); transform-origin: left; transition: transform .25s; }
+      .boot-out { opacity: 0; pointer-events: none; }
+      .boot a { color: #fff; }
+      .boot button { padding: 9px 18px; border: 0; border-radius: 6px; cursor: pointer; font-weight: 700; background: #ffd68a; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot" role="status"><strong>La Capital</strong><div class="boot-bar"><i></i></div><span>Cargando…</span></div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

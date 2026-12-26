@@ -1,6 +1,6 @@
 import { Sky, Environment } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Color, FogExp2, Vector3, type DirectionalLight, type HemisphereLight, type Mesh, type ShaderMaterial } from 'three'
 import { playerRig } from './player/rig'
 import { useQualitySettings } from './quality/quality'
@@ -122,6 +122,12 @@ export function Atmosphere() {
   }, [shadowMapSize])
 
   useEffect(() => startWeatherFeed(), [])
+  // Image-based light follows the sun: a blue sky by day, the warm sunset map at dusk and night.
+  const [daylight, setDaylight] = useState(() => realSun.y > 0.28)
+  useEffect(() => {
+    const timer = window.setInterval(() => setDaylight(realSun.y > 0.28), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
   const sinceSun = useRef(0)
 
   useFrame(({ camera, clock }, delta) => {
@@ -143,7 +149,7 @@ export function Atmosphere() {
     const state = skyAt(timeOfDay.hour)
     // Real sun position over Rosario now (sun.ts); the keyframes keep colours and light levels.
     state.sunDir.copy(realSun)
-    scene.environmentIntensity = (0.42 - state.night * 0.25) * (1 - overcast * 0.35)
+    scene.environmentIntensity = ((realSun.y > 0.28 ? 0.5 : 0.42) - state.night * 0.25) * (1 - overcast * 0.35)
     nightUniform.value = Math.min(1, state.night + overcast * 0.25 * (1 - state.night))
     timeUniform.value += dt
     applyNight(nightUniform.value)
@@ -158,19 +164,19 @@ export function Atmosphere() {
       const below = state.sunDir.y < 0
       if (below) sun.position.copy(playerRig.position).addScaledVector(state.sunDir, -SUN_DISTANCE).setY(playerRig.position.y + 60)
       // Under cloud the direct sun (and its shadows) fade; the sky dome carries the light instead.
-      sun.intensity = state.sunIntensity * (1 - overcast * 0.85)
+      sun.intensity = state.sunIntensity * (1 + 0.32 * (1 - state.night)) * (1 - overcast * 0.85)
     }
     const h = hemi.current
     if (h) {
       h.color.copy(overcastTint(state.hemiSky, overcast * 0.75, overcast * 0.12))
       h.groundColor.copy(overcastTint(state.hemiGround, overcast * 0.6, overcast * 0.2))
-      h.intensity = state.hemiIntensity * .85 * (1 + overcast * 0.15) + flash * 5
+      h.intensity = state.hemiIntensity * (.85 - .3 * (1 - state.night) * (1 - overcast)) * (1 + overcast * 0.15) + flash * 5
     }
     if (scene.fog instanceof FogExp2) {
       scene.fog.color.copy(overcastTint(state.fogColor, overcast * 0.8, overcast * 0.25 + rain * 0.1))
       scene.fog.color.lerp(dayHaze,.58*(1-state.night)*(1-overcast))
       const park = 1 - 0.58 * Math.max(0, Math.min(1, (1050 - Math.hypot(playerRig.position.x + 2640, playerRig.position.z - 1100)) / 560))
-      scene.fog.density = fogDensity(fogFar, state.haze * (park + (1 - park) * rain) * (1 + overcast * 0.35 + rain * 1.6))
+      scene.fog.density = fogDensity(fogFar, (1 - 0.3 * (1 - state.night) * (1 - overcast)) * state.haze * (park + (1 - park) * rain) * (1 + overcast * 0.35 + rain * 1.6))
     }
     // The sky box (450 m) must travel with the camera: the city spans kilometres around the origin.
     sky.current?.position.copy(camera.position)
@@ -184,7 +190,7 @@ export function Atmosphere() {
 
   return (
     <>
-      <Environment files={import.meta.env.BASE_URL + 'textures/venice_sunset_1k.hdr'} environmentIntensity={0.55} />
+      <Environment files={import.meta.env.BASE_URL + 'textures/' + (daylight ? 'kloofendal_day_1k.hdr' : 'venice_sunset_1k.hdr')} environmentIntensity={0.55} />
       {gpuSky ? <primitive object={gpuSky.object} /> : <Sky ref={sky as never} distance={450} sunPosition={[85, 46, 45]} turbidity={5} rayleigh={2.2} mieCoefficient={0.005} mieDirectionalG={0.85} />}
       <hemisphereLight ref={hemi} args={['#ffe9d2', '#b08a68', 1.7]} />
       <directionalLight

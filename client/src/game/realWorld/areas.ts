@@ -8,10 +8,10 @@ export interface AreaMesh {
 }
 
 const COLORS: Record<AreaKind, readonly string[]> = {
-  park: ['#7fa24f', '#88aa55', '#779a4a'],
-  grass: ['#8a9f55', '#93a45c', '#82985a'],
-  wood: ['#5f8a45', '#56803f', '#668f4b'],
-  pitch: ['#5f9a3f', '#68a246'],
+  park: ['#c3cfae', '#ccd6b4', '#bac8a4'],
+  grass: ['#d0d3ae', '#d8d8b2', '#c8cda8'],
+  wood: ['#9fb586', '#94ab7c', '#a9bd90'],
+  pitch: ['#a9d095', '#b4d89e'],
   water: ['#3f7f8c'],
 }
 const HEIGHT: Record<AreaKind, number> = { grass: 0.010, park: 0.012, wood: 0.014, pitch: 0.02, water: 0.025 }
@@ -38,10 +38,11 @@ export function buildAreas(areas: readonly ChunkArea[], water: boolean): AreaMes
     const palette = COLORS[a.kind]
     color.set(palette[hash(a.id) % palette.length] ?? '#888888')
     const y = HEIGHT[a.kind]
-    for (const [i, j, k] of ShapeUtils.triangulateShape(pts, [])) {
-      for (const idx of [i, j, k]) {
-        const p = pts[idx ?? 0]
-        if (!p) continue
+    for (const face of ShapeUtils.triangulateShape(pts, [])) {
+      const [a, b, c] = face.map((i) => pts[i]!) as [Vector2, Vector2, Vector2]
+      // Rings arrive in either orientation. A face that points down is lit from below and renders almost black.
+      const down = (b.y - a.y) * (c.x - a.x) - (b.x - a.x) * (c.y - a.y) < 0
+      for (const p of down ? [a, c, b] : [a, b, c]) {
         positions.push(p.x, y, p.y)
         colors.push(color.r, color.g, color.b)
         uvs.push(p.x / GRASS_TILE, p.y / GRASS_TILE)

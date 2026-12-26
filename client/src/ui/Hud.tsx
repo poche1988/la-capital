@@ -15,7 +15,14 @@ const QUALITY_NAMES = { low: 'Baja', medium: 'Media', high: 'Alta', ultra: 'Ultr
 /** The renderer is chosen at start-up, so moving to or from Ultra reloads the page with the new choice stored. */
 function changeLevel(setLevel: (l: QualityLevel) => void, next: QualityLevel): void {
   setLevel(next)
-  if (QUALITY_PRESETS[next].renderer !== (gpu.kit ? 'webgpu' : 'webgl')) window.location.reload()
+  if (QUALITY_PRESETS[next].renderer === (gpu.kit ? 'webgpu' : 'webgl')) return
+  // Cover the game at once; the reloaded page opens with the same screen. Two frames let the browser paint it.
+  const cover = document.createElement('div')
+  cover.className = 'boot'
+  cover.setAttribute('role', 'status')
+  cover.innerHTML = '<strong>La Capital</strong><div class="boot-bar"><i></i></div><span>Cambiando de motor gráfico…</span>'
+  document.body.append(cover)
+  requestAnimationFrame(() => requestAnimationFrame(() => window.location.reload()))
 }
 
 function carHint(driving: boolean, kmh: number): string {

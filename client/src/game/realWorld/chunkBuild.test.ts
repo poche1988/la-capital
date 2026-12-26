@@ -31,3 +31,15 @@ describe('buildChunk', () => {
     expect(b.buildingCount).toBe(0)
   })
 })
+
+describe('ground surfaces', () => {
+  it('turns lane paint up whichever way the road runs', () => {
+    for (const points of [[0, 0, 100, 0], [100, 0, 0, 0]]) {
+      const chunk = { id: '0_0', cx: 0, cz: 0, buildings: [], areas: [], trees: [], roads: [{ id: 'r', kind: 'primary' as const, width: 12, points }] }
+      const p = buildChunk(chunk, { chunkSize: 250, exclusions: [] }).paint.position
+      expect(p.length).toBeGreaterThan(0)
+      for (let i = 0; i < p.length; i += 9)
+        expect((p[i + 5]! - p[i + 2]!) * (p[i + 6]! - p[i]!) - (p[i + 3]! - p[i]!) * (p[i + 8]! - p[i + 2]!)).toBeGreaterThanOrEqual(0)
+    }
+  })
+})

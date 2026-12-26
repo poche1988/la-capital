@@ -1,4 +1,5 @@
 import { clearStreets } from './streetClearance'
+import { splitFootways } from './footways'
 import { parkChunk } from './parkRules'
 import { BufferAttribute, BufferGeometry } from 'three'
 import { buildFacades } from './facadeMesh'
@@ -52,10 +53,24 @@ function centroidExcluded(fp: readonly number[], ex: readonly Exclusion[]): bool
   return n > 0 && excludedAt(ex, x / n, z / n)
 }
 
+function faceUp({ positions: p, colors: c }: MeshData): void {
+  const swap = (a: Float32Array, i: number) => {
+    for (let k = 3; k < 6; k++) [a[i + k], a[i + k + 3]] = [a[i + k + 3]!, a[i + k]!]
+  }
+  for (let i = 0; i < p.length; i += 9) {
+    const up = (p[i + 5]! - p[i + 2]!) * (p[i + 6]! - p[i]!) - (p[i + 3]! - p[i]!) * (p[i + 8]! - p[i + 2]!)
+    if (up >= 0) continue
+    swap(p, i)
+    swap(c, i)
+  }
+}
+
 function arrays(data: MeshData & { uvs?: Float32Array; bays?: Float32Array }, groundUp = false): GeometryArrays {
   let normal: Float32Array
   if (groundUp) {
-    // Ground ribbons are wound either way depending on road direction, so their normals are forced up.
+    // Ground ribbons are wound either way depending on road direction. Turn every face up as well as its normal:
+    // double-sided materials flip the normal of a back face, which left some lane markings black.
+    faceUp(data)
     normal = new Float32Array(data.positions.length)
     for (let i = 1; i < normal.length; i += 3) normal[i] = 1
   } else {
@@ -75,7 +90,8 @@ export function buildChunk(chunk: ChunkData, opts: BuildOptions): BuiltChunk {
   })
   const kept = clearStreets([...mapped, ...infill],opts.adjacentRoads ?? chunk.roads)
   const solid = buildBuildings(kept)
-  const details = buildRoadDetails(chunk.roads)
+  const { paths, crossings } = splitFootways(chunk.roads, opts.adjacentRoads ?? chunk.roads)
+  const details = buildRoadDetails(chunk.roads, crossings, opts.adjacentRoads ?? chunk.roads)
   const indices = new Uint32Array(solid.positions.length / 3)
   for (let i = 0; i < indices.length; i++) indices[i] = i
   const kit = { Reveal: [] as number[], Garage: [] as number[], Condenser: [] as number[], Tank: [] as number[] }
@@ -87,7 +103,7 @@ export function buildChunk(chunk: ChunkData, opts: BuildOptions): BuiltChunk {
     balconies: new Float32Array(modules.balconies),
     shops: new Float32Array(modules.shops),
     roofs: arrays(buildBuildings(kept, 'roofs')),
-    roads: arrays(buildRoads(chunk.roads), true),
+    roads: arrays(buildRoads([...chunk.roads.filter((r) => r.kind !== 'footway'), ...paths], opts.adjacentRoads ?? chunk.roads), true),
     paint: arrays(details.paint, true),
     sidewalk: arrays(details.sidewalk, true),
     collider: { vertices: solid.positions, indices },

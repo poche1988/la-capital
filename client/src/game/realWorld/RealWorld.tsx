@@ -1,7 +1,7 @@
 import { StreetSolids, type Post } from './StreetSolids'
 import { applyPark, parkChunk, inPark } from './parkRules'
 import { Park } from './Park'
-import { Grove } from './Grove'
+import { Forest } from './Forest'
 import { Frontages } from './Frontages'
 import { CuboidCollider, RigidBody, TrimeshCollider, useRapier } from '@react-three/rapier'
 import { Suspense, memo, useEffect, useLayoutEffect, useMemo, useState } from 'react'
@@ -40,14 +40,14 @@ function toGeometry(data: MeshData & { uvs?: Float32Array; bays?: Float32Array }
 
 /** Shared PBR materials for the chunk meshes (created once, reused by every chunk). */
 const materials = {
-  grass: makeTriplanarMaterial({ name: 'aerial_grass_rock', tileSize: 3.5, brightness: 3.6, normalStrength: 0.64, vertexColors: true }),
-  ground: makeTriplanarMaterial({ name: 'aerial_grass_rock', tileSize: 3.5, brightness: 1.08, normalStrength: 0.42 }),
+  grass: makeTriplanarMaterial({ name: 'lawn', tileSize: 3.2, brightness: 1.45, normalStrength: 0.8, vertexColors: true }),
+  ground: makeTriplanarMaterial({ name: 'rough_concrete', tileSize: 5, brightness: 0.42, normalStrength: 0.7 }),
   get facade() {
     return facadeMaterial()
   },
   roof: makeTriplanarMaterial({ name: 'brick_wall_001', tileSize: 1.6, brightness: 3.4, vertexColors: true }),
   asphalt: makeTriplanarMaterial({ name: 'asphalt_02', tileSize: 4.4, brightness: 1.17, roughness: 0.76, normalStrength: 0.42, vertexColors: true, reflect: 0.22 }),
-  sidewalk: makeTriplanarMaterial({ name: 'rough_concrete', tileSize: 2.5, brightness: 2.3, normalStrength: 0.65, vertexColors: true }),
+  sidewalk: makeTriplanarMaterial({ name: 'rough_concrete', tileSize: 2.5, brightness: 1.6, normalStrength: 0.65, vertexColors: true }),
 }
 
 /** Lamp heads brighten and light pools appear as night falls (driven by the time-of-day clock, no React state). */
@@ -109,6 +109,9 @@ const ChunkMesh = memo(function ChunkMesh({ chunk, exclusions, chunkSize, bounda
   )
 })
 
+// City block interiors: worn earth and paving, well below the brightness of the sidewalks.
+materials.ground.color.set('#989a8e')
+
 const paintMaterial = new MeshLambertMaterial({ vertexColors: true, side: 2, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 })
 
 function wrap(b: BuiltChunk) {
@@ -135,7 +138,8 @@ function Terrain({ chunks, chunkSize }: { chunks: readonly ChunkData[]; chunkSiz
     const furniture = buildFurniture(chunks)
     const posts = [...trees.trunks,...furniture.trunks,...furniture.poles].map(({position,scale}): Post=>
       [position[0],position[2],Math.max(.11,scale[0]/2),scale[1]])
-    return { land: toGeometry(buildAreas(list, false)), water: toGeometry(buildAreas(list, true)), trees, furniture, posts }
+    const forest = [...trees.forest, ...furniture.forest]
+    return { land: toGeometry(buildAreas(list, false)), water: toGeometry(buildAreas(list, true)), forest, furniture, posts }
   }, [chunks, chunkSize])
   useDisposeOnUnmount(built, (b) => [b.land, b.water].forEach((g) => g.dispose()))
   return (
@@ -145,7 +149,7 @@ function Terrain({ chunks, chunkSize }: { chunks: readonly ChunkData[]; chunkSiz
       </mesh>
       <mesh geometry={built.water} material={waterMaterial()} receiveShadow />
       <StreetSolids posts={built.posts} />
-      <Grove trees={built.trees} />
+      <Forest trees={built.forest} />
       <Instances items={built.furniture.poles} castShadow>
         <cylinderGeometry args={[0.5, 0.6, 1, 8]} />
         <meshStandardMaterial roughness={0.6} metalness={0.5} />
@@ -166,7 +170,6 @@ function Terrain({ chunks, chunkSize }: { chunks: readonly ChunkData[]; chunkSiz
         <boxGeometry args={[1, 1, 1]} />
         <meshStandardMaterial roughness={0.8} />
       </Instances>
-      <Grove trees={built.furniture} />
     </>
   )
 }
@@ -241,26 +244,14 @@ function Stadiums({ index, chunks }: { index: WorldIndex; chunks: readonly Chunk
     }
     const all = models.flatMap((m) => (m.surround ? [m.surround(blocked)] : []))
     return {
-      trunks: all.flatMap((v) => v.trunks),
-      crowns: all.flatMap((v) => v.crowns),
-      cones: all.flatMap((v) => v.cones),
+      forest: all.flatMap((v) => v.forest),
       posts: all.flatMap(v=>[...v.trunks,...v.palmTrunks].map(({position,scale}):Post=>[position[0],position[2],scale[0]*.5,scale[1]])),
-      palmTrunks: all.flatMap((v) => v.palmTrunks),
-      fronds: all.flatMap((v) => v.fronds),
     }
   }, [models, chunks, index.chunkSize])
   return (
     <>
       <StreetSolids posts={green.posts} />
-      <Grove trees={green} />
-      <Instances items={green.palmTrunks} castShadow>
-        <cylinderGeometry args={[0.4, 0.55, 1, 6]} />
-        <meshLambertMaterial />
-      </Instances>
-      <Instances items={green.fronds} castShadow>
-        <boxGeometry />
-        <meshLambertMaterial side={2} />
-      </Instances>
+      <Forest trees={green.forest} />
       {signs.map((s, i) => (
         <SignBoard key={i} sign={s} />
       ))}

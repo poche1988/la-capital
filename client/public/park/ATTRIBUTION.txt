@@ -9,6 +9,9 @@ Adaptations include metric projection, triangulation, clearance masks and inferr
 Data and transformations available in client/public/park, client/src/game/realWorld/parkData.json and tools/worldgen/park.py in https://github.com/poche1988/la-capital when published.
 CC0 models and textures
 https://polyhaven.com/a/tree_small_02
+https://polyhaven.com/a/jacaranda_tree
+https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+https://ambientcg.com/view?id=Grass004
 https://polyhaven.com/a/street_lamp_01
 https://polyhaven.com/a/shrub_01
 https://ambientcg.com/view?id=Ground037

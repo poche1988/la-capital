@@ -5,6 +5,8 @@ from pathlib import Path
 from math import pi, sin, cos, hypot, atan2, floor
 import json, csv, random, sys
 planting_only = '--planting-only' in sys.argv
+# Refresh only the footpath surface of an existing layout.json.
+paths_only = '--paths-only' in sys.argv
 from shapely import Polygon, LineString, Point, box, union_all, make_valid, get_parts, line_merge, constrained_delaunay_triangles
 from shapely.ops import nearest_points
 
@@ -14,7 +16,7 @@ public.mkdir(exist_ok=True)
 def load(file):
     return json.loads((cache/file).read_text(encoding='utf-8-sig'))
 def write(file, data):
-    if planting_only and file.name != "survey.json":return
+    if (planting_only or paths_only) and file.name != "survey.json":return
     file.write_text(json.dumps(data, separators=(',',':')), encoding='utf8')
 
 # Read constants exported from the same projection as worldgen.
@@ -150,7 +152,14 @@ layer('field',sport.difference(dirt))
 layer('track',running)
 layer('lanes',union_all([newbery.buffer(-i*1.22).boundary.buffer(.052) for i in range(1,9)]))
 layer('infield',newbery.buffer(-10))
-layer('paths',paths.intersection(bounds).difference(water).difference(dirt))
+# Footpaths stop at the kerb. Drawn over a carriageway they fight the asphalt and show as loose spikes.
+layer('paths',paths.intersection(bounds).difference(water).difference(dirt).difference(lanes))
+if paths_only:
+    original=json.loads((public/'layout.json').read_text())
+    assert original['layers']['grass']==result['layers']['grass']
+    original['layers']['paths']=result['layers']['paths']
+    (public/'layout.json').write_text(json.dumps(original,separators=(',',':')),encoding='utf8')
+    sys.exit(0)
 layer('walk',sidewalk.intersection(zone).difference(water))
 layer('fence',union_all([line.buffer(n).boundary.buffer(.14) for line,n in zip(rails,[10,5,4])]))
 # No invented lots. Landmark shells are generated from exact source rings.

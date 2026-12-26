@@ -9,30 +9,6 @@ body,
   font-family: system-ui, sans-serif;
 }
 
-.city-loading {
-  display: grid;
-  height: 100%;
-  place-content: center;
-  justify-items: center;
-  gap: 14px;
-  background: #172a32;
-  color: #fff;
-  text-align: center;
-}
-.city-loading strong {
-  color: #ffd68a;
-  font-size: 36px;
-}
-.city-loading a { color: #fff; }
-.city-loading button {
-  padding: 9px 18px;
-  border: 0;
-  border-radius: 6px;
-  cursor: pointer;
-  font-weight: 700;
-  background: #ffd68a;
-}
-
 .hud {
   position: fixed;
   inset: 0;
