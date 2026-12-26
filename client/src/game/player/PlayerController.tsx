@@ -1,8 +1,10 @@
 import { useFrame } from '@react-three/fiber'
 import { CapsuleCollider, RigidBody, useRapier, type RapierCollider, type RapierRigidBody } from '@react-three/rapier'
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { cameraRig, consumeJump, consumePunch, input, isSprinting, readAxes } from '../input/input'
 import { combat, inFront, PLAYER_MAX_HEALTH, queuePunch } from '../combat/combat'
+import { gun } from '../combat/gun'
+import { stepPlayerGun } from '../combat/playerGun'
 import { sfx } from '../audio/sfx'
 import type { Vec3 } from '../world/types'
 import { Avatar } from './Avatar'
@@ -15,6 +17,7 @@ import { boarding, boardingBusy } from '../vehicle/fleet'
 
 const WALK_SPEED = 4.5
 const SPRINT_SPEED = 8
+const AIM_SPEED = 2
 const ACCELERATION = 14
 const GRAVITY = 26
 const JUMP_SPEED = 8.5
@@ -73,7 +76,7 @@ export function PlayerController({ spawn }: Props) {
     }
   }, [])
 
-  useFrame((_, delta) => {
+  useFrame(({ camera }, delta) => {
     const body = bodyRef.current
     const collider = colliderRef.current
     const controller = controllerRef.current
@@ -89,6 +92,7 @@ export function PlayerController({ spawn }: Props) {
       body.setNextKinematicTranslation({ x: e.x, y: e.y, z: e.z })
       m.vx = m.vy = m.vz = 0
     }
+    if (boarding.phase !== 'none') stepPlayerGun(dt, camera, false)
     if (boarding.phase === 'driving') {
       // Parked high above the car so the car's own collision query ignores the player; the car drives playerRig
       // and shows the player seated at the wheel.
@@ -126,6 +130,7 @@ export function PlayerController({ spawn }: Props) {
       }
     }
     const down = P.downT >= 0
+    const aiming = stepPlayerGun(dt, camera, !down)
     if (!down && consumePunch() && queuePunch()) {
       sfx.swing()
       // Light auto-aim: turn to the closest pedestrian roughly ahead (makes touch fighting workable).
@@ -165,7 +170,7 @@ export function PlayerController({ spawn }: Props) {
       dirX /= length
       dirZ /= length
     }
-    const speed = (isSprinting(input.keys) ? SPRINT_SPEED : WALK_SPEED) * (punching ? 0.25 : 1)
+    const speed = (aiming ? AIM_SPEED : isSprinting(input.keys) ? SPRINT_SPEED : WALK_SPEED) * (punching ? 0.25 : 1)
     const accel = punching ? ACCELERATION * 0.35 : ACCELERATION
     const blend = 1 - Math.exp(-accel * dt)
     m.vx += (dirX * speed - m.vx) * blend
@@ -191,12 +196,21 @@ export function PlayerController({ spawn }: Props) {
     }
 
     const horizontalSpeed = Math.hypot(m.vx, m.vz)
-    if (horizontalSpeed > 0.3 && !punching) {
+    let legs = 0
+    if (aiming) {
+      m.facing += wrapAngle(gun.yaw - m.facing) * (1 - Math.exp(-24 * dt))
+      if (horizontalSpeed > 0.4) {
+        const off = wrapAngle(Math.atan2(m.vx, m.vz) - m.facing)
+        gun.back = Math.abs(off) > 1.75
+        legs = Math.max(-1, Math.min(1, gun.back ? wrapAngle(off + Math.PI) : off))
+      }
+    } else if (horizontalSpeed > 0.3 && !punching) {
       const target = Math.atan2(m.vx, m.vz)
       m.facing += wrapAngle(target - m.facing) * (1 - Math.exp(-12 * dt))
     }
+    gun.legs += (legs - gun.legs) * (1 - Math.exp(-10 * dt))
     updateLocomotion(locomotion.current, locomotionDebug.override ?? { speed: horizontalSpeed, grounded: m.grounded, vy: m.vy }, dt)
-    applyPose(parts, computePose(locomotion.current), m.facing)
+    applyPose(parts, computePose(locomotion.current), m.facing + gun.legs)
     P.facing = m.facing
 
     const root = parts.root.current
@@ -207,7 +221,9 @@ export function PlayerController({ spawn }: Props) {
     <RigidBody ref={bodyRef} type="kinematicPosition" position={[spawn[0], spawn[1], spawn[2]]} colliders={false}>
       <CapsuleCollider ref={colliderRef} args={[CAPSULE_HALF_HEIGHT, CAPSULE_RADIUS]} />
       <group position={[0, -FEET_OFFSET, 0]}>
-        <Avatar locomotion={locomotion} parts={parts} />
+        <Suspense fallback={null}>
+          <Avatar locomotion={locomotion} parts={parts} />
+        </Suspense>
       </group>
     </RigidBody>
   )

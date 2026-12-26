@@ -34,4 +34,4 @@ export function applyCar(parts: CarParts, s: Pick<CarState, 'steer' | 'wheelSpin
 }
 
 /** The bottom sits 3 cm below the wheel soles. With Rapier's 2 cm skin the wheels rest at asphalt height. */
-export const CAR_COLLIDER = VEHICLES.litoral.collider
+export const CAR_COLLIDER = VEHICLES.gol.collider

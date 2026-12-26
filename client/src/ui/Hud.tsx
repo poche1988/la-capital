@@ -8,6 +8,8 @@ import { isMuted, setMuted, unlockAudio } from '../game/audio/sfx'
 import { useEffect, useState } from 'react'
 import { timeOfDay } from '../game/timeOfDay'
 import { describeWeather, weather } from '../game/weather/weather'
+import { HEROES, useCast } from '../game/player/cast'
+import { GunHud } from './GunHud'
 import { useWantedHud } from '../game/police/wanted'
 
 const QUALITY_NAMES = { low: 'Baja', medium: 'Media', high: 'Alta', ultra: 'Ultra (WebGPU)' }
@@ -31,8 +33,8 @@ function carHint(driving: boolean, kmh: number): string {
 }
 
 const CONTROLS_HINT = isTouchDevice
-  ? 'Joystick: caminar (al borde, correr) · 👊 piña · Deslizá la pantalla para mirar · Pellizcá para acercar'
-  : 'Arrastrá para mirar · WASD moverte · Shift correr · Espacio saltar · F o clic piña · E subir/bajar o robar un auto · M mapa · Esc soltar el mouse'
+  ? 'Joystick: caminar (al borde, correr) · 👊 piña · Revólver: tocá FUEGO para tirar, mantenelo para apuntar · Deslizá la pantalla para mirar · Pellizcá para acercar'
+  : 'Arrastrá para mirar · WASD moverte · Shift correr · Espacio saltar · F o clic piña · Q revólver (clic derecho apuntar, clic tirar, R recargar) · C camiseta · E subir/bajar o robar un auto · M mapa · Esc soltar el mouse'
 
 function clockText(hour: number): string {
   const total = Math.floor(hour * 60)
@@ -79,6 +81,8 @@ export function Hud() {
   const { nearCar, driving, kmh } = useVehicleHud()
   const { health, banner } = useCombatHud()
   const [muted, setMutedState] = useState(isMuted)
+  const hero = useCast((s) => HEROES.find((h) => h.id === s.id)!.name)
+  const bare = useCast((s) => s.bare)
   const toggleSound = (): void => {
     unlockAudio()
     const next = !isMuted()
@@ -106,9 +110,18 @@ export function Hud() {
         <button type="button" className="hud-sound" onClick={toggleSound} aria-pressed={!muted} title={muted ? 'Activar sonido' : 'Silenciar'}>
           {muted ? '🔇' : '🔊'}
         </button>
+        <button type="button" className="hud-sound" onClick={() => useCast.getState().setOpen(true)} title="Cambiar de jugador">
+          👤 {hero}
+        </button>
+        {!isTouchDevice && (
+          <button type="button" className="hud-sound" onClick={() => useCast.getState().toggleShirt()} aria-pressed={bare} title={(bare ? 'Ponerse la camiseta' : 'Sacarse la camiseta') + ' (C)'}>
+            {bare ? '👕' : '💪'}
+          </button>
+        )}
       </div>
       <WeatherBadge />
       <WantedStars />
+      <GunHud />
       {(nearCar || driving) && (
         <div className="hud-panel hud-help" style={{ bottom: 70, textAlign: 'center' }}>
           {carHint(driving, kmh)}

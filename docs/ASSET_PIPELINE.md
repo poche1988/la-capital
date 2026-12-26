@@ -10,7 +10,14 @@ Open Blender 5.3 and run `tools/assets/street.py` from a saved script or via `ru
 npx --yes gltfpack@1.3.0 -i tools/worldgen/cache/street.glb -o client/public/models/street.glb -c -kn -noq
 ```
 
-The named mesh origins match the client joints and wheel pivots. Keep the names and local coordinates intact. The Meshopt decoder used by Drei is bundled with the client. Include `models/` alongside `textures/` in deployments.
+The named mesh origins match the client joints. Keep the names and local coordinates intact. The Meshopt decoder used by Drei is bundled with the client. Include `models/` alongside `textures/` in deployments.
+
+## Add or change a car
+
+1. Describe it in `tools/assets/cars_data.py`: length, width, height, wheelbase, the profile, and the lamps and grilles seen head-on.
+2. `blender --background --factory-startup --python tools/assets/cars.py -- preview <name>` renders it into `tools/worldgen/cache/cars`.
+3. Without names, `cars.py` exports every car to `tools/worldgen/cache/cars/cars.glb` and rewrites `client/src/game/vehicle/carSpecs.json`. Then run `npx --yes gltfpack@1.3.0 -i tools/worldgen/cache/cars/cars.glb -o client/public/models/cars.glb -c -kn -km`.
+4. Add it to `VEHICLES` and `TRAFFIC` in `client/src/game/vehicle/kinds.ts`, then run `npm run assets:test` and `npm test`. `node tools/screens/play.mjs logo medium desktop cars door` photographs the cars in the game.
 
 ## Status
 | Step | Command | State |

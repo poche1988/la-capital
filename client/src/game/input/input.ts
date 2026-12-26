@@ -1,9 +1,20 @@
-﻿/** Mutable input/camera state read every frame. Deliberately outside React state to avoid re-renders. */
+import { gun } from '../combat/gun'
+import { useCast } from '../player/cast'
+
+/** Mutable input/camera state read every frame. Deliberately outside React state to avoid re-renders. */
 export const input = {
   keys: new Set<string>(),
   jumpQueued: false,
   interactQueued: false,
   punchQueued: false,
+  /** Draw or put away the revolver, reload it, take the shirt off. */
+  weaponQueued: false,
+  reloadQueued: false,
+  /** 'aimed' goes where the camera looks; 'auto' (a tap on a phone) picks the person in front. */
+  fireQueued: null as 'aimed' | 'auto' | null,
+  /** Right mouse button, or the fire button held on a phone. */
+  aimHeld: false,
+  aimAssist: false,
   /** Analog movement from the on-screen joystick; x +1 = right, z +1 = forward. */
   stick: { x: 0, z: 0 },
 }
@@ -22,6 +33,8 @@ export const cameraRig = {
 }
 
 const MIN_PITCH = -0.15
+/** Aiming may look higher than walking around does. */
+const AIM_MIN_PITCH = -0.5
 const MAX_PITCH = 1.2
 const MIN_DISTANCE = 3
 const MAX_DISTANCE = 12
@@ -30,6 +43,13 @@ const TOUCH_SENSITIVITY = 0.006
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
+}
+
+/** Turns the camera by a drag in pixels. */
+export function lookBy(dx: number, dy: number, sensitivity: number): void {
+  cameraRig.yaw -= dx * sensitivity
+  cameraRig.pitch = clamp(cameraRig.pitch + dy * sensitivity, gun.aiming ? AIM_MIN_PITCH : MIN_PITCH, MAX_PITCH)
+  cameraRig.lastLook = performance.now()
 }
 
 export interface MoveAxes {
@@ -78,6 +98,24 @@ export function consumePunch(): boolean {
   return queued
 }
 
+export function consumeWeapon(): boolean {
+  const queued = input.weaponQueued
+  input.weaponQueued = false
+  return queued
+}
+
+export function consumeReload(): boolean {
+  const queued = input.reloadQueued
+  input.reloadQueued = false
+  return queued
+}
+
+export function consumeFire(): 'aimed' | 'auto' | null {
+  const queued = input.fireQueued
+  input.fireQueued = null
+  return queued
+}
+
 export function consumeJump(): boolean {
   const queued = input.jumpQueued
   input.jumpQueued = false
@@ -94,10 +132,16 @@ function isTextTarget(target: EventTarget | null): boolean {
 export function attachInput(canvas: HTMLElement): () => void {
   const onKeyDown = (e: KeyboardEvent): void => {
     if (isTextTarget(e.target)) return
+    // The character selector is open: its buttons use the keyboard.
+    const cast = useCast.getState()
+    if (!cast.chosen || cast.open) return
     if (GAME_KEYS.has(e.code)) e.preventDefault()
     if (e.code === 'Space' && !e.repeat) input.jumpQueued = true
     if (e.code === 'KeyE' && !e.repeat) input.interactQueued = true
     if (e.code === 'KeyF' && !e.repeat) input.punchQueued = true
+    if (e.code === 'KeyQ' && !e.repeat) input.weaponQueued = true
+    if (e.code === 'KeyR' && !e.repeat) input.reloadQueued = true
+    if (e.code === 'KeyC' && !e.repeat) useCast.getState().toggleShirt()
     input.keys.add(e.code)
   }
   const onKeyUp = (e: KeyboardEvent): void => {
@@ -106,13 +150,26 @@ export function attachInput(canvas: HTMLElement): () => void {
   const onBlur = (): void => {
     input.keys.clear()
     input.stick.x = input.stick.z = 0
+    input.aimHeld = false
   }
   let dragged = false
   const onMouseDown = (e: MouseEvent): void => {
     dragged = false
-    // With the mouse captured, the left button throws a punch.
-    if (e.button === 0 && document.pointerLockElement === canvas) input.punchQueued = true
+    if (document.pointerLockElement !== canvas) return
+    // With the mouse captured, the left button fires the revolver if it is out, and throws a punch otherwise.
+    if (e.button === 0) {
+      if (gun.drawn) input.fireQueued = 'aimed'
+      else input.punchQueued = true
+    }
+    if (e.button === 2) {
+      input.aimHeld = true
+      input.aimAssist = false
+    }
   }
+  const onMouseUp = (e: MouseEvent): void => {
+    if (e.button === 2) input.aimHeld = false
+  }
+  const onContextMenu = (e: Event): void => e.preventDefault()
   const onClick = async (): Promise<void> => {
     if (dragged || isTouchDevice || document.pointerLockElement === canvas) return
     try {
@@ -126,9 +183,7 @@ export function attachInput(canvas: HTMLElement): () => void {
       if (e.target !== canvas || !(e.buttons & 1)) return
       dragged = true
     }
-    cameraRig.yaw -= e.movementX * MOUSE_SENSITIVITY
-    cameraRig.pitch = clamp(cameraRig.pitch + e.movementY * MOUSE_SENSITIVITY, MIN_PITCH, MAX_PITCH)
-    cameraRig.lastLook = performance.now()
+    lookBy(e.movementX, e.movementY, MOUSE_SENSITIVITY * (gun.aiming ? 0.6 : 1))
   }
   // Touch: one finger on the scene orbits the camera, two fingers pinch to zoom.
   const touches = new Map<number, { x: number; y: number }>()
@@ -151,9 +206,7 @@ export function attachInput(canvas: HTMLElement): () => void {
     last.x = e.clientX
     last.y = e.clientY
     if (touches.size === 1) {
-      cameraRig.yaw -= dx * TOUCH_SENSITIVITY
-      cameraRig.pitch = clamp(cameraRig.pitch + dy * TOUCH_SENSITIVITY, MIN_PITCH, MAX_PITCH)
-      cameraRig.lastLook = performance.now()
+      lookBy(dx, dy, TOUCH_SENSITIVITY)
     } else if (touches.size === 2) {
       const span = pinchSpan()
       if (pinch > 0) cameraRig.distance = clamp(cameraRig.distance * (pinch / span), MIN_DISTANCE, MAX_DISTANCE)
@@ -173,6 +226,8 @@ export function attachInput(canvas: HTMLElement): () => void {
   window.addEventListener('blur', onBlur)
   document.addEventListener('mousemove', onMouseMove)
   canvas.addEventListener('mousedown', onMouseDown)
+  window.addEventListener('mouseup', onMouseUp)
+  canvas.addEventListener('contextmenu', onContextMenu)
   canvas.addEventListener('click', onClick)
   canvas.addEventListener('wheel', onWheel, { passive: true })
   canvas.addEventListener('pointerdown', onPointerDown)
@@ -189,6 +244,8 @@ export function attachInput(canvas: HTMLElement): () => void {
     window.removeEventListener('blur', onBlur)
     document.removeEventListener('mousemove', onMouseMove)
     canvas.removeEventListener('mousedown', onMouseDown)
+    window.removeEventListener('mouseup', onMouseUp)
+    canvas.removeEventListener('contextmenu', onContextMenu)
     canvas.removeEventListener('click', onClick)
     canvas.removeEventListener('wheel', onWheel)
   }

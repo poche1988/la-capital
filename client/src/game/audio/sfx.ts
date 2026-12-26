@@ -124,6 +124,33 @@ export const sfx = {
   hurt(): void {
     thump(110, 45, 0.6, 0.2)
   },
+  /** A revolver shot: a sharp crack, the boom of the charge and the street answering; `v` 0..1 by distance. */
+  gunshot(v = 1): void {
+    if (v < 0.03) return
+    noiseBurst('highpass', 1800, 0.4, 0.9 * v, 0.001, 0.07, 900)
+    noiseBurst('lowpass', 3200, 0.5, 1.1 * v, 0.002, 0.2, 180)
+    thump(170, 36, 1.0 * v, 0.22)
+    noiseBurst('bandpass', 700, 0.4, 0.2 * v, 0.07, 0.75, 220)
+  },
+  /** Taking the gun out or putting it away. */
+  draw(): void {
+    noiseBurst('bandpass', 2600, 1.5, 0.12, 0.02, 0.09, 1400)
+  },
+  /** Cylinder open, cartridges in. */
+  reload(): void {
+    noiseBurst('bandpass', 3400, 4, 0.22, 0.002, 0.05)
+    for (const [ms, hz] of [[350, 2800], [620, 3000], [880, 2900]] as const) globalThis.setTimeout(() => noiseBurst('bandpass', hz, 5, 0.12, 0.002, 0.04), ms)
+  },
+  /** The cylinder snapping shut. */
+  cock(): void {
+    noiseBurst('bandpass', 2300, 5, 0.3, 0.001, 0.05)
+    thump(420, 180, 0.12, 0.05)
+  },
+  /** A bullet hitting a wall or a car. */
+  ricochet(v: number, metal: boolean): void {
+    if (v < 0.05) return
+    noiseBurst('bandpass', metal ? 4200 : 1500, metal ? 9 : 1, 0.3 * v, 0.001, metal ? 0.22 : 0.09, metal ? 2600 : 500)
+  },
   /** A car horn, quieter with distance (m). */
   horn(distance: number): void {
     const a = audio()

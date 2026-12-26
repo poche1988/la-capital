@@ -21,6 +21,10 @@ import { NpcCrowd } from './game/npc/NpcCrowd'
 import { Neighborhood } from './game/world/Neighborhood'
 import { Hud } from './ui/Hud'
 import { RealCrowd } from './game/realWorld/RealCrowd'
+import { HeroSelect } from './ui/HeroSelect'
+import { useCast } from './game/player/cast'
+import { gun } from './game/combat/gun'
+import { Gunfire } from './game/combat/Gunfire'
 import { LoadingScreen } from './ui/LoadingScreen'
 import { Minimap } from './ui/Minimap'
 import { TouchControls } from './ui/TouchControls'
@@ -40,15 +44,16 @@ const WORLD_SEED = 1810
 const DEMO_MAP = new URLSearchParams(window.location.search).get('map') === 'demo'
 
 // Dev-only hook so automated screenshots can teleport the player.
-if (import.meta.env.DEV) (window as unknown as { __lc: unknown }).__lc = { playerRig, cameraRig, locomotionDebug, timeOfDay, combat, input, drive, fleet, boarding, wanted }
+if (import.meta.env.DEV) (window as unknown as { __lc: unknown }).__lc = { playerRig, cameraRig, locomotionDebug, timeOfDay, combat, input, drive, fleet, boarding, wanted, gun, cast: useCast }
 
 function InputBinding() {
-  const canvas = useThree((s) => s.gl.domElement)
+  const gl = useThree((s) => s.gl)
+  const canvas = gl.domElement
   const scene = useThree((s) => s.scene)
   const camera = useThree((s) => s.camera)
   useEffect(() => {
-    if (import.meta.env.DEV) Object.assign((window as unknown as { __lc: object }).__lc, { scene, camera })
-  }, [scene, camera])
+    if (import.meta.env.DEV) Object.assign((window as unknown as { __lc: object }).__lc, { scene, camera, gl })
+  }, [scene, camera, gl])
   useEffect(() => attachInput(canvas), [canvas])
   return null
 }
@@ -85,6 +90,7 @@ function RosarioScene({ index, spawn }: { index: WorldIndex; spawn: [number, num
         <FollowCamera />
       </Physics>
       <Blood />
+      <Gunfire />
       <RealCrowd chunks={chunks} stadiums={index.stadiums} seed={WORLD_SEED} />
     </>
   )
@@ -112,9 +118,11 @@ export function App() {
     )
   }
 
+  // Nobody steps into the street before being chosen; the city keeps loading behind the selector.
   const ready = DEMO_MAP || (index && spawn)
   return (
     <>
+      <HeroSelect />
       {!DEMO_MAP && <LoadingScreen hasMap={index !== null} hasSpawn={spawn !== null} />}
       {ready && <Canvas shadows dpr={dpr} camera={{ fov: 60, near: 0.1, far: 600 }} gl={gpu.kit ? (gpu.kit.createRenderer as never) : undefined}>
         <Atmosphere />

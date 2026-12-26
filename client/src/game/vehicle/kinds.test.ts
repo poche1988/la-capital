@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodies } from './bodies'
-import { doorStand, pickPaint, pickTrafficKind, toWorld, VEHICLES } from './kinds'
+import { doorStand, pickPaint, pickTrafficKind, toWorld, TRAFFIC, VEHICLES } from './kinds'
 
 describe('vehicle kinds', () => {
   it('maps the car frame to the world: nose along the heading, driver side on +x at yaw 0', () => {
@@ -23,21 +22,29 @@ describe('vehicle kinds', () => {
   })
   it('mixes traffic and paints', () => {
     const seen = new Set<string>()
-    for (let r = 0; r < 1; r += 0.01) seen.add(pickTrafficKind(r))
-    expect([...seen].sort()).toEqual(['jeep', 'litoral', 'pickup', 'taxi'])
-    expect(pickPaint(VEHICLES.litoral, 0.999)).toBe(VEHICLES.litoral.paints.at(-1))
+    for (let r = 0; r < 1; r += 0.001) seen.add(pickTrafficKind(r))
+    expect([...seen].sort()).toEqual(TRAFFIC.map(([kind]) => kind).sort())
+    expect(pickPaint(VEHICLES.gol, 0.999)).toBe(VEHICLES.gol.paints.at(-1))
   })
-  it('builds the 4x4 and pickup bodies inside their colliders', () => {
-    const b = bodies()
-    for (const [which, spec] of [['jeep', VEHICLES.jeep], ['pickup', VEHICLES.pickup]] as const) {
-      const g = b[which].paint
-      g.computeBoundingBox()
-      const box = g.boundingBox!
-      expect(Number.isFinite(box.max.y)).toBe(true)
-      expect(box.min.y).toBeGreaterThan(0.2)
-      expect(box.max.z).toBeLessThan(spec.collider.halfExtents[2] + 0.15)
-      expect(box.min.z).toBeGreaterThan(-spec.collider.halfExtents[2] - 0.15)
-      expect(box.max.x).toBeLessThan(spec.collider.halfExtents[0] + 0.15)
+  it('puts every kind except the player’s 4x4 and the patrol car in traffic', () => {
+    const missing = Object.keys(VEHICLES).filter((kind) => !TRAFFIC.some(([k]) => k === kind))
+    expect(missing.sort()).toEqual(['baqueano', 'police'])
+  })
+  it('keeps the cars at their published size, wheels and door inside the body', () => {
+    // Length, width and wheelbase in metres.
+    const published = { '208': [4.055, 1.745, 2.54], corolla: [4.63, 1.78, 2.7], hilux: [5.325, 1.855, 3.085], amarok: [5.254, 1.954, 3.097], commander: [4.769, 1.859, 2.794], gol: [3.899, 1.656, 2.465] } as const
+    for (const [kind, [length, width, base]] of Object.entries(published)) {
+      const s = VEHICLES[kind as keyof typeof published]
+      expect(s.collider.halfExtents[2] * 2).toBeCloseTo(length, 2)
+      expect(s.collider.halfExtents[0] * 2).toBeCloseTo(width, 2)
+      expect(s.axleFront - s.axleRear).toBeCloseTo(base, 2)
+      expect(s.config.wheelBase).toBe(base)
+    }
+    for (const s of Object.values(VEHICLES)) {
+      expect(s.track + 0.05).toBeLessThan(s.collider.halfExtents[0])
+      expect(s.axleFront + s.wheelRadius).toBeLessThan(s.nose)
+      expect(s.door.front - s.door.length).toBeLessThan(s.seat[2])
+      expect(s.seat[2]).toBeLessThan(s.door.front)
     }
   })
 })

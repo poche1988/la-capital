@@ -4,7 +4,8 @@ import { GroundShade } from '../StreetKit'
 import { combat, PUNCH_TIME } from '../combat/combat'
 import type { AvatarParts } from './avatarParts'
 import type { LocomotionState } from './locomotion'
-import { useHumans } from './humans'
+import { useHero, type UpperBody } from './humans'
+import { gun } from '../combat/gun'
 import { boarding, boardingBusy } from '../vehicle/fleet'
 
 /** Clip lengths (Quaternius UAL) squeezed into one punch. */
@@ -12,9 +13,12 @@ const JAB_RATE = 0.83 / PUNCH_TIME
 const CROSS_RATE = 1.0 / PUNCH_TIME
 
 export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: RefObject<LocomotionState> }) {
-  const human = useHumans(1)[0]!
+  const human = useHero()
   const lastPunch = useRef(0)
+  const last = useRef({ shot: 0, reload: 0, recoil: 9, pitch: 0 })
   useFrame((_, dt) => {
+    human.wield(gun.drawn)
+    human.aim(0, 0)
     if (boardingBusy() && boarding.clip) {
       human.animate(boarding.clip, dt, boarding.clipRate, boarding.restart)
       boarding.restart = false
@@ -46,7 +50,27 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
             : speed < 5
               ? 'Jog_Fwd_Loop'
               : 'Sprint_Loop'
-    human.animate(name, dt)
+    if (!gun.drawn) {
+      human.animate(name, dt)
+      return
+    }
+    // Legs walk, arms hold the revolver.
+    const l = last.current
+    const fired = gun.shotId !== l.shot
+    const loading = gun.reloadId !== l.reload
+    l.shot = gun.shotId
+    l.reload = gun.reloadId
+    l.recoil = fired ? 0 : l.recoil + dt
+    const upper: UpperBody =
+      gun.reloadT >= 0
+        ? { name: 'Pistol_Reload', restart: loading }
+        : l.recoil < 0.32
+          ? { name: 'Pistol_Shoot', rate: 1.6, restart: fired }
+          : { name: gun.aiming ? 'Pistol_Aim_Neutral' : 'Pistol_Idle_Loop' }
+    l.pitch += ((gun.aiming ? gun.pitch : 0) - l.pitch) * (1 - Math.exp(-16 * dt))
+    human.aim(-gun.legs, l.pitch)
+    human.animate(name, dt, gun.aiming && gun.back ? -1 : 1, false, upper)
+    human.muzzle(gun.muzzle)
   })
   return (
     <group ref={parts.root}>

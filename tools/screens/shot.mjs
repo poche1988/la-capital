@@ -24,7 +24,7 @@ if (!out || !spotsJson) {
 const spots = JSON.parse(spotsJson)
 const hour = Number(flag('--hour', '19'))
 const quality = flag('--quality', 'medium')
-const url = flag('--url', 'http://localhost:5180/')
+const url = flag('--url', 'http://localhost:5180/?jugador=logo')
 /** Seconds to wait after each teleport (chunk fetch + worker build + colliders) and once after the first load. */
 const wait = Number(flag('--wait', '12'))
 const settle = Number(flag('--settle', '8'))

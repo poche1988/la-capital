@@ -10,7 +10,7 @@ const dummy = new Object3D()
 export function Blood() {
   const { dropMesh, stainMesh } = useMemo(() => {
     const dropMesh = new InstancedMesh(
-      new IcosahedronGeometry(0.03, 0),
+      new IcosahedronGeometry(0.019, 1),
       new MeshStandardMaterial({ color: '#7a0608', roughness: 0.25, metalness: 0.1 }),
       DROPS,
     )

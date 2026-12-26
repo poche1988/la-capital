@@ -1,4 +1,5 @@
 import { newDamage } from './damage'
+import type { Group } from 'three'
 import { create } from 'zustand'
 import { createCar, type CarState } from './dynamics'
 import { VEHICLES, type VehicleKind, type VehicleSpec } from './kinds'
@@ -52,6 +53,8 @@ export interface LiveVehicle {
   stuck: number
   reversing: number
   deployed: boolean
+  /** Scene group at the driver's hips, once mounted. */
+  seat: Group | null
 }
 
 let nextId = 1
@@ -109,6 +112,7 @@ export function createLive(e: FleetEntry, roll = Math.random()): LiveVehicle {
     stuck: 0,
     reversing: 0,
     deployed: false,
+    seat: null,
   }
 }
 

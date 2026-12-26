@@ -12,7 +12,21 @@ The two factions are *inspired by* Rosario's football rivalry (Newell's Old Boys
 - Fans are barras bravas (hooligans). Fans are mostly found around **their own stadium**, and also in random neighbourhoods.
 - **Assumed parameters** (all in `client/src/game/npc/population.ts`, `DEFAULT_POPULATION`): fanShare 0.2; hooliganShare 1 (all fans are barras); stadiumShare 0.5 (half of each club's fans near their stadium, 60 m radius; the rest roam neighbourhoods). Adjust there if the intent differs.
 - `planPopulation(seed, total, anchors)` is a deterministic spawn plan (tested). Not yet rendered: needs stadium anchors (Phase 2) and the NPC avatar/AI. Citizen NPCs need varied clothes and skin/hair so the crowd looks natural.
-- Gameplay tone: rivalry and territory (painting, walls, banners) plus arcade street violence, decided by the owner on 2026-12-24: fist fights, run-overs, ragdolls and blood, GTA-style. No guns yet.
+- Gameplay tone: rivalry and territory (painting, walls, banners) plus arcade street violence, decided by the owner on 2026-12-24: fist fights, run-overs, ragdolls and blood, GTA-style. Guns were added at the owner's request on 2026-12-27 (below).
+
+## Revolver and thugs (2026-12-27)
+- The player carries a six-shot revolver with unlimited spare rounds. Q draws it or puts it away; with the mouse captured, the right button aims over the shoulder (crosshair, slower steps, tighter view) and the left one fires; R reloads, and pulling the trigger on an empty cylinder does too. It goes away when getting into a car.
+- Touch: the gun button draws it and the punch button becomes FUEGO. A tap shoots the person in front (armed ones first). Holding it aims: the same thumb drags the sights, which lean slightly towards people, and letting go fires.
+- Body shots do 38–46 damage (one drops a pedestrian, two a thug or an officer) and a head shot drops anybody. Walls and cars stop bullets.
+- Firing near people earns one star; shooting somebody, and above all an officer, much more. Up to four bystanders within 28 m run.
+- About 1 in 40 pedestrians is a thug (bald, tattooed arms, black vest) with a gun. They leave you alone until you hit them, fire within 28 m or keep the sights on them for 0.8 s. Then they close to about 13 m and shoot about once a second, worse from afar and at a moving target. They have 60 health and calm down if you drive away.
+- Police officers carry a pistol. With one star they use their fists; with two or more, or if the player has the gun out, they draw, close to about 15 m and shoot every 1.6 s for 8–13 damage. They put it away once the player calms down or drives off. Up to six armed officers (three patrols) at once.
+- Rules and numbers: `combat/gun.ts` (tested). Hits are decided in the browser; the server must decide them when multiplayer arrives.
+
+## Cars (2026-12-27)
+- Traffic uses real models common in Argentina, at their published size and with their recognisable shape, but without badges, logos or brand names on the bodywork. The generic hatchback and pickup are gone.
+- Weights in `vehicle/kinds.ts` (`TRAFFIC`) follow the street: taxis and Gol most often; A3, Commander, BJ30 and the closed 4x4 rarely. White, silver and grey are the most common colours.
+- Differences are small and arcade-like: the A3 and the Amarok V6 are the quickest, the Kangoo the slowest, pickups slide sooner.
 
 ## Fights and run-overs (2026-12-24)
 - The player punches (F, left click with the mouse captured, or 👊 on touch). Jab and cross alternate; the cross hits harder. Punches turn towards and step into the nearest pedestrian ahead (or anyone within 1.8 m), so fights work on a phone.
@@ -21,4 +35,4 @@ The two factions are *inspired by* Rosario's football rivalry (Newell's Old Boys
 - A car at more than 3.5 m/s (about 13 km/h) sends a pedestrian flying as a ragdoll and loses some speed; slower, it just shoves them.
 - Knocked-out pedestrians lie in a blood pool for up to 40 s and return to their route 60 s later.
 - The player has 100 health and regenerates after 5 s without damage. At zero: "TE DESMAYASTE", then they wake up at the spawn point with full health and the fighters calm down.
-- Not yet: police or wanted level, weapons, injuries from falling, multiplayer authority (damage must move to the server when multiplayer arrives).
+- Not yet: injuries from falling, multiplayer authority (damage must move to the server when multiplayer arrives).

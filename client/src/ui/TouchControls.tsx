@@ -1,8 +1,67 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
-import { input, stickFromOffset, tapKey } from '../game/input/input'
+import { input, lookBy, stickFromOffset, tapKey } from '../game/input/input'
+import { useGunHud } from '../game/combat/gun'
+import { useCast } from '../game/player/cast'
 import { useVehicleHud } from '../game/vehicle/vehicleStore'
 
 const STICK_RADIUS = 56
+/** Holding the fire button longer than this aims; a shorter tap shoots whoever is in front. */
+const TAP_MS = 190
+const AIM_SENSITIVITY = 0.0042
+
+function RevolverIcon() {
+  return (
+    <svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+      <path d="M2 9h20v-2h2v2h3l3 4-3 2 3 11-1 2h-6l-3-9h-3c0 3-2 4-5 4h-1v-2h1c1 0 2-1 2-2h-2v-4H2z" />
+    </svg>
+  )
+}
+
+/**
+ * Fire button. Tap: turns to the person in front and shoots. Hold: aims over the shoulder; dragging the same thumb
+ * moves the sights (with a light pull towards people) and letting go fires.
+ */
+function FireButton() {
+  const press = useRef<{ id: number; x: number; y: number; timer: number } | null>(null)
+  const self = useRef<HTMLButtonElement>(null)
+  const end = (fire: boolean): void => {
+    const p = press.current
+    if (!p) return
+    window.clearTimeout(p.timer)
+    press.current = null
+    if (fire) input.fireQueued = input.aimHeld ? 'aimed' : 'auto'
+    input.aimHeld = false
+    self.current?.classList.remove('aiming')
+  }
+  return (
+    <button
+      ref={self}
+      type="button"
+      className="touch-btn touch-fire"
+      aria-label="Disparar: tocá para tirar, mantené para apuntar"
+      onPointerDown={(e) => {
+        if (press.current) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        const timer = window.setTimeout(() => {
+          input.aimHeld = input.aimAssist = true
+          self.current?.classList.add('aiming')
+        }, TAP_MS)
+        press.current = { id: e.pointerId, x: e.clientX, y: e.clientY, timer }
+      }}
+      onPointerMove={(e) => {
+        const p = press.current
+        if (!p || p.id !== e.pointerId) return
+        if (input.aimHeld) lookBy(e.clientX - p.x, e.clientY - p.y, AIM_SENSITIVITY)
+        p.x = e.clientX
+        p.y = e.clientY
+      }}
+      onPointerUp={(e) => press.current?.id === e.pointerId && end(true)}
+      onPointerCancel={(e) => press.current?.id === e.pointerId && end(false)}
+    >
+      FUEGO
+    </button>
+  )
+}
 
 function canFullscreen(): boolean {
   return typeof document !== 'undefined' && typeof document.documentElement.requestFullscreen === 'function'
@@ -30,6 +89,8 @@ async function toggleFullscreen(): Promise<void> {
  */
 export function TouchControls() {
   const { nearCar, driving } = useVehicleHud()
+  const armed = useGunHud((s) => s.drawn)
+  const bare = useCast((s) => s.bare)
   const base = useRef<HTMLDivElement>(null)
   const knob = useRef<HTMLDivElement>(null)
   const active = useRef<{ id: number; x: number; y: number } | null>(null)
@@ -103,14 +164,24 @@ export function TouchControls() {
             <button type="button" className="touch-btn touch-jump" aria-label="Saltar" onPointerDown={() => (input.jumpQueued = true)}>
               ⤒
             </button>
-            <button type="button" className="touch-btn touch-punch" aria-label="Piña" onPointerDown={() => (input.punchQueued = true)}>
-              👊
-            </button>
+            <div className="touch-column">
+              <button type="button" className="touch-btn touch-gun" aria-pressed={armed} aria-label={armed ? 'Guardar el revólver' : 'Sacar el revólver'} onPointerDown={() => (input.weaponQueued = true)}>
+                <RevolverIcon />
+              </button>
+              {armed ? (
+                <FireButton />
+              ) : (
+                <button type="button" className="touch-btn touch-punch" aria-label="Piña" onPointerDown={() => (input.punchQueued = true)}>
+                  👊
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>
 
       <div className="touch-top">
+        <button type="button" className="touch-small" aria-pressed={bare} aria-label={bare ? 'Ponerse la camiseta' : 'Sacarse la camiseta'} onClick={() => useCast.getState().toggleShirt()}>{bare ? '👕' : '💪'}</button>
         <button type="button" className="touch-small" onClick={() => tapKey('KeyM')}>Mapa</button>
         {canFullscreen() && (
           <button type="button" className="touch-small" aria-label="Pantalla completa" onClick={() => void toggleFullscreen()}>⛶</button>

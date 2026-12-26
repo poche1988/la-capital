@@ -12,7 +12,7 @@ const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-gp
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
 await page.addInitScript((q) => localStorage.setItem('la-capital.quality', q), quality)
 try {
-  await page.goto('http://127.0.0.1:5186/?hora=16.5&clima=despejado')
+  await page.goto('http://127.0.0.1:5186/?jugador=logo&hora=16.5&clima=despejado')
   await page.waitForFunction(() => window.__lc?.playerRig?.body, null, { timeout: 120000 })
   await page.evaluate(([x, z, yaw, pitch, distance]) => {
     const h = window.__lc

@@ -40,7 +40,7 @@ page.on('console', (e) => {
 })
 try {
   const start=Date.now()
-  await page.goto('http://127.0.0.1:' + port + '/?hora=17&clima=despejado')
+  await page.goto('http://127.0.0.1:' + port + '/?jugador=logo&hora=17&clima=despejado')
   await page.waitForFunction(() => window.__lc?.playerRig?.body, null, { timeout: 100000 })
   await page.waitForFunction(
     () =>

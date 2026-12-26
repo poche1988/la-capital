@@ -1,4 +1,4 @@
-import { useHumans, walkerMaterial } from '../player/humans'
+import { useCastHumans, useHumans, walkerMaterial } from '../player/humans'
 import { streetPeople } from '../vehicle/yield'
 import { playerRig } from '../player/rig'
 import { useQualitySettings } from '../quality/quality'
@@ -22,6 +22,8 @@ const FAN_SHARE_NEAR_STADIUM = 0.6
 const FAN_SHARE_ELSEWHERE = 0.1
 const NEAR_STADIUM = 220
 const AWAY_FAN_SHARE = 0.12
+/** Of the men without club colours; about one pedestrian in forty carries a gun. */
+const THUG_SHARE = 0.055
 
 const SKIN = ['#f1c9a5', '#d9a47a', '#b9805a', '#8d5a3b', '#e8b890'] as const
 const SHIRTS = ['#e8e2d0', '#6f8fa3', '#c9b26a', '#7ea17a', '#b87a8a', '#d9d9d9', '#5a6a7a', '#c8884a'] as const
@@ -43,6 +45,7 @@ interface Walker {
   readonly skin: string
   readonly height: number
   readonly club: Club | null
+  readonly thug: boolean
 }
 
 function walkersForChunk(chunk: ChunkData, stadiums: readonly StadiumInfo[], seed: number, clear: (x:number,z:number)=>boolean): Walker[] {
@@ -57,6 +60,8 @@ function walkersForChunk(chunk: ChunkData, stadiums: readonly StadiumInfo[], see
     if (STADIUM_CLUB[s.id] && d < nearestDist) [nearest, nearestDist] = [s, d]
   }
   const fanShare = nearestDist < NEAR_STADIUM ? FAN_SHARE_NEAR_STADIUM : FAN_SHARE_ELSEWHERE
+  // Separate dice, so the rest of the crowd stays as it was.
+  const trouble = createRng(deriveSeed(seed, chunk.cx * 6151 + chunk.cz * 3079 + 5))
   const count = Math.min(46, 14 + Math.floor(chunk.buildings.length / 2), roads.length * 3)
   const out: Walker[] = []
   for (let i = 0; i < count; i++) {
@@ -79,12 +84,16 @@ function walkersForChunk(chunk: ChunkData, stadiums: readonly StadiumInfo[], see
       look = LOOK[team]
       club = team
     }
+    const female = rng() < .5
+    const thug = !female && !club && trouble() < THUG_SHARE
+    if (thug) look = { shirt: '#1b1b1f', legs: '#2c3a52' }
     out.push({
       id: `${chunk.id}#${i}`,
       points: road,
       speed: range(rng, 1.1, 1.8),
       offset: range(rng, 0, 600),
-      female: rng() < .5,
+      female,
+      thug,
       build: range(rng, .86, 1.23),
       ...look,
       skin: pick(rng, SKIN),
@@ -118,6 +127,7 @@ function publish(i: number, w: Walker, x: number, z: number, heading: number, ph
   rec.scale = 0.93 * w.height
   rec.shirt = w.shirt
   rec.club = w.club
+  rec.thug = w.thug
   combat.nearby[i] = rec
 }
 const tint = new Color()
@@ -140,6 +150,7 @@ export function RealCrowd({
   const size = fogFar <= 160 ? 2 : fogFar <= 200 ? 4 : 6
   const men = useHumans(size, true)
   const women = useHumans(size, true, true)
+  const thugs = useCastHumans('thug', 2)
   const walkers = useMemo(
     () => {
       const streets = new Map(chunks.flatMap(c=>c.roads).map(r=>[r.id,r]))
@@ -171,7 +182,7 @@ export function RealCrowd({
 
   useFrame(({ clock, camera }) => {
     view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    let usedM = 0, usedF = 0, trafficCount = 0
+    let usedM = 0, usedF = 0, usedT = 0, trafficCount = 0
     let near = 0
     const now = performance.now()
     for (const batch of batches) batch.count = 0
@@ -194,6 +205,12 @@ export function RealCrowd({
       bounds.center.set(p.x, 1, p.z)
       if (distance > 32 && !view.intersectsSphere(bounds)) continue
       const phase = (s / strideLength) % 1
+      const thug = w.thug && distance < 45 ? thugs[usedT] : undefined
+      if (thug) {
+        usedT++
+        thug.walk(p.x, p.z, p.heading, 0.93 * w.height, w.shirt, phase)
+        continue
+      }
       const person = distance < 26 ? (w.female ? women[usedF] : men[usedM]) : undefined
       if (person) {
         if (w.female) usedF++
@@ -214,6 +231,7 @@ export function RealCrowd({
     combat.nearby.length = near
     streetPeople.length = trafficCount
     for (let i = usedM; i < men.length; i++) men[i]!.hide()
+    for (let i = usedT; i < thugs.length; i++) thugs[i]!.hide()
     for (let i = usedF; i < women.length; i++) women[i]!.hide()
     for (const batch of batches) {
       batch.visible = batch.count > 0
@@ -225,7 +243,7 @@ export function RealCrowd({
 
   return (
     <>
-      {[...men,...women].map((p) => (
+      {[...men, ...women, ...thugs].map((p) => (
         <primitive key={p.model.uuid} object={p.model} />
       ))}
       {batches.map((batch) => (

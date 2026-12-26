@@ -432,3 +432,217 @@ canvas {
 @media (pointer: coarse) {
   .hud-wanted { top: 136px; font-size: 18px; }
 }
+
+/* ---- Character selector ---- */
+.cast {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 2.4vh, 24px);
+  padding: max(12px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  overflow: auto;
+  color: #fff;
+  background:
+    radial-gradient(90% 60% at 50% 108%, rgba(255, 140, 70, 0.75), transparent 70%),
+    linear-gradient(#1b1533, #5a2350 58%, #b4483f);
+}
+.cast-over {
+  background: rgba(24, 14, 34, 0.9);
+}
+.cast header {
+  text-align: center;
+}
+.cast header strong {
+  font-size: 13px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #ffd68a;
+}
+.cast h1 {
+  margin: 2px 0 0;
+  font-size: clamp(22px, 5vh, 40px);
+  letter-spacing: -0.02em;
+}
+.cast-cards {
+  display: flex;
+  justify-content: center;
+  gap: clamp(10px, 2.5vw, 28px);
+  max-width: 100%;
+}
+.cast-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: clamp(130px, min(38vw, 38vh), 320px);
+  padding: 0 0 12px;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  border-radius: 14px;
+  overflow: hidden;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: linear-gradient(rgba(255, 255, 255, 0.16), rgba(0, 0, 0, 0.42));
+  transition: transform 0.16s ease-out, border-color 0.16s;
+}
+.cast-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 480 / 600;
+  object-fit: cover;
+  object-position: top;
+}
+.cast-card:hover,
+.cast-card:focus-visible {
+  transform: translateY(-4px);
+  border-color: #ffd68a;
+  outline: none;
+}
+.cast-name {
+  padding: 8px 14px 0;
+  font-size: clamp(18px, 3.4vh, 28px);
+  font-weight: 800;
+}
+.cast-line {
+  padding: 2px 14px 0;
+  font-size: 13px;
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.82);
+}
+.cast footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 14px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.82);
+}
+.cast-shirt {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 22px;
+  color: #fff;
+  font: 600 15px system-ui, sans-serif;
+  background: rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+.cast-shirt:hover,
+.cast-shirt:focus-visible {
+  border-color: #ffd68a;
+  color: #ffd68a;
+}
+@media (max-height: 480px) {
+  .cast-line, .cast footer span {
+    display: none;
+  }
+  .cast-card img {
+    aspect-ratio: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cast-card { transition: none; }
+}
+
+/* ---- Revolver ---- */
+.gun-sight {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.75);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+.gun-sight.on {
+  background: #fff;
+}
+.gun-sight.on::before {
+  content: '';
+  position: absolute;
+  inset: -11px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  filter: drop-shadow(0 0 1px #000);
+}
+.gun-hit {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  color: #ff5148;
+  font: 700 30px/1 system-ui, sans-serif;
+  text-shadow: 0 0 3px #000;
+}
+.gun-rounds {
+  position: absolute;
+  left: 50%;
+  bottom: 48px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 14px;
+  color: #fff;
+  font-size: 12px;
+  background: rgba(0, 0, 0, 0.5);
+}
+.gun-rounds i {
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid rgba(255, 214, 138, 0.8);
+  border-radius: 50%;
+}
+.gun-rounds i.full {
+  background: #ffcf7a;
+}
+.gun-rounds span:empty {
+  display: none;
+}
+.hud-touch .gun-rounds {
+  bottom: max(14px, env(safe-area-inset-bottom));
+}
+.touch-gun {
+  width: 60px;
+  height: 60px;
+  padding: 0;
+}
+.touch-gun svg {
+  width: 34px;
+  height: 34px;
+  display: block;
+  margin: auto;
+}
+.touch-gun[aria-pressed='true'] {
+  border-color: #ffd68a;
+  background: rgba(255, 170, 60, 0.55);
+}
+.touch-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.touch-fire {
+  width: 92px;
+  height: 92px;
+  font-size: 13px;
+  background: rgba(190, 40, 40, 0.65);
+  border-color: rgba(255, 190, 170, 0.9);
+}
+.touch-fire.aiming {
+  background: rgba(255, 90, 60, 0.85);
+  box-shadow: 0 0 0 10px rgba(255, 120, 80, 0.3);
+}

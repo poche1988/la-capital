@@ -1,0 +1,51 @@
+import { useGLTF } from '@react-three/drei'
+import { BufferAttribute, BufferGeometry, Mesh, type InterleavedBufferAttribute, type MeshStandardMaterial, type Object3D } from 'three'
+import type { CarId } from './kinds'
+
+/**
+ * The cars of tools/assets/cars.py: one file, meshes named by material as `<car>.<part>`. The file is quantised, so
+ * the first use of a car turns its parts into plain floats in the car frame, which is what dents (damage.ts) need.
+ */
+const url = import.meta.env.BASE_URL + 'models/cars.glb'
+useGLTF.preload(url, false, true)
+
+export const CAR_PARTS = ['Paint', 'Trim', 'Glass', 'Front', 'Rear', 'DoorPaint', 'DoorTrim', 'DoorGlass', 'Wheel'] as const
+export type CarGeometry = Readonly<Record<(typeof CAR_PARTS)[number], BufferGeometry>>
+const known = new WeakMap<Object3D, Map<CarId, CarGeometry>>()
+
+function floats(from: BufferAttribute | InterleavedBufferAttribute): BufferAttribute {
+  const out = new Float32Array(from.count * 3)
+  for (let i = 0; i < from.count; i++) out.set([from.getX(i), from.getY(i), from.getZ(i)], i * 3)
+  return new BufferAttribute(out, 3)
+}
+
+function plain(mesh: Mesh): BufferGeometry {
+  const g = new BufferGeometry()
+  const source = mesh.geometry as BufferGeometry
+  g.setAttribute('position', floats(source.getAttribute('position')))
+  g.setAttribute('normal', floats(source.getAttribute('normal')))
+  // The packer drops colours that are white all over.
+  const { count } = source.getAttribute('position')
+  g.setAttribute('color', source.hasAttribute('color') ? floats(source.getAttribute('color')) : new BufferAttribute(new Float32Array(count * 3).fill(1), 3))
+  g.setIndex(source.getIndex())
+  mesh.updateWorldMatrix(true, false)
+  return g.applyMatrix4(mesh.matrixWorld)
+}
+
+export function useCar(id: CarId): CarGeometry {
+  const { scene } = useGLTF(url, false, true)
+  let cars = known.get(scene)
+  if (!cars) known.set(scene, (cars = new Map()))
+  let car = cars.get(id)
+  if (!car) {
+    const found: Partial<Record<string, BufferGeometry>> = {}
+    scene.traverse((o) => {
+      if (!(o instanceof Mesh)) return
+      const [name, part] = (o.material as MeshStandardMaterial).name.split('.')
+      if (name === id && part) found[part] = plain(o)
+    })
+    for (const part of CAR_PARTS) if (!found[part]) throw new Error(`Missing part ${part} of the car ${id}`)
+    cars.set(id, (car = found as CarGeometry))
+  }
+  return car
+}

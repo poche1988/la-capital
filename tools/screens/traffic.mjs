@@ -4,7 +4,7 @@ try {
  const page=await browser.newPage({viewport:{width:1024,height:576}})
  page.on('pageerror',e=>console.error(e.message))
  page.on('console',m=>{if(m.type()==='error') console.error(m.text().slice(0,220))})
- await page.goto('http://localhost:5180/?hora=15&clima=despejado')
+ await page.goto('http://localhost:5180/?jugador=logo&hora=15&clima=despejado')
  await page.waitForFunction(()=>window.__lc?.playerRig?.body,null,{timeout:90000})
  await page.evaluate(()=>{
    const h=window.__lc

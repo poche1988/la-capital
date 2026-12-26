@@ -7,7 +7,6 @@ useGLTF.preload(url, false, true)
 
 export type Part = 'Face' | 'Kit' | 'Hip' | 'Thigh' | 'Boot' | 'Hand' | 'LeftSleeve' | 'RightSleeve'
   | 'Denim' | 'Jacket' | 'Citizen' | 'Bark' | 'Cypress' | 'Canopy' | 'Galeria' | 'Toldo'
-  | 'Litoral' | 'Glazing' | 'Trim' | 'Front' | 'Rear' | 'Alloy'
 
 /** The GLB stores untransformed local meshes. Keep geometry in the loader cache across chunk changes. */
 export function StreetGeometry({ name }: { name: Part }) {

@@ -1,7 +1,8 @@
 import { useFrame } from '@react-three/fiber'
 import { useRapier } from '@react-three/rapier'
 import { useEffect, useRef } from 'react'
-import { useHumans } from '../player/humans'
+import { Vector3 } from 'three'
+import { useCastHumans, useHumans, type Human } from '../player/humans'
 import { playerRig } from '../player/rig'
 import { drive } from '../vehicle/vehicleStore'
 import { spawnBlood, spawnStain } from './bloodPool'
@@ -25,8 +26,10 @@ import {
   type Club,
   type NearbyPed,
 } from './combat'
+import { ALARM_RANGE, bulletDamage, gun, GUN_RANGE, hitPerson, POLICE_GUN, policeDraw, THUG_GUN, THUG_MAX_HEALTH, thugAim, useGunHud, type Marksman, type Shot } from './gun'
+import { spawnImpact, spawnShot } from './gunfirePool'
 import { createRagdoll, type Ragdoll } from './ragdoll'
-import { commitCrime } from '../police/wanted'
+import { commitCrime, starsFor, wanted } from '../police/wanted'
 import { falloff, sfx } from '../audio/sfx'
 
 /** Skinned rigs for pedestrians that left the crowd: fighters, runners and bodies on the ground. */
@@ -43,7 +46,10 @@ const SURFACE_Y = 0.085
 const BRAWL_EVERY = 4
 const BRAWL_RADIUS = 45
 
-type Human = ReturnType<typeof useHumans>[number]
+/** Modelled thugs and officers on the street at once (three patrols of two). */
+const THUGS = 3
+const COPS = 6
+const barrel = new Vector3()
 type Mode = 'hurt' | 'fight' | 'flee' | 'walkoff' | 'down'
 
 interface Actor {
@@ -74,6 +80,14 @@ interface Actor {
   acquired: number
   /** A police officer: tougher, never runs, always goes for the player. */
   cop: boolean
+  /** Carries a gun and answers with it; officers only draw it when it is called for (`drawn`). */
+  readonly armed: boolean
+  readonly weapon: Marksman | null
+  drawn: boolean
+  /** Seconds until the next shot, seconds since the last one, and whether the player is in sight. */
+  shootIn: number
+  recoil: number
+  sight: boolean
 }
 
 type Target = { kind: 'walker'; ped: NearbyPed; x: number; z: number } | { kind: 'actor'; actor: Actor; x: number; z: number }
@@ -97,6 +111,10 @@ export function StreetFights() {
   const { world, rapier } = useRapier()
   const humans = useHumans(ACTORS, true)
   const women = useHumans(ACTORS, true, true)
+  const thugs = useCastHumans('thug', THUGS)
+  const officers = useCastHumans('cop', COPS)
+  const menace = useRef(0)
+  const lastPlayer = useRef({ x: 0, z: 0 })
   const slots = useRef<(Actor | null)[]>(Array.from({ length: ACTORS }, () => null))
   const brawlClock = useRef(0)
   const hud = useRef({ health: 100, banner: '' })
@@ -104,13 +122,15 @@ export function StreetFights() {
   useEffect(() => {
     women.forEach(h => h.hide())
     humans.forEach((h) => h.hide())
+    thugs.forEach((h) => h.hide())
+    officers.forEach((h) => h.hide())
     const current = slots.current
     return () => {
       current.forEach((a) => a?.ragdoll?.dispose())
       current.fill(null)
       combat.removed.clear()
     }
-  }, [humans, women])
+  }, [humans, women, thugs, officers])
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05)
@@ -170,7 +190,11 @@ export function StreetFights() {
         release(old, old.mode === 'down' ? RESPAWN_AFTER : 20)
         free = slots.current.indexOf(null)
       }
-      const human = (ped.female ? women : humans)[free]!
+      const idle = (h: Human): boolean => !slots.current.some((a) => a?.human === h)
+      // Out of modelled figures, an officer is a pedestrian in a navy shirt, and unarmed like one.
+      const figure = cop ? officers.find(idle) : ped.thug ? thugs.find(idle) : undefined
+      const human = figure ?? (ped.female ? women : humans)[free]!
+      figure?.wield(false)
       human.dress(ped.shirt)
       human.model.position.set(ped.x, GROUND_Y, ped.z)
       human.model.rotation.set(0, ped.heading, 0)
@@ -185,7 +209,7 @@ export function StreetFights() {
         x: ped.x,
         z: ped.z,
         yaw: ped.heading,
-        health: cop ? COP_MAX_HEALTH : PED_MAX_HEALTH,
+        health: cop ? COP_MAX_HEALTH : figure ? THUG_MAX_HEALTH : PED_MAX_HEALTH,
         mode: 'walkoff',
         t: 0,
         target: null,
@@ -203,6 +227,12 @@ export function StreetFights() {
         lastCarHit: 0,
         acquired: now,
         cop,
+        armed: figure !== undefined,
+        weapon: figure ? (cop ? POLICE_GUN : THUG_GUN) : null,
+        drawn: figure !== undefined && !cop,
+        shootIn: 0.7 + Math.random() * 0.5,
+        recoil: 9,
+        sight: false,
       }
       slots.current[free] = a
       combat.removed.set(ped.id, Infinity)
@@ -230,7 +260,7 @@ export function StreetFights() {
       for (const o of slots.current) if (o && o.target === a) calm(o)
     }
 
-    const strike = (t: Target, damage: number, fromX: number, fromZ: number, attacker: 'player' | Actor, launch?: { x: number; y: number; z: number }): Actor | null => {
+    const strike = (t: Target, damage: number, fromX: number, fromZ: number, attacker: 'player' | Actor, launch?: { x: number; y: number; z: number }, bullet = false): Actor | null => {
       const a = asActor(t)
       if (!a || a.mode === 'down') return null
       const dx = a.x - fromX
@@ -243,9 +273,9 @@ export function StreetFights() {
       const loud = falloff(Math.hypot(a.x - px, a.z - pz))
       if (!launch) sfx.punch(Math.min(1, damage / 16), loud)
       if (!launch && a.health <= 0) sfx.fall(loud)
-      spawnBlood(a.x, floor + (launch ? 1.0 : 1.45) * a.scale, a.z, nx, nz, launch ? 28 : 7, launch ? 4.8 : 2.2, floor)
+      spawnBlood(a.x, floor + (launch ? 1.0 : 1.45) * a.scale, a.z, nx, nz, launch ? 28 : bullet ? 14 : 7, launch ? 4.8 : 2.2, floor)
       a.attacker = attacker
-      if (attacker === 'player') commitCrime(a.cop ? 'copHit' : launch ? 'runover' : a.health <= 0 ? 'knockout' : 'punch')
+      if (attacker === 'player') commitCrime(bullet ? (a.cop ? 'copShooting' : 'shooting') : a.cop ? 'copHit' : launch ? 'runover' : a.health <= 0 ? 'knockout' : 'punch')
       if (launch || a.health <= 0) {
         knockDown(a, launch ?? { x: nx * 3.4, y: 1.8, z: nz * 3.4 })
         combat.shake = Math.max(combat.shake, launch ? 0.3 : 0.15)
@@ -300,6 +330,60 @@ export function StreetFights() {
       }
       if (P.punchT > PUNCH_TIME) P.punchT = -1
     }
+
+    // ---- Shots ----
+    /** First thing a bullet meets: a wall or car, or a person. */
+    const trace = (s: Shot): { t: number; person: Target | null; head: boolean } => {
+      const solid = world.castRayAndGetNormal(new rapier.Ray(s, { x: s.dx, y: s.dy, z: s.dz }), GUN_RANGE, true, flags, undefined, undefined, playerRig.body ?? undefined)
+      let t = solid?.timeOfImpact ?? GUN_RANGE
+      let person: Target | null = null
+      let head = false
+      for (const p of targets()) {
+        const hit = hitPerson(s, p.x, p.z, GROUND_Y, p.kind === 'actor' ? p.actor.scale : p.ped.scale)
+        if (hit && hit.t < t) [t, person, head] = [hit.t, p, hit.head]
+      }
+      if (solid && !person) {
+        const metal = solid.collider.parent()?.isKinematic() ?? false
+        const at = { x: s.x + s.dx * t, y: s.y + s.dy * t, z: s.z + s.dz * t }
+        spawnImpact(at.x, at.y, at.z, solid.normal.x, solid.normal.y, solid.normal.z, metal)
+        sfx.ricochet(falloff(Math.hypot(at.x - px, at.z - pz)), metal)
+      }
+      return { t, person, head }
+    }
+    for (const s of gun.shots) {
+      const { t, person, head } = trace(s)
+      spawnShot(gun.muzzle.x, gun.muzzle.y, gun.muzzle.z, s.x + s.dx * t, s.y + s.dy * t, s.z + s.dz * t)
+      if (combat.nearby.length || combat.actors.length) commitCrime('gunfire')
+      if (person) {
+        const victim = strike(person, bulletDamage(head, Math.random()), px, pz, 'player', undefined, true)
+        if (victim) useGunHud.setState((h) => ({ hit: h.hit + 1 }))
+      }
+      // Armed thugs answer; the rest of the street runs.
+      let fled = 0
+      for (const p of targets()) {
+        if (Math.hypot(p.x - px, p.z - pz) > ALARM_RANGE) continue
+        const other = p.kind === 'actor' ? p.actor : null
+        if (other ? other.armed && other.mode === 'walkoff' : p.kind === 'walker' && p.ped.thug) {
+          const thug = asActor(p)
+          if (thug) Object.assign(thug, thug.armed ? { mode: 'fight', target: 'player', t: 0 } : { mode: 'flee', t: 0, threatX: px, threatZ: pz })
+        } else if ((!other || (other.mode === 'walkoff' && !other.cop)) && fled < 4 && slots.current.filter((a) => !a).length > 2) {
+          const runner = asActor(p)
+          if (runner) Object.assign(runner, { mode: 'flee', t: 0, threatX: px, threatZ: pz })
+          fled++
+        }
+      }
+    }
+    gun.shots.length = 0
+    // Holding the sights on a thug is a provocation too.
+    if (gun.aiming) {
+      const facing = targets().find((p) => (p.kind === 'walker' ? p.ped.thug : p.actor.armed && p.actor.mode === 'walkoff') && inFront(px, pz, gun.yaw, p.x, p.z, 16, 0.09))
+      menace.current = facing ? menace.current + dt : 0
+      if (facing && menace.current > 0.8) {
+        menace.current = 0
+        const thug = asActor(facing)
+        if (thug) Object.assign(thug, { mode: 'fight', target: 'player', t: 0 })
+      }
+    } else menace.current = 0
 
     // ---- Health ----
     P.hurtT += dt
@@ -386,7 +470,7 @@ export function StreetFights() {
         if (a.t > 0.45) {
           const attacker = a.attacker
           if (a.target) a.mode = 'fight'
-          else if (attacker && (attacker === 'player' ? !drive.driving : attacker.mode !== 'down') && (a.cop || reactsByFighting(a.club, Math.random()))) {
+          else if (attacker && (attacker === 'player' ? !drive.driving : attacker.mode !== 'down') && (a.cop || a.armed || reactsByFighting(a.club, Math.random()))) {
             Object.assign(a, { mode: 'fight', target: attacker, cooldown: 0.3 + Math.random() * 0.5 })
           } else {
             const from = attacker === 'player' || !attacker ? { x: px, z: pz } : { x: attacker.x, z: attacker.z }
@@ -407,7 +491,44 @@ export function StreetFights() {
           const dz = tz - a.z
           const dist = Math.hypot(dx, dz)
           turnTowards(a, Math.atan2(dx, dz), dt)
-          if (a.punchT >= 0) {
+          if (a.cop && a.armed && target === 'player' && policeDraw(starsFor(wanted.heat), gun.drawn)) a.drawn = true
+          if (a.weapon && a.drawn && target === 'player') {
+            const { range, every, aim, damage } = a.weapon
+            // Gun out: close in until the player is in range and in sight, then stand and shoot.
+            h.wield(true)
+            a.recoil += dt
+            a.shootIn -= dt
+            const chest = playerRig.position.y + 1.2
+            if (a.shootIn <= 0) {
+              const reach = Math.hypot(dx, chest - 1.45, dz)
+              const wall = world.castRay(new rapier.Ray({ x: a.x, y: 1.45, z: a.z }, { x: dx / reach, y: (chest - 1.45) / reach, z: dz / reach }), reach, true, flags, undefined, undefined, playerRig.body ?? undefined)
+              a.sight = wall === null && dist < range * 1.6
+              a.shootIn = 0.25
+              if (a.sight && a.t > 0.7) {
+                a.shootIn = every * (0.8 + Math.random() * 0.7)
+                a.recoil = 0
+                const hit = Math.random() < aim * thugAim(dist, Math.hypot(px - lastPlayer.current.x, pz - lastPlayer.current.z) / dt)
+                const wide = hit ? 0 : (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.8)
+                h.muzzle(barrel)
+                // A miss flies past; the trail simply carries on behind the player.
+                const on = hit ? 1 : 1.8
+                spawnShot(barrel.x, barrel.y, barrel.z, a.x + dx * on + (dz / dist) * wide, chest + (hit ? 0 : 0.2), a.z + dz * on - (dx / dist) * wide)
+                sfx.gunshot(falloff(dist) * 0.9 + 0.08)
+                if (hit) {
+                  hurtPlayer(damage[0] + Math.random() * (damage[1] - damage[0]))
+                  sfx.hurt()
+                  const floor = floorAt(px, pz)
+                  spawnBlood(px, floor + 1.3, pz, dx / dist, dz / dist, 9, 2.6, floor)
+                }
+              }
+            }
+            const closing = dist > range || !a.sight
+            const moved = closing && step(a, dx, dz, 2.6)
+            h.aim(0, Math.atan2(1.45 - chest, dist))
+            h.animate(moved ? 'Walk_Loop' : 'Idle_Loop', dt, moved ? 1.7 : 1, false, a.recoil < 0.35 ? { name: 'Pistol_Shoot', rate: 1.6, restart: a.recoil === 0 } : { name: 'Pistol_Aim_Neutral' })
+            if (a.recoil === 0) a.recoil = 1e-3
+            if (dist > 55) calm(a)
+          } else if (a.punchT >= 0) {
             const before = a.punchT
             a.punchT += dt
             h.animate(a.punchSide ? 'Punch_Cross' : 'Punch_Jab', dt, 1.5)
@@ -444,6 +565,11 @@ export function StreetFights() {
         if (a.t > 7) calm(a)
       } else {
         if (!step(a, Math.sin(a.yaw), Math.cos(a.yaw), WALK_SPEED)) a.yaw += Math.PI / 2
+        h.aim(0, 0)
+        if (a.armed && a.t > 1.5) {
+          h.wield(false)
+          if (a.cop) a.drawn = false
+        }
         h.animate('Walk_Loop', dt)
         if (toPlayer > 40 || a.t > 25) {
           release(a, 20)
@@ -466,11 +592,13 @@ export function StreetFights() {
       useCombatHud.setState(hud.current)
     }
     combat.shake = Math.max(0, combat.shake - dt)
+    lastPlayer.current.x = px
+    lastPlayer.current.z = pz
   })
 
   return (
     <>
-      {[...humans,...women].map((h) => (
+      {[...humans, ...women, ...thugs, ...officers].map((h) => (
         <primitive key={h.model.uuid} object={h.model} />
       ))}
     </>

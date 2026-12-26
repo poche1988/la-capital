@@ -1,7 +1,7 @@
 // Loading screen: first paint, progress, hand-over to the game, and switching to Ultra. Needs the dev server on 5180.
 import { chromium } from 'playwright'
 import { mkdirSync } from 'node:fs'
-const url = process.argv[2] || 'http://localhost:5180/'
+const url = process.argv[2] || 'http://localhost:5180/?jugador=logo'
 const out = '../worldgen/cache/park/views/boot'
 mkdirSync(out, { recursive: true })
 const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--enable-unsafe-webgpu'] })

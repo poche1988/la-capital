@@ -23,6 +23,8 @@ export interface NearbyPed {
   scale: number
   shirt: string
   club: Club | null
+  /** Looks like trouble and carries a gun (player/cast: 'thug'). */
+  thug?: boolean
 }
 
 /** Someone put on the street by another system: a driver yanked out of a car, or an officer out of a patrol car. */
@@ -68,7 +70,7 @@ export const combat = {
   /** Walkers near the player this frame (not including peds that left the crowd). */
   nearby: [] as NearbyPed[],
   /** Standing pedestrians controlled by the fight system (fighters, runners), for aiming. */
-  actors: [] as { x: number; z: number }[],
+  actors: [] as { x: number; z: number; armed?: boolean }[],
   /** Pedestrians lying on the ground (hips position). */
   downed: [] as { x: number; z: number }[],
   /** Walker ids that left the crowd (fighting, fleeing, knocked down) with the time they may return. */

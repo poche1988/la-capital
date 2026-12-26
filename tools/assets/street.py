@@ -183,84 +183,12 @@ def streets():
         oval('52733b',.122+i*.088,.483,.489,.067,.147,.131,5)
     finish('Galeria')
 
-def coupe():
-    # Body sections from nose to tail. Raised shoulders, tapered sills and haunches.
-    def shell(c,sections):
-        rows=[]
-        for z,w,base,top,roof in sections:
-            h=top-base
-            half=[(w*.89,base),(w,base+.23*h),(w,base+.71*h),(w*.965,base+.83*h),(roof,top-.018),(roof*.76,top)]
-            rows.append([(x,y,z) for x,y in half]+[(-x,y,z) for x,y in half[::-1]])
-        surface(rows,c,False)
-    shell('ffffff',[(2.074,.79,.246,.691,.68),(1.87,.895,.221,.803,.719),(1.33,.921,.218,.872,.694),(.846,.889,.211,.917,.69),(-.57,.894,.211,.944,.72),(-1.3,.936,.216,.973,.768),(-1.88,.887,.231,.937,.764),(-2.04,.812,.249,.848,.691)])
-    block('ffffff',0,1.417,-.258,1.314,.094,1.418,.046)
-    block('ffffff',0,.953,-1.866,1.603,.061,.201,.024)
-    for side in sides:
-        block('ffffff',side*.908,.334,0,.086,.13,1.92,.023)
-    for s in sides:
-        block('ffffff',s*.943,1.039,.704,.197,.119,.23,.046)
-        for z in (-1.3,1.35):
-            for i in range(12):
-                a=i*pi/12
-                b=a+pi/12
-                rows=[]
-                for t in (a,b):
-                    rows.append([(s*x,.321+r*sin(t),z+r*cos(t)) for x,r in ((.882,.36),(.955,.36),(.967,.39),(.878,.424))])
-                surface(rows,'ffffff',False)
-    finish('Litoral')
-    shell('f7ffff',[(1.092,.81,.883,.922,.765),(.399,.691,.906,1.397,.631),(-.88,.697,.92,1.401,.638),(-1.602,.811,.928,.988,.732)])
-    finish('Glazing')
-    block('202832',0,.294,0,1.732,.194,4.18,.062)
-    for s in sides:
-        block(ink,s*.912,.319,0,.073,.116,1.92,.027)
-        block('838995',s*.951,.352,0,.012,.023,1.868)
-        block('181d27',s*.824,.941,-.171,.044,.058,2.41,.013)
-        block('111725',s*.889,1.024,.692,.166,.06,.102)
-        block('cddadb',s*.942,1.045,.589,.154,.069,.012)
-        for z in (-1.3,1.35):
-            loft('111019',[(-.936,.369,.369,-.32,z),(.936,.369,.369,-.32,z)],24,0)
-        for z in (-.71,.066):
-            block('d2d8e3',s*.924,.756,z,.038,.041,.187,.013)
-            block('45404a',s*.905,.562,z-.175,.009,.397,.009)
-        for z,lean in [(-.348,0),(.759,-.311),(-1.198,.307)]:
-            surface([[(s*x,y,zz+u) for x,u in [(w-.044,-.052),(w+.028,-.052),(w+.028,.052),(w-.044,.052)]] for y,w,zz in [(.93,.814,z-lean),(1.404,.675,z+lean)]],ink,False)
-    for s in sides:
-        block('161826',0,.549,s*2.047,1.606,.232,.102,.045)
-        block('deddd0',0,.446,s*2.107,.414,.109,.013)
-        for i in range(7):
-            block(ink,(i-3)*.044,.45,s*2.115,.02,.058,.004)
-    for i in range(4):
-        block('78808c',0,.502+i*.038,2.103,.793,.009,.014)
-    for s in sides:
-        loft('8d959f',[(1.95,.058,.058,s*.597,.273),(2.134,.058,.058,s*.597,.273)],12,2)
-        for z in (-2.105,2.105):
-            block('faa52b',s*.763,.596,z,.053,.091,.024)
-    finish('Trim')
-    for s in sides:
-        for i in range(2):
-            block(cream,s*.583,.554+i*.072,2.106,.268,.037,.021,.009)
-    finish('Front')
-    for i in range(2):
-        block('ffffff',0,.557+i*.069,-2.109,1.456,.027,.018)
-    finish('Rear')
-    loft('242329',[(x,r,r,0,0) for x,r in [(-.122,.267),(-.104,.305),(-.075,.321),(.075,.321),(.104,.305),(.122,.267)]],28,0)
-    for s in sides:
-        loft('939aa3',[(s*.119,.231,.231,0,0),(s*.129,.218,.218,0,0)],24,0)
-        loft('242533',[(s*.128,.194,.194,0,0),(s*.131,.194,.194,0,0)],24,0)
-        for i in range(7):
-            a=i*2*pi/7
-            surface([[(s*x,r*cos(a+t),r*sin(a+t)) for r,t in [(.035,-.39),(.208,.04),(.208,.237),(.035,.39)]] for x in (.129,.143)],'d8d8d3',False)
-        loft('7b8589',[(s*.141,.05,.05,0,0),(s*.154,.045,.045,0,0)],12,0)
-    finish('Alloy')
-
-
 stage=bpy.data.scenes.new('LC export')
 previous=bpy.context.window.scene
 try:
     bpy.context.window.scene=stage
     runner()
     streets()
-    coupe()
     target=root/'tools/worldgen/cache/street.glb'
     target.parent.mkdir(parents=True,exist_ok=True)
     print([(o.name,len(o.data.polygons)) for o in stage.objects])

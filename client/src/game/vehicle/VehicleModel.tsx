@@ -1,91 +1,138 @@
-import { bodyPanels } from './damage'
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
-import { MeshStandardMaterial, type Group } from 'three'
-import { GroundShade, StreetGeometry, StreetPart } from '../StreetKit'
+import { useEffect, useMemo, useRef } from 'react'
+import { DoubleSide, FrontSide, MeshStandardMaterial, type BufferGeometry, type Group, type Side } from 'three'
+import { GroundShade } from '../StreetKit'
 import { nightUniform } from '../timeOfDay'
-import { useHumans } from '../player/humans'
+import { useHero, useHumans } from '../player/humans'
 import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
-import { bodies } from './bodies'
+import { useCar } from './cars'
+import { bodyPanels, PANELS } from './damage'
+import { useOffroad } from './offroad'
 import type { CarParts, Ref } from './carParts'
-import type { LiveVehicle } from './fleet'
-import type { VehicleSpec } from './kinds'
+import { playerCar, type LiveVehicle } from './fleet'
+import type { CarId, VehicleSpec } from './kinds'
 
 const GLASS = { color: '#14262f', metalness: 0.35, roughness: 0.06, transparent: true, opacity: 0.72, depthWrite: false } as const
 
-function Wheel({ spin, scale }: { spin: Ref; scale: number }) {
+/** `gaps`: the vertex colours darken the panel gaps. */
+function Paint({ paint, side = DoubleSide, gaps = false }: { paint: string; side?: Side; gaps?: boolean }) {
+  const finish = parseInt(paint.slice(1),16) % 3
+  return <meshPhysicalMaterial color={paint} metalness={finish === 0 ? .26 : .58} roughness={.2 + finish*.08} clearcoat={1} clearcoatRoughness={0.14} side={side} vertexColors={gaps} />
+}
+
+/** Lamps as they look switched on by day; the beams are lights of their own (VehicleFleet). */
+function Lamps({ front, rear }: { front: BufferGeometry; rear: BufferGeometry }) {
   return (
-    <group ref={spin} scale={[scale * (scale > 1.1 ? 1.35 : 1), scale, scale]}>
-      <StreetPart name="Alloy" metalness={0.36} roughness={0.42} />
+    <>
+      <mesh geometry={front}>
+        <meshStandardMaterial emissive="#ffedc5" emissiveIntensity={2.3} />
+      </mesh>
+      <mesh geometry={rear}>
+        <meshStandardMaterial color="#7a0d12" roughness={0.18} emissive="#ff1522" emissiveIntensity={0.55} />
+      </mesh>
+    </>
+  )
+}
+
+/** One of the real cars (cars.ts). Everything but the driver's door, which swings on its own. */
+function CarBody({ id, paint }: { id: CarId; paint: string }) {
+  const part = useCar(id)
+  return (
+    <>
+      <mesh geometry={part.Paint} castShadow receiveShadow>
+        <Paint paint={paint} side={FrontSide} gaps />
+      </mesh>
+      <mesh geometry={part.Trim} castShadow receiveShadow>
+        <meshStandardMaterial vertexColors roughness={0.48} metalness={0.15} side={DoubleSide} />
+      </mesh>
+      <mesh geometry={part.Glass}>
+        <meshPhysicalMaterial {...GLASS} />
+      </mesh>
+      <Lamps front={part.Front} rear={part.Rear} />
+    </>
+  )
+}
+
+/** The driver's door of a real car, cut out of its own body. damage.ts dents it with the panels around it. */
+function CarDoor({ id, spec, paint, live }: { id: CarId; spec: VehicleSpec; paint: string; live: LiveVehicle | null }) {
+  const part = useCar(id)
+  const hinge = useRef<Group>(null)
+  useFrame(() => {
+    if (hinge.current && live) hinge.current.rotation.y = -live.door * 1.15
+  })
+  const { side, front } = spec.door
+  return (
+    <group ref={hinge} position={[side, 0, front]}>
+      <group position={[-side, 0, -front]} userData={PANELS}>
+        <mesh geometry={part.DoorPaint} castShadow receiveShadow>
+          <Paint paint={paint} gaps />
+        </mesh>
+        <mesh geometry={part.DoorTrim} castShadow receiveShadow>
+          <meshStandardMaterial vertexColors roughness={0.48} metalness={0.15} side={DoubleSide} />
+        </mesh>
+        <mesh geometry={part.DoorGlass}>
+          <meshPhysicalMaterial {...GLASS} />
+        </mesh>
+      </group>
     </group>
   )
 }
 
-function Paint({ paint }: { paint: string }) {
-  const finish = parseInt(paint.slice(1),16) % 3
-  return <meshPhysicalMaterial color={paint} metalness={finish === 0 ? .26 : .58} roughness={.2 + finish*.08} clearcoat={1} clearcoatRoughness={0.14} side={2} />
+function CarWheel({ id, spin, flip }: { id: CarId; spin: Ref; flip: boolean }) {
+  const part = useCar(id)
+  return (
+    <group ref={spin}>
+      <mesh geometry={part.Wheel} rotation-y={flip ? Math.PI : 0} castShadow receiveShadow>
+        <meshStandardMaterial vertexColors roughness={0.5} metalness={0.3} />
+      </mesh>
+    </group>
+  )
 }
 
-function LitoralBody({ paint }: { paint: string }) {
+/** The 4x4: bodywork, black parts and cabin; the closed version adds doors, roof and side windows. */
+function OffroadBody({ paint, open }: { paint: string; open: boolean }) {
+  const part = useOffroad()
   return (
     <>
-      <mesh castShadow receiveShadow>
-        <StreetGeometry name="Litoral" />
+      <mesh geometry={part.Paint} castShadow receiveShadow>
         <Paint paint={paint} />
       </mesh>
-      <mesh>
-        <StreetGeometry name="Glazing" />
-        <meshPhysicalMaterial {...GLASS} />
+      <mesh geometry={part.Trim} castShadow receiveShadow>
+        <meshStandardMaterial vertexColors roughness={0.62} metalness={0.12} />
       </mesh>
-      <StreetPart name="Trim" metalness={0.38} roughness={0.4} />
-      <mesh>
-        <StreetGeometry name="Front" />
-        <meshStandardMaterial emissive="#ffedc5" emissiveIntensity={2.3} />
+      <mesh geometry={part.Glass}>
+        <meshPhysicalMaterial {...GLASS} opacity={0.28} />
       </mesh>
-      <mesh>
-        <StreetGeometry name="Rear" />
-        <meshStandardMaterial color="#85141b" emissive="#ff1522" emissiveIntensity={1.8} />
-      </mesh>
+      <Lamps front={part.Front} rear={part.Rear} />
+      {!open && (
+        <>
+          <mesh geometry={part.Doors} castShadow receiveShadow>
+            <Paint paint={paint} />
+          </mesh>
+          <mesh geometry={part.DoorTrim} castShadow receiveShadow>
+            <meshStandardMaterial vertexColors roughness={0.7} />
+          </mesh>
+          <mesh geometry={part.TopGlass}>
+            <meshPhysicalMaterial {...GLASS} />
+          </mesh>
+        </>
+      )}
     </>
   )
 }
 
-function BuiltBody({ which, paint }: { which: 'jeep' | 'pickup'; paint: string }) {
-  const b = bodies()[which]
+function OffroadWheel({ spin, flip }: { spin: Ref; flip: boolean }) {
+  const part = useOffroad()
   return (
-    <>
-      <mesh geometry={b.paint} castShadow receiveShadow>
-        <Paint paint={paint} />
+    <group ref={spin}>
+      <mesh geometry={part.Wheel} rotation-y={flip ? Math.PI : 0} castShadow receiveShadow>
+        <meshStandardMaterial vertexColors roughness={0.6} metalness={0.25} />
       </mesh>
-      <mesh geometry={b.glass}>
-        <meshPhysicalMaterial {...GLASS} />
-      </mesh>
-      <mesh geometry={b.trim} castShadow>
-        <meshStandardMaterial color="#1d1e21" roughness={0.7} metalness={0.2} />
-      </mesh>
-      <mesh geometry={b.front}>
-        <meshStandardMaterial emissive="#ffedc5" emissiveIntensity={2.3} />
-      </mesh>
-      <mesh geometry={b.rear}>
-        <meshStandardMaterial color="#85141b" emissive="#ff1522" emissiveIntensity={1.8} />
-      </mesh>
-    </>
+    </group>
   )
 }
 
-/** Seats and dashboard, so the cabin reads as a cabin through the tinted glass. */
-function Cabin({ spec }: { spec: VehicleSpec }) {
-  const d = spec.door
-  const floor = d.bottom + 0.05
-  return (
-    <mesh position={[0, floor + 0.25, d.front - d.length * 0.55]}>
-      <boxGeometry args={[d.side * 1.7, 0.5, d.length * 1.1]} />
-      <meshStandardMaterial color="#2a2624" roughness={0.9} />
-    </mesh>
-  )
-}
-
-/** The driver's door: hidden while shut (the body already shows it), swings out from its front hinge when used. */
+/** The driver's door of the closed 4x4: hidden while shut (the body already shows it), swings out from its front hinge when used. */
 function Door({ spec, paint, live }: { spec: VehicleSpec; paint: string; live: LiveVehicle | null }) {
   const hinge = useRef<Group>(null)
   const d = spec.door
@@ -111,7 +158,7 @@ function Door({ spec, paint, live }: { spec: VehicleSpec; paint: string; live: L
 }
 
 /** Patrol car light bar: red and blue blocks that alternate while the siren is on. */
-function LightBar({ live, roof }: { live: LiveVehicle | null; roof: number }) {
+function LightBar({ live, roof }: { live: LiveVehicle | null; roof: readonly [number, number] }) {
   const mats = useMemo(
     () => ({
       red: new MeshStandardMaterial({ color: '#5a0d12', emissive: '#ff1a2a', emissiveIntensity: 0 }),
@@ -132,7 +179,7 @@ function LightBar({ live, roof }: { live: LiveVehicle | null; roof: number }) {
     mats.blue.emissiveIntensity = on && !phase ? 3 + strobe * 3 : 0.15
   })
   return (
-    <group position={[0, roof, -0.2]}>
+    <group position={[0, roof[0] - 0.01, roof[1]]}>
       <mesh position={[0, 0.03, 0]}>
         <boxGeometry args={[1.2, 0.06, 0.3]} />
         <meshStandardMaterial color="#222" roughness={0.6} />
@@ -147,32 +194,31 @@ function LightBar({ live, roof }: { live: LiveVehicle | null; roof: number }) {
   )
 }
 
-function TaxiSign({ roof }: { roof: number }) {
+function TaxiSign({ roof }: { roof: readonly [number, number] }) {
   const mat = useMemo(() => new MeshStandardMaterial({ color: '#f2c200', emissive: '#ffcc22', emissiveIntensity: 0.2 }), [])
   useDisposeOnUnmount(mat, (m) => m.dispose())
   useFrame(() => {
     mat.emissiveIntensity = 0.15 + nightUniform.value * 1.6
   })
   return (
-    <mesh position={[0, roof + 0.1, -0.15]} material={mat}>
+    <mesh position={[0, roof[0] + 0.08, roof[1]]} material={mat}>
       <boxGeometry args={[0.62, 0.2, 0.26]} />
     </mesh>
   )
 }
 
 /**
- * Figures at the wheel: the player's own look when they drive this car, a crowd rig in the driver's shirt for traffic
- * and patrols. They play the UAL Driving_Loop seated, as children of the sprung body, so they ride with the car.
+ * Traffic drivers and officers at the wheel: a crowd rig in the driver's shirt playing the UAL Driving_Loop, as a
+ * child of the sprung body, so it rides with the car. The player's own figure joins the same seat (PlayerAtWheel).
  */
 function Drivers({ spec, live }: { spec: VehicleSpec; live: LiveVehicle | null }) {
-  const self = useHumans(1)[0]!
   const npc = useHumans(1, true)[0]!
+  const seat = useRef<Group>(null)
   const shirt = useRef('')
   useFrame(({ camera }, dt) => {
     const who = live?.occupant ?? 'none'
-    self.model.visible = who === 'player'
+    if (live) live.seat = seat.current
     npc.model.visible = !!live && (who === 'npc' || who === 'cop') && Math.hypot(live.x - camera.position.x, live.z - camera.position.z) < 55
-    if (self.model.visible) self.animate('Driving_Loop', dt)
     if (npc.model.visible) {
       if (live && shirt.current !== live.driverShirt) {
         shirt.current = live.driverShirt
@@ -181,16 +227,30 @@ function Drivers({ spec, live }: { spec: VehicleSpec; live: LiveVehicle | null }
       npc.animate('Driving_Loop', dt)
     }
   })
-  const [sx, sy, sz] = spec.seat
   return (
-    <group position={[sx, sy, sz]}>
-      <primitive object={self.model} scale={0.91} />
+    <group ref={seat} position={spec.seat as [number, number, number]}>
       <primitive object={npc.model} scale={0.91} />
     </group>
   )
 }
 
-const ROOF = { litoral: 1.46, jeep: 2.0, pickup: 1.82 } as const
+/** The chosen character at the wheel of whichever car the player drives: one rig that changes seats. */
+export function PlayerAtWheel() {
+  const self = useHero()
+  useEffect(() => () => void self.model.removeFromParent(), [self])
+  useFrame((_, dt) => {
+    const car = playerCar()
+    const seat = car?.occupant === 'player' ? car.seat : null
+    self.model.visible = seat !== null
+    if (!seat) return
+    if (self.model.parent !== seat) {
+      self.model.scale.setScalar(0.91)
+      seat.add(self.model)
+    }
+    self.animate('Driving_Loop', dt)
+  })
+  return null
+}
 
 /** Any vehicle kind, origin on the ground under its centre, nose towards +z. */
 export function VehicleModel({ spec, paint, parts, live }: { spec: VehicleSpec; paint: string; parts: CarParts; live: LiveVehicle | null }) {
@@ -201,30 +261,30 @@ export function VehicleModel({ spec, paint, parts, live }: { spec: VehicleSpec; 
   })
   const [fl, fr, rl, rr] = parts.spin
   const r = spec.wheelRadius
-  const scale = r / 0.32
   const half = spec.collider.halfExtents
+  const id = spec.body === 'car' ? (spec.kind as CarId) : null
+  const wheel = (spin: Ref, right: boolean) => (id ? <CarWheel id={id} spin={spin} flip={right} /> : <OffroadWheel spin={spin} flip={right} />)
   return (
     <group>
       <GroundShade width={half[0] * 3.6} length={half[2] * 2.9} height={0.034} />
       <group ref={parts.body}>
-        {spec.body === 'litoral' ? <LitoralBody paint={paint} /> : <BuiltBody which={spec.body} paint={paint} />}
-        <Cabin spec={spec} />
-        <Door spec={spec} paint={paint} live={live} />
+        {id ? <CarBody id={id} paint={paint} /> : <OffroadBody paint={paint} open={!!spec.open} />}
+        {id ? <CarDoor id={id} spec={spec} paint={paint} live={live} /> : !spec.open && <Door spec={spec} paint={paint} live={live} />}
         <Drivers spec={spec} live={live} />
-        {spec.kind === 'police' && <LightBar live={live} roof={ROOF.litoral} />}
-        {spec.kind === 'taxi' && <TaxiSign roof={ROOF.litoral} />}
+        {spec.kind === 'police' && spec.roof && <LightBar live={live} roof={spec.roof} />}
+        {spec.kind === 'taxi' && spec.roof && <TaxiSign roof={spec.roof} />}
       </group>
       <group ref={parts.steerFL} position={[spec.track, r, spec.axleFront]}>
-        <Wheel spin={fl} scale={scale} />
+        {wheel(fl, false)}
       </group>
       <group ref={parts.steerFR} position={[-spec.track, r, spec.axleFront]}>
-        <Wheel spin={fr} scale={scale} />
+        {wheel(fr, true)}
       </group>
       <group position={[spec.track, r, spec.axleRear]}>
-        <Wheel spin={rl} scale={scale} />
+        {wheel(rl, false)}
       </group>
       <group position={[-spec.track, r, spec.axleRear]}>
-        <Wheel spin={rr} scale={scale} />
+        {wheel(rr, true)}
       </group>
     </group>
   )

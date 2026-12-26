@@ -1,11 +1,14 @@
+import carSpecs from './carSpecs.json'
 import { COMPACT_CAR, type CarConfig } from './dynamics'
 
 /**
- * The vehicle types on the streets. All fictional and unbranded: the hatchback is the "Litoral" from street.glb, the
- * 4x4 and the pickup are built procedurally (bodies.ts); taxi and patrol car are Litorals with roof gear.
+ * The vehicle types on the streets: cars common in Argentina at their real size (cars.glb, without badges or logos)
+ * and the 4x4 of offroad.glb (closed in traffic, open for the player: "baqueano"). The taxi and the patrol car are
+ * the Cronos and the Corolla in service livery.
  * Car frame: origin on the ground under the centre, nose towards +z, driver's side (Argentina drives on the right) +x.
  */
-export type VehicleKind = 'litoral' | 'jeep' | 'pickup' | 'taxi' | 'police'
+export type CarId = keyof typeof carSpecs
+export type VehicleKind = CarId | 'jeep' | 'baqueano'
 
 export interface DoorSpec {
   /** z of the front (hinge) edge, door length, and bottom/top heights. */
@@ -20,7 +23,9 @@ export interface DoorSpec {
 export interface VehicleSpec {
   readonly kind: VehicleKind
   readonly label: string
-  readonly body: 'litoral' | 'jeep' | 'pickup'
+  readonly body: 'car' | 'offroad'
+  /** No doors and no roof: getting in needs no door, and people show from outside. */
+  readonly open?: boolean
   /** Rapier cuboid; its bottom sits 3 cm below the wheel soles. */
   readonly collider: { readonly halfExtents: readonly [number, number, number]; readonly centreY: number }
   readonly wheelRadius: number
@@ -35,79 +40,123 @@ export interface VehicleSpec {
   /** Headlamp height and front face z. */
   readonly lampY: number
   readonly nose: number
+  /** Height and z of the middle of the roof (light bar, taxi sign). */
+  readonly roof?: readonly [number, number]
 }
 
-const LITORAL_DOOR: DoorSpec = { front: 0.95, length: 1.15, bottom: 0.32, top: 1.38, side: 0.93 }
-const litoral = (kind: VehicleKind, label: string, paints: readonly string[], config: CarConfig = COMPACT_CAR): VehicleSpec => ({
+/** White, silver and greys rule the streets; the rest is mostly black, red and blue. */
+const PAINTS = ['#eceeee', '#eceeee', '#f4f4f1', '#b9bdc1', '#a9adb1', '#7d8287', '#565b61', '#33373c', '#121316', '#121316', '#9c1418', '#b3232a', '#1f3f73', '#16294a']
+
+interface Drive {
+  readonly maxSpeed?: number
+  readonly accel?: number
+  readonly brake?: number
+  readonly lateralGrip?: number
+}
+const PICKUP: Drive = { maxSpeed: 26, accel: 7.4, brake: 14, lateralGrip: 26 }
+const SUV: Drive = { maxSpeed: 26, accel: 7.6, brake: 15, lateralGrip: 28 }
+
+/** Sizes, axles, seats and doors come with the model: carSpecs.json is written by tools/assets/cars.py. */
+function car(kind: CarId, drive: Drive = {}, paints: readonly string[] = PAINTS): VehicleSpec {
+  const c = carSpecs[kind]
+  const [w, h, l] = c.size as [number, number, number]
+  return {
+    kind,
+    label: c.label,
+    body: 'car',
+    // The mirrors stay outside, and the roof edge is lower than the crown.
+    collider: { halfExtents: [w, h - 0.05, l], centreY: h - 0.08 },
+    wheelRadius: c.wheelRadius,
+    axleFront: c.axleFront,
+    axleRear: c.axleRear,
+    track: c.track,
+    config: { ...COMPACT_CAR, wheelBase: c.wheelBase, wheelRadius: c.wheelRadius, ...drive },
+    door: c.door,
+    seat: c.seat as [number, number, number],
+    paints,
+    lampY: c.lampY,
+    nose: l,
+    roof: [c.roof, c.roofZ],
+  }
+}
+
+const offroad = (kind: VehicleKind, open: boolean, paints: readonly string[]): VehicleSpec => ({
   kind,
-  label,
-  body: 'litoral',
-  collider: { halfExtents: [0.9, 0.6, 2.1], centreY: 0.57 },
-  wheelRadius: 0.32,
-  axleFront: 1.35,
-  axleRear: -1.3,
-  track: 0.88,
-  config,
-  door: LITORAL_DOOR,
-  seat: [0.38, 0.17, 0.05],
+  label: '4x4',
+  body: 'offroad',
+  open,
+  collider: { halfExtents: [0.95, 0.88, 2.24], centreY: 0.85 },
+  wheelRadius: 0.44,
+  axleFront: 1.47,
+  axleRear: -1.47,
+  track: 0.79,
+  config: { ...COMPACT_CAR, maxSpeed: 25, accel: 8, brake: 15, lateralGrip: 27, wheelBase: 2.94, wheelRadius: 0.44 },
+  door: { front: 0.56, length: 0.9, bottom: 0.79, top: 1.8, side: 0.8 },
+  seat: [0.38, 0.5, -0.1],
   paints,
-  lampY: 0.6,
-  nose: 2.12,
+  lampY: 0.97,
+  nose: 2.24,
 })
 
 export const VEHICLES: Readonly<Record<VehicleKind, VehicleSpec>> = {
-  litoral: litoral('litoral', 'Litoral', ['#2b5d8a', '#8a2b2b', '#c9a227', '#3f6b45', '#d8d4c8', '#4a4a52', '#6b3f7a', '#e5e7ea', '#16191c', '#235651', '#9eacb3', '#be5530', '#93aab4', '#f1eee3', '#28364c', '#753746']),
-  taxi: litoral('taxi', 'Taxi', ['#111214']),
-  police: litoral('police', 'Patrullero', ['#eef0f2'], { ...COMPACT_CAR, maxSpeed: 30, accel: 10, lateralGrip: 34 }),
-  jeep: {
-    kind: 'jeep',
-    label: '4x4',
-    body: 'jeep',
-    collider: { halfExtents: [0.95, 0.85, 2.02], centreY: 0.82 },
-    wheelRadius: 0.42,
-    axleFront: 1.25,
-    axleRear: -1.25,
-    track: 0.86,
-    config: { ...COMPACT_CAR, maxSpeed: 24, accel: 7.6, brake: 15, lateralGrip: 27, wheelBase: 2.5, wheelRadius: 0.42 },
-    door: { front: 0.62, length: 1.05, bottom: 0.5, top: 1.88, side: 0.96 },
-    seat: [0.4, 0.6, -0.35],
-    paints: ['#55613f', '#2d3a2a', '#8c7a55', '#a63a2b', '#e2ddd0', '#353e4a', '#998470', '#e2a641', '#536678', '#353836'],
-    lampY: 0.95,
-    nose: 2.05,
-  },
-  pickup: {
-    kind: 'pickup',
-    label: 'Camioneta',
-    body: 'pickup',
-    collider: { halfExtents: [0.95, 0.75, 2.6], centreY: 0.72 },
-    wheelRadius: 0.38,
-    axleFront: 1.65,
-    axleRear: -1.55,
-    track: 0.86,
-    config: { ...COMPACT_CAR, maxSpeed: 25, accel: 7, brake: 14, lateralGrip: 26, wheelBase: 3.2, wheelRadius: 0.38 },
-    door: { front: 0.72, length: 1.15, bottom: 0.45, top: 1.74, side: 0.96 },
-    seat: [0.4, 0.46, -0.05],
-    paints: ['#b9bcc0', '#1f3c63', '#7a1f1f', '#e8e6e0', '#2b2b2b', '#b3a897', '#395b62', '#212f3a', '#8d9379', '#e3e7ed'],
-    lampY: 0.88,
-    nose: 2.6,
-  },
+  c3: car('c3'),
+  '208': car('208', { maxSpeed: 27 }, ['#eceeee', '#f4f4f1', '#a9adb1', '#565b61', '#121316', '#b3232a', '#1d4f9c', '#d98e1f']),
+  bora: car('bora', { maxSpeed: 27, accel: 8.4 }, ['#b9bdc1', '#a9adb1', '#121316', '#33373c', '#1c2c44', '#5b1f24', '#eceeee', '#2c4a3f']),
+  gol: car('gol', { maxSpeed: 25, accel: 7.4 }),
+  polo: car('polo'),
+  fox: car('fox', { maxSpeed: 25, accel: 7.4 }),
+  a3: car('a3', { maxSpeed: 31, accel: 10, brake: 18, lateralGrip: 33 }, ['#f4f4f1', '#121316', '#33373c', '#a9adb1', '#9c1418', '#16294a']),
+  bj30: car('bj30', SUV, ['#eceeee', '#8a9199', '#121316', '#4f5a4a', '#a38f6d']),
+  commander: car('commander', SUV, ['#f4f4f1', '#121316', '#4a4f55', '#8f9499', '#2a3a4f', '#5b2a26']),
+  prisma: car('prisma', { accel: 7.6 }),
+  cronos: car('cronos', { accel: 7.6 }),
+  etios: car('etios', { maxSpeed: 25, accel: 7.6 }),
+  corolla: car('corolla', { maxSpeed: 28, accel: 8.6 }),
+  amarok: car('amarok', { maxSpeed: 30, accel: 9.6, brake: 15, lateralGrip: 27 }, ['#f4f4f1', '#eceeee', '#121316', '#4a4f55', '#a9adb1', '#1f3a5c', '#8f1a1d']),
+  hilux: car('hilux', PICKUP, ['#f4f4f1', '#eceeee', '#b9bdc1', '#4a4f55', '#121316', '#9c1418']),
+  ranger: car('ranger', PICKUP, ['#eceeee', '#4a4f55', '#121316', '#b9bdc1', '#1f4a86', '#a5521f']),
+  sandero: car('sandero', { maxSpeed: 25, accel: 7.6 }),
+  kangoo: car('kangoo', { maxSpeed: 23, accel: 6.6, lateralGrip: 26 }, ['#f4f4f1', '#eceeee', '#eceeee', '#b9bdc1', '#7d8287', '#9c1418']),
+  ecosport: car('ecosport', SUV),
+  taxi: car('taxi', { accel: 7.8 }, ['#111214']),
+  police: car('police', { maxSpeed: 31, accel: 10, lateralGrip: 34 }, ['#eef0f2']),
+  jeep: offroad('jeep', false, ['#55613f', '#2d3a2a', '#8c7a55', '#a63a2b', '#e2ddd0', '#353e4a', '#998470', '#e2a641', '#536678', '#353836']),
+  baqueano: offroad('baqueano', true, ['#a80f12']),
 }
 
-/** Traffic mix: mostly hatchbacks, some pickups, 4x4s and taxis. */
-const TRAFFIC: readonly [VehicleKind, number][] = [
-  ['litoral', 0.5],
-  ['taxi', 0.18],
-  ['pickup', 0.18],
-  ['jeep', 0.14],
+/** Traffic mix: relative weights, roughly how often each one goes by in Rosario. */
+export const TRAFFIC: readonly (readonly [VehicleKind, number])[] = [
+  ['taxi', 14],
+  ['gol', 10],
+  ['cronos', 9],
+  ['208', 7],
+  ['etios', 6],
+  ['corolla', 6],
+  ['hilux', 6],
+  ['prisma', 6],
+  ['sandero', 5],
+  ['c3', 5],
+  ['polo', 5],
+  ['fox', 5],
+  ['bora', 5],
+  ['kangoo', 5],
+  ['ecosport', 4],
+  ['amarok', 4],
+  ['ranger', 3],
+  ['commander', 2],
+  ['a3', 2],
+  ['bj30', 2],
+  ['jeep', 1],
 ]
+const TOTAL = TRAFFIC.reduce((sum, [, weight]) => sum + weight, 0)
 
 export function pickTrafficKind(roll: number): VehicleKind {
   let acc = 0
   for (const [kind, weight] of TRAFFIC) {
-    acc += weight
+    acc += weight / TOTAL
     if (roll < acc) return kind
   }
-  return 'litoral'
+  return 'gol'
 }
 
 export function pickPaint(spec: VehicleSpec, roll: number): string {

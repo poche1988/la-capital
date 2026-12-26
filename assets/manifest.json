@@ -230,6 +230,21 @@
         "height": 512
       },
       "notes": "Daylight image-based lighting"
+    },
+    {
+      "id": "people",
+      "sourceUrl": "https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html",
+      "author": "MakeHuman Community; animation skeleton by Quaternius",
+      "license": "CC0-1.0",
+      "category": "model",
+      "files": [
+        "people/logo.glb",
+        "people/chori.glb",
+        "people/thug.glb",
+        "people/cop.glb"
+      ],
+      "lods": [],
+      "notes": "Playable characters, the armed thug and the police officer: MakeHuman bodies, hair, skins and clothes, refitted by tools/assets/people. Tattoos, shirts and beards are original procedural art; no club crests or brands"
     }
   ]
 }

@@ -20,12 +20,14 @@ Open [localhost:5180](http://localhost:5180/). Vite uses this port exclusively. 
 ## Controls
 
 - Move with WASD, run with Shift or by holding Space, jump with Space and enter or leave the car with E.
-- Punch with F, or left click while the mouse is captured. Pedestrians fight back, call their mates or run; rival fans brawl on their own. Run people over with the car. If your health bar empties you wake up at the start.
+- Pick your character on the start screen (👤 in the panel changes it later). C takes the shirt off or puts it back on.
+- Q draws the revolver: right button aims, left button fires, R reloads. A few pedestrians are armed thugs who shoot back.
+- Punch with F, or left click while the mouse is captured and the revolver is away. Pedestrians fight back, call their mates or run; rival fans brawl on their own. Run people over with the car. If your health bar empties you wake up at the start.
 - Use the mouse or arrow keys to look around. Scroll to zoom.
 - Press M or click the minimap to see Rosario. Scroll or use + and − to zoom and drag to pan. **Mi ubicación** centres on the player and **Ver ciudad** restores the city view. Press M or Esc to close.
 - Press T to cycle the time of day and Y to pause or resume the clock.
 - While driving, the camera swings back behind the car 1.5 s after you stop aiming it.
-- **Cars and police**: you start next to your own 4x4. Traffic mixes hatchbacks, taxis, pickups and 4x4s. E near any car walks to the driver's door, opens it and gets in, yanking the driver out if there is one (carjacking). Crimes earn up to five stars on the HUD; patrol cars with sirens chase you, officers get out and fight, and if they knock you out or box you in you get «TE AGARRÓ LA POLICÍA». Stay out of sight to cool off.
+- **Cars and police**: you start next to your own open red 4x4. Traffic is what drives around Rosario: Gol, Bora, Polo, Fox, 208, C3, Cronos, Prisma, Etios, Corolla, A3, Sandero, Kangoo, EcoSport, Commander, BJ30, Hilux, Amarok, Ranger and black taxis with a yellow roof. E near any car walks to the driver's door, opens it and gets in, yanking the driver out if there is one (carjacking). Crimes earn up to five stars on the HUD; patrol cars with sirens chase you, officers get out and fight (from two stars, or if you draw your gun, they shoot), and if they knock you out or box you in you get «TE AGARRÓ LA POLICÍA». Stay out of sight to cool off.
 - **Drifts**: Space (or «Freno» on phones) is the handbrake. Hard turns slide, tyres smoke and leave black marks on dry asphalt; on a wet street the car brakes longer, slides more and throws spray.
 - **Real time and weather of Rosario**: the sun, the night, clouds, rain, wet streets, lightning and thunder follow the real city live (Open-Meteo). The badge under the health bar shows the time, temperature and sky.
 - **Calidad › Ultra (WebGPU)** appears in browsers with WebGPU (desktop Chrome and Edge, Safari 26). It adds global illumination, reflections on the river and on wet streets, temporal anti-aliasing and clouds. It needs a strong graphics card. Picking it reloads the page, and if WebGPU fails the game falls back to High.
@@ -37,7 +39,7 @@ Touch screens get on-screen controls automatically (add `?touch=1` to force them
 
 - **Joystick** (left thumb, wherever it lands): walk; push to the edge to run. In the car it accelerates, brakes, reverses and steers.
 - **Swipe the scene** to look around and **pinch** to zoom.
-- **👊** punches and **⤒** jumps. **Subir / Bajar** appears next to the car.
+- **👊** punches and **⤒** jumps. The gun button above draws the revolver and turns 👊 into **FUEGO**: tap to shoot whoever is in front, hold to aim (drag to move the sights) and let go to fire. **💪 / 👕** takes the shirt off or puts it on. **Subir / Bajar** appears next to the car.
 - **Mapa**, **Hora** and **⛶** (fullscreen in landscape, where the browser allows it) sit beside the minimap.
 - Phones start on the low quality preset; the choice in **Calidad** is remembered.
 
@@ -49,7 +51,7 @@ To regenerate the city locally, run `node src/build.ts rosario` in `tools/worldg
 
 ## Publishing
 
-GitHub Pages serves the root of `gh-pages`. To update the game, run `npm run build -- --base=/la-capital/` from `client/`. In a separate checkout of `gh-pages`, replace `index.html`, `assets/`, `models/` and `textures/` with their counterparts from `client/dist/`. Keep `.nojekyll` and the complete `world/` directory unless publishing newly generated data. Commit and push the updated branch.
+GitHub Pages serves the root of `gh-pages`. To update the game, run `npm run build -- --base=/la-capital/` from `client/`. In a separate checkout of `gh-pages`, replace `index.html`, `assets/`, `models/`, `park/`, `people/` and `textures/` with their counterparts from `client/dist/`. Keep `.nojekyll` and the complete `world/` directory unless publishing newly generated data. Commit and push the updated branch.
 
 ## Optional server
 

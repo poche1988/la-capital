@@ -16,6 +16,7 @@ import { pickPaint, pickTrafficKind, toWorld, VEHICLES } from './kinds'
 import { buildPath, laneOffset, sampleAt } from './pathFollow'
 import { useVehicleHud, drive } from './vehicleStore'
 import { Vehicle } from './Vehicle'
+import { PlayerAtWheel } from './VehicleModel'
 
 /** Ambient traffic kept around the player, and how far cars may drift before they are recycled. */
 const trafficLane = (road: RoadSpot) => Math.max(0, Math.min(road.width/4,road.width/2-1.12,2.4))
@@ -129,7 +130,7 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
     const path = buildPath(home.points)
     const ahead = sampleAt(path, Math.min(path.length, spot.distance + 8))
     const parked = laneOffset(ahead, 2.2)
-    const jeep = add({ kind: 'jeep', paint: VEHICLES.jeep.paints[0]!, x: parked.x, z: parked.z, yaw: parked.yaw, role: 'parked' })
+    const jeep = add({ kind: 'baqueano', paint: VEHICLES.baqueano.paints[0]!, x: parked.x, z: parked.z, yaw: parked.yaw, role: 'parked' })
     fleet.playerCarId = jeep
     const kind = pickTrafficKind(Math.random())
     const lane = trafficLane(home)
@@ -269,6 +270,7 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
       {entries.map((e) => (
         <Vehicle key={e.id} entry={e} patrol={patrol} />
       ))}
+      <PlayerAtWheel />
       <PlayerHeadlights />
       <SirenLights />
     </>

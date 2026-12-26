@@ -17,7 +17,9 @@ export function dent(v:LiveVehicle, x:number,z:number,nx:number,nz:number,impact
   const localX=clamp(dx*cos-dz*sin,w), localZ=clamp(dx*sin+dz*cos,l)
   // Limit accumulated displacement on a single panel even in repeated pileups.
   const crushed=damage.dents.reduce((sum,d)=>sum+d.depth*Math.max(0,1-Math.hypot(d.x-localX,d.z-localZ)/2),0)
-  const depth=Math.min(.05+.58*energy,.7-crushed)
+  // The flanks have a cabin behind them: they give less than the nose and the tail.
+  const flank=Math.abs(nx*cos-nz*sin)>.7
+  const depth=Math.min(.05+.58*energy,(flank?.26:.7)-crushed)
   if(depth<=.01)return false
   damage.dents.push({x:localX,z:localZ,nx:nx*cos-nz*sin,nz:nx*sin+nz*cos,depth})
   damage.severity=Math.min(1,damage.severity+energy)
@@ -41,14 +43,24 @@ export function crush(geometry:BufferGeometry, hit:Dent){
   geometry.computeBoundingSphere()
 }
 
+/** Marks a group whose meshes are body panels too (the door of a real car, which hangs from its own hinge). */
+export const PANELS = { panels: true } as const
+
+function panelsOf(group:Group):Mesh[]{
+  const out=group.children.filter((o):o is Mesh=>o instanceof Mesh)
+  for(const hinge of group.children)
+    for(const door of hinge.children)
+      if(door.userData.panels)out.push(...door.children.filter((o):o is Mesh=>o instanceof Mesh))
+  return out
+}
+
 export function bodyPanels(){
   let applied=0
   const copies=new Map<Mesh,BufferGeometry>()
   return {
     update(group:Group|null,hits:Dent[]){
       if(!group || applied===hits.length)return
-      for(const mesh of group.children){
-        if(!(mesh instanceof Mesh))continue
+      for(const mesh of panelsOf(group)){
         if(!copies.has(mesh)){
           copies.set(mesh,mesh.geometry)
           mesh.geometry=mesh.geometry.clone()

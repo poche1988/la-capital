@@ -48,7 +48,7 @@ try {
     const key = hour + weather
     if (key !== loaded) {
       loaded = key
-      await page.goto(`http://127.0.0.1:${port}/?hora=${hour}&clima=${weather}`)
+      await page.goto(`http://127.0.0.1:${port}/?jugador=logo&hora=${hour}&clima=${weather}`)
       await page.waitForFunction(() => window.__lc?.playerRig?.body, null, { timeout: 120000 })
       await page.waitForSelector('.boot', { state: 'detached', timeout: 90000 })
       await page.addStyleTag({ content: '.hud,.minimap{visibility:hidden!important}' })

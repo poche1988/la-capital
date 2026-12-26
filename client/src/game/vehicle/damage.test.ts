@@ -4,7 +4,7 @@ import { bodyPanels, dent } from './damage'
 import { createLive } from './fleet'
 import { buildPath, passOffset, roadPose } from './pathFollow'
 
-const car=()=>createLive({kind:'litoral',role:'traffic',paint:'#ffffff',id:1,x:0,z:0,yaw:0})
+const car=()=>createLive({kind:'gol',role:'traffic',paint:'#ffffff',id:1,x:0,z:0,yaw:0})
 describe('vehicle impact damage',()=>{
   it('ignores parking taps, scales with energy and debounces sustained contact',()=>{
     const a=car(),b=car()
@@ -14,6 +14,13 @@ describe('vehicle impact damage',()=>{
     dent(b,0,2,0,-1,18)
     expect(a.damage.severity).toBeLessThan(.32)
     expect(b.damage.severity).toBe(1)
+  })
+  it('lets the flanks give less than the nose, so nothing reaches the cabin', () => {
+    const nose = car(), flank = car()
+    dent(nose, 0, 2, 0, -1, 18)
+    dent(flank, 0.8, 0, -1, 0, 18)
+    expect(nose.damage.dents[0]!.depth).toBeGreaterThan(0.5)
+    expect(flank.damage.dents[0]!.depth).toBeLessThan(0.3)
   })
   it('crushes only the struck panel of the affected vehicle and preserves the source',()=>{
     const a=car()
