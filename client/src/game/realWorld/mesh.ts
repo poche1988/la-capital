@@ -154,7 +154,12 @@ export function buildRoadDetails(roads: readonly ChunkRoad[]): { paint: MeshData
       for (const side of [-1, 1] as const) {
         const a = side * half
         const b = side * (half + SIDEWALK_WIDTH)
-        if (!road.motorway) strip(sidewalk, x0, z0, x1, z1, nx, nz, a, b, SIDEWALK_Y, '#d6d4cc', side > 0 ? [0.7, 0.7, 1, 1] : [1, 1, 0.7, 0.7])
+        if (!road.motorway) {
+          const seam = a + side * .19
+          strip(sidewalk, x0, z0, x1, z1, nx, nz, a, seam, SIDEWALK_Y, '#aea79d', [.55,.55,1,1])
+          strip(sidewalk, x0, z0, x1, z1, nx, nz, seam, seam + side*.045, SIDEWALK_Y, '#635e58')
+          strip(sidewalk, x0, z0, x1, z1, nx, nz, seam + side*.045, b, SIDEWALK_Y, '#c7bdaf', [.86,.86,1,1])
+        }
         strip(paint, x0, z0, x1, z1, nx, nz, side * (half - 0.45), side * (half - 0.3), y, '#e9e6dc')
       }
       if (twoWay) {

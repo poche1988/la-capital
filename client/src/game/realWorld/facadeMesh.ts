@@ -1,5 +1,5 @@
 import { Color } from 'three'
-import { ATLAS_COLS, Bay, BAY_WIDTH, cellUV, facadeFinish, FINISH_STRIDE, STOREY_HEIGHT } from './facadeAtlas'
+import { openings, CELL_H, ATLAS_COLS, Bay, BAY_WIDTH, cellUV, facadeFinish, FINISH_STRIDE, STOREY_HEIGHT } from './facadeAtlas'
 import { FACADES, hashString } from './mesh'
 import type { ChunkBuilding } from './types'
 
@@ -29,7 +29,22 @@ function signedArea(pts: readonly (readonly [number, number])[]): number {
  * Walls cut into bays (about 3.5 m wide) and storeys (about 3.2 m high), each bay a quad mapped to one cell of the facade atlas:
  * a door or shop window on the ground floor, windows and balconies above. Deterministic per building id.
  */
-export function buildFacades(buildings: readonly ChunkBuilding[], modules?: { balconies: number[]; shops: number[] }): FacadeMesh {
+export type Details = Record<'Reveal' | 'Garage' | 'Condenser' | 'Tank', number[]>
+
+function tankFits(pts: [number, number][], x: number, z: number) {
+  let inside = false
+  for (let i = 0; i < pts.length; i++) {
+    const [a,b] = pts[i]!
+    const [u,v] = pts[(i+1)%pts.length]!
+    const dx = u-a, dz = v-b
+    const t = Math.min(1,Math.max(0,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz || 1)))
+    if (Math.hypot(x-a-t*dx,z-b-t*dz) < 1.1) return false
+    if ((b>z)!==(v>z) && x < a+dx*(z-b)/dz) inside = !inside
+  }
+  return inside
+}
+
+export function buildFacades(buildings: readonly ChunkBuilding[], modules?: { balconies: number[]; shops: number[]; details?: Details }): FacadeMesh {
   const positions: number[] = []
   const colors: number[] = []
   const uvs: number[] = []
@@ -48,6 +63,12 @@ export function buildFacades(buildings: readonly ChunkBuilding[], modules?: { ba
     const storeyH = b.height / storeys
     const retail = (seed >>> 5) % 3 === 0
     const balconies = (seed >>> 9) % 2 === 0
+    const kit = modules?.details
+    if (kit && b.height >= 11 && seed % 3) {
+      const x = pts.reduce((sum,p)=>sum+p[0],0)/pts.length
+      const z = pts.reduce((sum,p)=>sum+p[1],0)/pts.length
+      if (tankFits(pts,x,z)) kit.Tank.push(x,b.height+.16,z,0,1,1)
+    }
     const flip = signedArea(pts) > 0 // keeps the texture reading left-to-right from outside
     const doorEdge = (seed >>> 3) % pts.length
     const finish = facadeFinish(seed, storeys) * FINISH_STRIDE
@@ -92,6 +113,21 @@ export function buildFacades(buildings: readonly ChunkBuilding[], modules?: { ba
             const sign = flip ? -1 : 1
             target.push((ax + bx) / 2, s * storeyH, (az + bz) / 2,
               Math.atan2(sign * (az - bz), sign * (bx - ax)), length / bayCount, storeyH / STOREY_HEIGHT)
+          }
+          const width = length / bayCount
+          if (kit && width >= 2.4 && row === Bay.Window) {
+            const sign = flip ? -1 : 1
+            const yaw = Math.atan2(sign*(az-bz),sign*(bx-ax))
+            const x = (ax+bx)/2, z = (az+bz)/2
+            if (!s && storeys <= 2 && e === doorEdge && k === doorBay-1 && width >= 3) {
+              kit.Garage.push(x,0,z,yaw,width,storeyH/STOREY_HEIGHT)
+            } else {
+              const [w,h] = openings[col]!
+              kit.Reveal.push(x,(s+.5+4/CELL_H-h/2)*storeyH,z,yaw,w*width,h*storeyH)
+              if (s && width >= 3.3 && (seed+k+s)%4 === 0) {
+                kit.Condenser.push(x+Math.cos(yaw)*width*.35,(s+.23)*storeyH,z-Math.sin(yaw)*width*.35,yaw,1,1)
+              }
+            }
           }
           const uv = cellUV(row === Bay.Shop ? (col + k * 3 + e) % ATLAS_COLS : col, row)
           const [ul, ur] = flip ? [uv.u1, uv.u0] : [uv.u0, uv.u1]

@@ -1,3 +1,4 @@
+import { newDamage } from './damage'
 import { create } from 'zustand'
 import { createCar, type CarState } from './dynamics'
 import { VEHICLES, type VehicleKind, type VehicleSpec } from './kinds'
@@ -33,6 +34,7 @@ export interface LiveVehicle {
   y: number
   z: number
   readonly car: CarState
+  readonly damage: ReturnType<typeof newDamage>
   /** 0 closed … 1 open; the door eases towards doorTarget. */
   door: number
   doorTarget: number
@@ -94,6 +96,7 @@ export function createLive(e: FleetEntry, roll = Math.random()): LiveVehicle {
     y: 0.05,
     z: e.z,
     car: createCar(e.yaw),
+    damage: newDamage(),
     door: 0,
     doorTarget: 0,
     hold: false,

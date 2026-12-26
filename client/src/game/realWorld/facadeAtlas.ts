@@ -42,3 +42,6 @@ export function facadeFinish(seed: number, storeys: number): FinishType {
   if (storeys >= 7) return pick < 18 ? Finish.Concrete : pick < 28 ? Finish.Brick : Finish.Plaster
   return pick < 15 ? Finish.Brick : pick < 24 ? Finish.Concrete : Finish.Plaster
 }
+
+/** Width and height of the opening as fractions of the bay. */
+export const openings = [[0.42,0.58],[0.36,0.64],[0.4,0.6],[0.5,0.5],[0.34,0.66],[0.44,0.52],[0.38,0.62],[0.46,0.56]] as const

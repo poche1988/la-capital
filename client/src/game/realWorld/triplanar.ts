@@ -87,7 +87,14 @@ export function makeTriplanarMaterial(o: TriplanarOptions): MeshStandardMaterial
           return texture2D(t, p.zy * tpScale) * w.x + texture2D(t, p.xz * tpScale) * w.y + texture2D(t, p.xy * tpScale) * w.z;
         }`,
       )
-      .replace('#include <map_fragment>', 'diffuseColor.rgb *= tpSample(tpDiff, vTpPos, tpWeights(vTpNrm)).rgb * tpBright * (1.0 - 0.35 * tpWet);')
+      .replace('#include <map_fragment>', o.name === 'aerial_grass_rock' ?
+        `vec2 field = vTpPos.xz * tpScale;
+         vec3 fine = texture2D(tpDiff,field).rgb;
+         vec3 broad = texture2D(tpDiff,mat2(.14,.23,-.23,.14)*field).rgb;
+         float variation = sin(.19*vTpPos.x + sin(.21*vTpPos.z))*sin(.135*vTpPos.z);
+         diffuseColor.rgb *= mix(fine,broad,.32+.13*variation)*tpBright*(1.-.35*tpWet)
+           *mix(vec3(.63,.86,.76),vec3(.96,1.,.97),.5+.5*variation);`
+        : 'diffuseColor.rgb *= tpSample(tpDiff, vTpPos, tpWeights(vTpNrm)).rgb * tpBright * (1.0 - 0.35 * tpWet);')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(clamp(roughness * tpSample(tpRough, vTpPos, tpWeights(vTpNrm)).g, 0.32, 1.0), 0.12, tpWet * 0.85);')
       .replace(
         '#include <normal_fragment_maps>',

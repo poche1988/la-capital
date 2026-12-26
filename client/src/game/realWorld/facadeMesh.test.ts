@@ -14,6 +14,18 @@ describe('buildFacades', () => {
     expect(Math.min(...f.uvs)).toBeGreaterThanOrEqual(0)
     expect(Math.max(...f.uvs)).toBeLessThanOrEqual(1)
   })
+  it('keeps tanks off pitched roofs, narrow lots and concave courtyards', () => {
+    const details = { Tank: [] as number[], Reveal: [] as number[], Garage: [] as number[], Condenser: [] as number[] }
+    const modules = { details, balconies: [] as number[], shops: [] as number[] }
+    const high = Array.from({ length: 16 }, (_, i) => ({ ...house, height: 15, id: 'block'+i }))
+    buildFacades([house, ...high.map(b=>({...b, footprint: [0,0,12,0,12,2,2,2,2,12,0,12]})),
+      ...high.map(b=>({...b, footprint: [0,0,1,0,1,10,0,10]}))], modules)
+    expect(details.Tank).toHaveLength(0)
+    buildFacades(high, modules)
+    expect(details.Tank.length).toBeGreaterThan(0)
+    expect(details.Tank.slice(0,3)).toEqual([7,15.16,3.5])
+    for (const rows of Object.values(details)) expect(rows.length % 6).toBe(0)
+  })
   it('is deterministic and covers the full height', () => {
     const a = buildFacades([house])
     const b = buildFacades([house])

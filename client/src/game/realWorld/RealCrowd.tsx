@@ -1,4 +1,5 @@
 import { useHumans, walkerMaterial } from '../player/humans'
+import { streetPeople } from '../vehicle/yield'
 import { playerRig } from '../player/rig'
 import { useQualitySettings } from '../quality/quality'
 import { useGLTF } from '@react-three/drei'
@@ -10,12 +11,12 @@ import type { Faction } from '../npc/population'
 import { combat, type Club, type NearbyPed } from '../combat/combat'
 import { createRng, pick, range, deriveSeed } from '../world/rng'
 import { pingPong } from './paths'
-import { isPedestrianRoute } from './pedestrianRoutes'
+import { footprintIndex } from './streetFurniture'
+import { streetIndex, walks } from './pedestrianRoutes'
 import { STADIUM_CLUB } from './stadiums'
 import type { ChunkData, StadiumInfo } from './types'
 
-const MAX_NPCS = 700
-const SIDEWALK_OFFSET = 1.2
+const MAX_NPCS = 1200
 /** Assumption (see docs/GAME_DESIGN.md): fans cluster near their ground; elsewhere few citizens wear colours. */
 const FAN_SHARE_NEAR_STADIUM = 0.6
 const FAN_SHARE_ELSEWHERE = 0.1
@@ -35,7 +36,8 @@ interface Walker {
   readonly points: readonly number[]
   readonly speed: number
   readonly offset: number
-  readonly side: 1 | -1
+  readonly female: boolean
+  readonly build: number
   readonly shirt: string
   readonly legs: string
   readonly skin: string
@@ -43,8 +45,8 @@ interface Walker {
   readonly club: Club | null
 }
 
-function walkersForChunk(chunk: ChunkData, stadiums: readonly StadiumInfo[], seed: number): Walker[] {
-  const roads = chunk.roads.filter(isPedestrianRoute)
+function walkersForChunk(chunk: ChunkData, stadiums: readonly StadiumInfo[], seed: number, clear: (x:number,z:number)=>boolean): Walker[] {
+  const roads = walks(chunk.roads,clear)
   if (roads.length === 0) return []
   const rng = createRng(deriveSeed(seed, chunk.cx * 7919 + chunk.cz * 104729 + 17))
   const centre = { x: (chunk.cx + 0.5) * 250, z: (chunk.cz + 0.5) * 250 }
@@ -55,10 +57,19 @@ function walkersForChunk(chunk: ChunkData, stadiums: readonly StadiumInfo[], see
     if (STADIUM_CLUB[s.id] && d < nearestDist) [nearest, nearestDist] = [s, d]
   }
   const fanShare = nearestDist < NEAR_STADIUM ? FAN_SHARE_NEAR_STADIUM : FAN_SHARE_ELSEWHERE
-  const count = Math.min(14, 2 + Math.floor(chunk.buildings.length / 2))
+  const count = Math.min(46, 14 + Math.floor(chunk.buildings.length / 2), roads.length * 3)
   const out: Walker[] = []
   for (let i = 0; i < count; i++) {
-    const road = roads[Math.floor(rng() * roads.length)] ?? roads[0]
+    const j = i % roads.length
+    if (!j) {
+      for (let k=roads.length-1;k>0;k--) {
+        const ix=Math.floor(rng()*(k+1))
+        const tmp=roads[k]!
+        roads[k]=roads[ix]!
+        roads[ix]=tmp
+      }
+    }
+    const road = roads[j]
     if (!road) continue
     let look: { shirt: string; legs: string } = { shirt: pick(rng, SHIRTS), legs: pick(rng, PANTS) }
     let club: Club | null = null
@@ -70,10 +81,11 @@ function walkersForChunk(chunk: ChunkData, stadiums: readonly StadiumInfo[], see
     }
     out.push({
       id: `${chunk.id}#${i}`,
-      points: road.points,
+      points: road,
       speed: range(rng, 1.1, 1.8),
       offset: range(rng, 0, 600),
-      side: rng() < 0.5 ? 1 : -1,
+      female: rng() < .5,
+      build: range(rng, .86, 1.23),
       ...look,
       skin: pick(rng, SKIN),
       height: range(rng, 0.92, 1.08),
@@ -83,6 +95,8 @@ function walkersForChunk(chunk: ChunkData, stadiums: readonly StadiumInfo[], see
   return out
 }
 
+const second = import.meta.env.BASE_URL + 'park/stride_female.glb'
+useGLTF.preload(second, false, true)
 const strideUrl = import.meta.env.BASE_URL + 'park/stride.glb'
 useGLTF.preload(strideUrl, false, true)
 const strideLength = 1.45
@@ -99,6 +113,8 @@ function publish(i: number, w: Walker, x: number, z: number, heading: number, ph
   rec.z = z
   rec.heading = heading
   rec.phase = phase
+  rec.female = w.female
+  rec.build = w.build
   rec.scale = 0.93 * w.height
   rec.shirt = w.shirt
   rec.club = w.club
@@ -121,32 +137,41 @@ export function RealCrowd({
   seed: number
 }) {
   const { fogFar } = useQualitySettings()
-  const people = useHumans(fogFar <= 160 ? 2 : fogFar <= 200 ? 5 : 8, true)
+  const size = fogFar <= 160 ? 2 : fogFar <= 200 ? 4 : 6
+  const men = useHumans(size, true)
+  const women = useHumans(size, true, true)
   const walkers = useMemo(
-    () => chunks.flatMap((c) => walkersForChunk(c, stadiums, seed)).slice(0, MAX_NPCS),
+    () => {
+      const streets = new Map(chunks.flatMap(c=>c.roads).map(r=>[r.id,r]))
+      const offRoad = streetIndex([...streets.values()])
+      const occupied = footprintIndex(chunks.flatMap(c=>c.buildings))
+      const clear = (x:number,z:number)=>offRoad(x,z) && !occupied(x,z)
+      return chunks.flatMap(c=>walkersForChunk(c, stadiums, seed, clear)).slice(0, MAX_NPCS)
+    },
     [chunks, stadiums, seed],
   )
-  const { nodes } = useGLTF(strideUrl, false, true)
-  const batches = useMemo(() => {
+  const male = useGLTF(strideUrl, false, true)
+  const female = useGLTF(second, false, true)
+  const batches = useMemo(() => [male, female].flatMap(({ nodes }) => {
     const material = walkerMaterial((nodes.Stride0 as Mesh<BufferGeometry, MeshStandardMaterial>).material)
     return Array.from({ length: 8 }, (_, i) => {
       const batch = new InstancedMesh((nodes['Stride' + i] as Mesh).geometry, material, MAX_NPCS)
       batch.frustumCulled = false
       batch.castShadow = true
       batch.count = 0
-      // Compile with instance colour even when the first frame has no pedestrians.
       batch.setColorAt(0, tint)
       return batch
     })
-  }, [nodes])
+  }), [male, female])
   useDisposeOnUnmount(batches, (list) => {
     list[0]?.material.dispose()
+    list[8]?.material.dispose()
     list.forEach((batch) => batch.dispose())
   })
 
   useFrame(({ clock, camera }) => {
     view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    let used = 0
+    let usedM = 0, usedF = 0, trafficCount = 0
     let near = 0
     const now = performance.now()
     for (const batch of batches) batch.count = 0
@@ -158,30 +183,38 @@ export function RealCrowd({
         combat.removed.delete(w.id)
       }
       const s = w.offset + clock.elapsedTime * w.speed
-      const p = pingPong(w.points, s, SIDEWALK_OFFSET * w.side)
+      const p = pingPong(w.points, s, 0)
       const distance = Math.hypot(playerRig.position.x - p.x, playerRig.position.z - p.z)
       if (distance > fogFar * 1.15) continue
+      const record = (streetPeople[trafficCount++] ??= { x:0,z:0 })
+      record.x=p.x
+      record.z=p.z
       if (distance < NEARBY) publish(near++, w, p.x, p.z, p.heading, (s / strideLength) % 1)
       // Keep nearby offscreen shadow casters, skip distant walkers outside the view.
       bounds.center.set(p.x, 1, p.z)
       if (distance > 32 && !view.intersectsSphere(bounds)) continue
       const phase = (s / strideLength) % 1
-      const person = distance < 26 ? people[used] : undefined
+      const person = distance < 26 ? (w.female ? women[usedF] : men[usedM]) : undefined
       if (person) {
-        used++
+        if (w.female) usedF++
+        else usedM++
         person.walk(p.x, p.z, p.heading, 0.93 * w.height, w.shirt, phase)
+        person.model.scale.x *= w.build
+        person.model.scale.z *= w.build
         continue
       }
-      const batch = batches[Math.round(phase * batches.length) % batches.length]!
+      const batch = batches[(w.female ? 8 : 0) + Math.round(phase * 8) % 8]!
       dummy.position.set(p.x, 0.07, p.z)
       dummy.rotation.y = p.heading
-      dummy.scale.setScalar(0.93 * w.height)
+      dummy.scale.set(w.build, 1, w.build).multiplyScalar(0.93 * w.height)
       dummy.updateMatrix()
       batch.setMatrixAt(batch.count, dummy.matrix)
       batch.setColorAt(batch.count++, tint.set(w.shirt))
     }
     combat.nearby.length = near
-    for (let i = used; i < people.length; i++) people[i]!.hide()
+    streetPeople.length = trafficCount
+    for (let i = usedM; i < men.length; i++) men[i]!.hide()
+    for (let i = usedF; i < women.length; i++) women[i]!.hide()
     for (const batch of batches) {
       batch.visible = batch.count > 0
       if (!batch.visible) continue
@@ -192,7 +225,7 @@ export function RealCrowd({
 
   return (
     <>
-      {people.map((p) => (
+      {[...men,...women].map((p) => (
         <primitive key={p.model.uuid} object={p.model} />
       ))}
       {batches.map((batch) => (

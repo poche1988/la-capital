@@ -1,3 +1,4 @@
+import { StreetSolids, type Post } from './StreetSolids'
 import { applyPark, parkChunk, inPark } from './parkRules'
 import { Park } from './Park'
 import { Grove } from './Grove'
@@ -15,7 +16,7 @@ import { playerRig } from '../player/rig'
 import { useQualitySettings } from '../quality/quality'
 import { Instances } from '../world/Instances'
 import { makeTriplanarMaterial } from './triplanar'
-import { fetchChunk } from './chunkStore'
+import { fetchChunk, loadedChunks } from './chunkStore'
 import { buildAreas } from './areas'
 import { buildTrees, nearRoad } from './trees'
 import { type MeshData } from './mesh'
@@ -70,7 +71,12 @@ const ChunkMesh = memo(function ChunkMesh({ chunk, exclusions, chunkSize, bounda
   useEffect(() => {
     let alive = true
     let made: ReturnType<typeof wrap> | null = null
-    void requestChunkBuild(chunk, { chunkSize, exclusions, ...(boundary ? { boundary } : {}) }).then((b) => {
+    const roads = new Map(chunk.roads.map(r=>[r.id,r]))
+    for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) {
+      const other = loadedChunks.get((chunk.cx+i)+'_'+(chunk.cz+j))
+      if(other) for(const road of applyPark(other).roads) if(!roads.has(road.id)) roads.set(road.id,road)
+    }
+    void requestChunkBuild(chunk, { chunkSize, exclusions, adjacentRoads:[...roads.values()], ...(boundary ? { boundary } : {}) }).then((b) => {
       if (!alive) return
       made = wrap(b)
       setBuilt(made)
@@ -86,7 +92,7 @@ const ChunkMesh = memo(function ChunkMesh({ chunk, exclusions, chunkSize, bounda
     <>
       {hasBuildings && (
         <>
-          <Frontages balconies={built.balconies} shops={built.shops} />
+          <Frontages details={built.details} balconies={built.balconies} shops={built.shops} />
           <mesh geometry={built.facades} material={materials.facade} castShadow receiveShadow />
           <mesh geometry={built.roofs} material={materials.roof} castShadow receiveShadow />
         </>
@@ -108,6 +114,7 @@ const paintMaterial = new MeshLambertMaterial({ vertexColors: true, side: 2, pol
 function wrap(b: BuiltChunk) {
   return {
     balconies: b.balconies,
+    details: b.details,
     shops: b.shops,
     facades: toBufferGeometry(b.facades),
     roofs: toBufferGeometry(b.roofs),
@@ -124,7 +131,11 @@ function Terrain({ chunks, chunkSize }: { chunks: readonly ChunkData[]; chunkSiz
     const areas = new Map<string, ChunkData['areas'][number]>()
     for (const c of chunks) for (const a of c.areas) areas.set(a.id, a)
     const list = [...areas.values()]
-    return { land: toGeometry(buildAreas(list, false)), water: toGeometry(buildAreas(list, true)), trees: buildTrees(chunks, chunkSize), furniture: buildFurniture(chunks) }
+    const trees = buildTrees(chunks, chunkSize)
+    const furniture = buildFurniture(chunks)
+    const posts = [...trees.trunks,...furniture.trunks,...furniture.poles].map(({position,scale}): Post=>
+      [position[0],position[2],Math.max(.11,scale[0]/2),scale[1]])
+    return { land: toGeometry(buildAreas(list, false)), water: toGeometry(buildAreas(list, true)), trees, furniture, posts }
   }, [chunks, chunkSize])
   useDisposeOnUnmount(built, (b) => [b.land, b.water].forEach((g) => g.dispose()))
   return (
@@ -133,6 +144,7 @@ function Terrain({ chunks, chunkSize }: { chunks: readonly ChunkData[]; chunkSiz
         <primitive object={materials.grass} attach="material" />
       </mesh>
       <mesh geometry={built.water} material={waterMaterial()} receiveShadow />
+      <StreetSolids posts={built.posts} />
       <Grove trees={built.trees} />
       <Instances items={built.furniture.poles} castShadow>
         <cylinderGeometry args={[0.5, 0.6, 1, 8]} />
@@ -232,12 +244,14 @@ function Stadiums({ index, chunks }: { index: WorldIndex; chunks: readonly Chunk
       trunks: all.flatMap((v) => v.trunks),
       crowns: all.flatMap((v) => v.crowns),
       cones: all.flatMap((v) => v.cones),
+      posts: all.flatMap(v=>[...v.trunks,...v.palmTrunks].map(({position,scale}):Post=>[position[0],position[2],scale[0]*.5,scale[1]])),
       palmTrunks: all.flatMap((v) => v.palmTrunks),
       fronds: all.flatMap((v) => v.fronds),
     }
   }, [models, chunks, index.chunkSize])
   return (
     <>
+      <StreetSolids posts={green.posts} />
       <Grove trees={green} />
       <Instances items={green.palmTrunks} castShadow>
         <cylinderGeometry args={[0.4, 0.55, 1, 6]} />
@@ -307,8 +321,9 @@ export function RealWorld({ index, onChunks }: { index: WorldIndex; onChunks?: (
       void Promise.all(ids.map(fetchChunk)).then((loaded) => {
         if (current !== key) return
         const next = loaded.filter((c): c is ChunkData => c !== null)
-        setChunks(next.map(applyPark))
-        onChunks?.(next)
+        const mapped = next.map(applyPark)
+        setChunks(mapped)
+        onChunks?.(mapped)
       })
     }
     refresh()

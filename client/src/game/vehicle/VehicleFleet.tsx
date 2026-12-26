@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import { Object3D, type PointLight, type SpotLight } from 'three'
 import { consumeInteract } from '../input/input'
+import { useQualitySettings } from '../quality/quality'
 import { playerRig } from '../player/rig'
 import { combat } from '../combat/combat'
 import { nightUniform } from '../timeOfDay'
@@ -17,7 +18,7 @@ import { useVehicleHud, drive } from './vehicleStore'
 import { Vehicle } from './Vehicle'
 
 /** Ambient traffic kept around the player, and how far cars may drift before they are recycled. */
-const TRAFFIC = 6
+const trafficLane = (road: RoadSpot) => Math.max(0, Math.min(road.width/4,road.width/2-1.12,2.4))
 const KEEP_RADIUS = 230
 const SPAWN_MIN = 55
 const SPAWN_MAX = 120
@@ -114,6 +115,8 @@ function SirenLights() {
  * player, sends patrol cars by wanted level, and arrests the player when the police catch them.
  */
 export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: RoadSpot; spawn: readonly number[] }) {
+  const { fogFar } = useQualitySettings()
+  const trafficLimit = fogFar <= 160 ? 12 : fogFar <= 200 ? 20 : 28
   const entries = useFleet((s) => s.entries)
   const pending = useRef(false)
   const clock = useRef({ traffic: 0, police: 0, bust: 0 })
@@ -129,7 +132,10 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
     const jeep = add({ kind: 'jeep', paint: VEHICLES.jeep.paints[0]!, x: parked.x, z: parked.z, yaw: parked.yaw, role: 'parked' })
     fleet.playerCarId = jeep
     const kind = pickTrafficKind(Math.random())
-    const first = add({ kind, paint: pickPaint(VEHICLES[kind], Math.random()), x: home.x, z: home.z, yaw: 0, role: 'traffic', route: { points: home.points, start: home.vertex * 10, lane: 2, speed: 9 } })
+    const lane = trafficLane(home)
+    const start = spot.distance > 18 ? spot.distance-16 : Math.min(path.length,spot.distance+26)
+    const initial = laneOffset(sampleAt(path,start),lane)
+    const first = add({ kind, paint: pickPaint(VEHICLES[kind], Math.random()), x: initial.x, z: initial.z, yaw: initial.yaw, role: 'traffic', route: { points: home.points, start, lane, speed: 9 } })
     return () => {
       remove(jeep)
       remove(first)
@@ -156,7 +162,7 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
 
     // ---- Traffic around the player ----
     clock.current.traffic += dt
-    if (clock.current.traffic > 1.5) {
+    if (clock.current.traffic > .38) {
       clock.current.traffic = 0
       let traffic = 0
       for (const v of fleet.live.values()) {
@@ -164,16 +170,16 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
         if (far && v.occupant !== 'player' && boarding.carId !== v.id) remove(v.id)
         else if (v.role === 'traffic') traffic++
       }
-      if (traffic < TRAFFIC && !pending.current) {
+      if (traffic < trafficLimit && !pending.current) {
         const a = Math.random() * Math.PI * 2
         const r = SPAWN_MIN + Math.random() * (SPAWN_MAX - SPAWN_MIN)
         pending.current = true
         void findRoadNear(index, px + Math.sin(a) * r, pz + Math.cos(a) * r, 40)
           .then((road) => {
             if (!road) return
-            const lane = 2
+            const lane = trafficLane(road)
             const at = placeOnRoad(road, road.x, road.z, lane)
-            if (!clearOf(at.x, at.z, 14)) return
+            if (!clearOf(at.x, at.z, 10) || Math.hypot(at.x-px,at.z-pz)<35) return
             const kind = pickTrafficKind(Math.random())
             add({ kind, paint: pickPaint(VEHICLES[kind], Math.random()), x: at.x, z: at.z, yaw: at.yaw, role: 'traffic', route: { points: road.points, start: at.distance, lane, speed: 7 + Math.random() * 4 } })
           })

@@ -96,11 +96,13 @@ function turnTowards(a: Actor, yaw: number, dt: number, rate = 12): void {
 export function StreetFights() {
   const { world, rapier } = useRapier()
   const humans = useHumans(ACTORS, true)
+  const women = useHumans(ACTORS, true, true)
   const slots = useRef<(Actor | null)[]>(Array.from({ length: ACTORS }, () => null))
   const brawlClock = useRef(0)
   const hud = useRef({ health: 100, banner: '' })
 
   useEffect(() => {
+    women.forEach(h => h.hide())
     humans.forEach((h) => h.hide())
     const current = slots.current
     return () => {
@@ -108,7 +110,7 @@ export function StreetFights() {
       current.fill(null)
       combat.removed.clear()
     }
-  }, [humans])
+  }, [humans, women])
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05)
@@ -168,11 +170,11 @@ export function StreetFights() {
         release(old, old.mode === 'down' ? RESPAWN_AFTER : 20)
         free = slots.current.indexOf(null)
       }
-      const human = humans[free]!
+      const human = (ped.female ? women : humans)[free]!
       human.dress(ped.shirt)
       human.model.position.set(ped.x, GROUND_Y, ped.z)
       human.model.rotation.set(0, ped.heading, 0)
-      human.model.scale.setScalar(ped.scale)
+      human.model.scale.set(ped.build ?? 1, 1, ped.build ?? 1).multiplyScalar(ped.scale)
       human.model.visible = true
       human.pose('Walk_Loop', ped.phase)
       const a: Actor = {
@@ -468,7 +470,7 @@ export function StreetFights() {
 
   return (
     <>
-      {humans.map((h) => (
+      {[...humans,...women].map((h) => (
         <primitive key={h.model.uuid} object={h.model} />
       ))}
     </>

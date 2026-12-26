@@ -1,3 +1,4 @@
+import { dent } from './damage'
 import { useFrame } from '@react-three/fiber'
 import { CuboidCollider, RigidBody, useRapier, type RapierCollider, type RapierRigidBody } from '@react-three/rapier'
 import { useEffect, useMemo, useRef } from 'react'
@@ -10,8 +11,9 @@ import { sfx } from '../audio/sfx'
 import { applyCar, useCarParts } from './carParts'
 import { forward, stepCar, travelYaw } from './dynamics'
 import { boarding, createLive, fleet, type FleetEntry, type LiveVehicle } from './fleet'
-import { laneOffset, pingPong, sampleAt } from './pathFollow'
+import { passOffset, pingPong, roadPose } from './pathFollow'
 import { drive } from './vehicleStore'
+import { blockedStep, pedestrianGap, streetPeople } from './yield'
 import { VehicleModel } from './VehicleModel'
 
 const GRAVITY = 26
@@ -30,7 +32,8 @@ function aheadInLane(v: LiveVehicle, yaw: number, x: number, z: number, halfWidt
 
 /** Seconds a traffic car waits behind a stopped car before overtaking it on the other side of the street. */
 const PASS_AFTER = 3
-const PASS_TIME = 5
+const PASS_TIME = 6
+const vehicles = new Map<number, LiveVehicle>()
 
 /**
  * One vehicle. The role decides who drives it this frame: the player (keys, through the shared dynamics), a traffic
@@ -50,9 +53,12 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
 
   useEffect(() => {
     fleet.live.set(live.id, live)
+    const handle = colliderRef.current?.handle
+    if(handle !== undefined) vehicles.set(handle,live)
     const c = createPlayerController(world)
     controller.current = c
     return () => {
+      if(handle !== undefined) vehicles.delete(handle)
       fleet.live.delete(live.id)
       world.removeCharacterController(c)
       controller.current = null
@@ -68,12 +74,37 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
     const s = live.car
     live.door += (live.doorTarget - live.door) * (1 - Math.exp(-9 * dt))
 
+    live.damage.cooldown = Math.max(0,live.damage.cooldown-dt)
+    const resolveImpact = (vx:number,vz:number) => {
+      for(let i=0;i<cc.numComputedCollisions();i++){
+        const hit=cc.computedCollision(i)
+        if(!hit || Math.abs(hit.normal1.y)>.55)continue
+        const other=hit.collider ? vehicles.get(hit.collider.handle) : undefined
+        const {x:nx,z:nz}=hit.normal1
+        const ox=other ? Math.sin(other.car.yaw)*other.car.speed : 0
+        const oz=other ? Math.cos(other.car.yaw)*other.car.speed : 0
+        const closing=(ox-vx)*nx+(oz-vz)*nz
+        if(closing<=0)continue
+        const {x,z}=hit.witness1
+        const force=closing*(other && other.occupant !== 'none' ? .78 : 1)
+        const damaged=dent(live,x,z,nx,nz,force)
+        const damagedOther=other && dent(other,x,z,-nx,-nz,force)
+        if(damaged || damagedOther){
+          sfx.carHit(Math.min(16,force*.7))
+          if(live.role==='player')combat.shake=Math.max(combat.shake,Math.min(.4,force*.019))
+          if(other){
+            other.car.speed*=.35
+          }
+        }
+      }
+    }
+    const groups = [streetPeople, combat.actors, combat.downed]
+    const [width,,length] = spec.collider.halfExtents
     // ---- Traffic: follow the street, unless something is in the way or somebody is getting in ----
     if (live.role === 'traffic' && live.path && live.occupant === 'npc') {
       const p = live.path
-      const { distance, forward: ahead } = pingPong(live.travelled, p.length)
-      const raw = sampleAt(p, distance)
-      const along = ahead ? raw : { ...raw, yaw: raw.yaw + Math.PI }
+      const { distance } = pingPong(live.travelled, p.length)
+      const remaining = Math.min(distance,p.length-distance)
       // Gap to whatever is ahead in the lane, bumper to bumper: the player, or another vehicle.
       const myHalf = spec.collider.halfExtents[2]
       let gap = aheadInLane(live, s.yaw, playerRig.position.x, playerRig.position.z, 1.6) - myHalf - 0.5
@@ -85,21 +116,55 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
       }
       // Ease to a stop about two metres behind; overtake a car that is parked or abandoned in the lane.
       live.stuck = gap < 6 && stoppedAhead ? live.stuck + dt : 0
-      if (live.stuck > PASS_AFTER) {
+      if (live.stuck > PASS_AFTER && remaining > 15 && live.lane>1.25 && live.reversing<=0 &&
+          !Array.from(fleet.live.values()).some(o=>o!==live && o.role==='traffic' &&
+            Math.cos(o.car.yaw-s.yaw)<0 && aheadInLane(live,s.yaw,o.x,o.z,5)<42)) {
         live.reversing = PASS_TIME
         live.stuck = 0
       }
       const passing = live.reversing > 0
       if (passing) live.reversing -= dt
-      if (passing) gap = Infinity
-      const target = live.hold ? 0 : Math.max(0, Math.min(live.cruise, (gap - 2) * 1.3))
+      if (passing && stoppedAhead) gap = Infinity
+      gap = Math.min(gap, pedestrianGap(live, s.yaw, width, length, groups),
+        aheadInLane(live, s.yaw, playerRig.position.x, playerRig.position.z, 1.6) - myHalf - .5)
+      const speedLimit = live.cruise*(1-live.damage.severity*.84)
+      const target = live.hold ? 0 : Math.max(0, Math.min(speedLimit, 2+Math.max(0,remaining-live.lane)*.85, (gap - 2) * 1.3))
       if (target < 1 && s.speed > 4 && Math.random() < dt * 0.8) sfx.horn(Math.hypot(live.x - playerRig.position.x, live.z - playerRig.position.z))
       s.speed += Math.sign(target - s.speed) * Math.min(Math.abs(target - s.speed), (target < s.speed ? 16 : 4) * dt)
-      live.travelled += s.speed * dt
+
       // Overtaking: swing out across the centre line.
-      live.laneNow += ((passing ? -live.lane * 0.8 : live.lane) - live.laneNow) * (1 - Math.exp(-1.5 * dt))
-      const pos = laneOffset(along, live.laneNow)
-      s.yaw += wrap(along.yaw - s.yaw) * (1 - Math.exp(-6 * dt))
+      const lane = passOffset(live.lane,PASS_TIME-live.reversing)
+      const desired = roadPose(p,live.travelled,lane)
+      // Bound sideways travel at sharp vertices and U-turns instead of snapping across the road.
+      const dx = desired.x-live.x, dz = desired.z-live.z
+      const fraction = Math.min(1, (s.speed+3)*dt / Math.max(.001, Math.hypot(dx,dz)))
+      const pos = {x:live.x+dx*fraction, z:live.z+dz*fraction}
+      const tangent = Math.atan2(dx,dz)
+      const heading = Math.hypot(dx,dz)>.03 ? tangent : desired.yaw
+      const turn = Math.max(-1.55,Math.min(1.55,wrap(heading-s.yaw)*6))
+      const yaw = s.yaw + turn*dt
+      s.steer += (Math.atan2(turn*spec.config.wheelBase,Math.max(4,s.speed))-s.steer)*(1-Math.exp(-7*dt))
+      s.roll += (turn*s.speed*.009-s.roll)*(1-Math.exp(-5*dt))
+      if (blockedStep(live,pos,yaw,width,length,groups)) {
+        s.speed = 0
+        pos.x = live.x
+        pos.z = live.z
+      } else {
+        const mx=pos.x-live.x,mz=pos.z-live.z
+        const step=Math.hypot(mx,mz)
+        cc.computeColliderMovement(collider,{x:mx,y:0,z:mz},rapier.QueryFilterFlags.EXCLUDE_DYNAMIC)
+        const moved=cc.computedMovement()
+        // Route correction is not kinetic energy. Use the pre-contact speed along the
+        // direction of travel even when a slow frame leaves the route ahead of the car.
+        if(step>.0001)resolveImpact(mx*s.speed/step,mz*s.speed/step)
+        pos.x=live.x+moved.x
+        pos.z=live.z+moved.z
+        const progress=step>.0001 ? Math.min(1,Math.hypot(moved.x,moved.z)/step) : 1
+        if(progress<.85) s.speed*=progress
+        live.travelled += s.speed * dt * fraction * progress
+        live.laneNow = lane
+        s.yaw = yaw
+      }
       s.wheelSpin += (s.speed * dt) / spec.wheelRadius
       live.x = pos.x
       live.z = pos.z
@@ -120,6 +185,8 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
         s.speed *= Math.exp(-k * dt)
       }
       stepCar(s, controls, spec.config, dt)
+      const limit=spec.config.maxSpeed*(1-.86*live.damage.severity)
+      s.speed=Math.min(limit,Math.max(-limit,s.speed))
       if (driving) {
         s.speed *= drive.bump
         drive.bump = 1
@@ -127,17 +194,17 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
       const p = body.translation()
       const [fx, fz] = forward(travelYaw(s))
       const desired = { x: fx * s.speed * dt, y: vy.current * dt, z: fz * s.speed * dt }
+      if (!driving && blockedStep(p, {x:p.x+desired.x,z:p.z+desired.z}, s.yaw, width, length, groups)) {
+        desired.x = desired.z = s.speed = 0
+      }
       vy.current -= GRAVITY * dt
       cc.computeColliderMovement(collider, desired, rapier.QueryFilterFlags.EXCLUDE_DYNAMIC)
+      if(dt>0)resolveImpact(desired.x/dt,desired.z/dt)
       const move = cc.computedMovement()
       const planned = Math.hypot(desired.x, desired.z)
       if (planned > 1e-4) {
         const ratio = Math.min(1, Math.hypot(move.x, move.z) / planned)
         if (ratio < 0.85) {
-          if (Math.abs(s.speed) > 8 && (driving || live.role === 'police')) {
-            sfx.carHit(s.speed * 0.6)
-            if (driving) combat.shake = Math.max(combat.shake, 0.2)
-          }
           s.speed *= 0.35 + 0.65 * ratio // hit something: lose speed
           s.slip *= 0.5
         }

@@ -1,9 +1,11 @@
 """Bake the same skinned walker at eight phase offsets for distant instanced crowds."""
+import sys
+variant = "_female" if "--female" in sys.argv else ""
 import bpy
 from pathlib import Path
 src = Path(__file__).resolve().parents[1]/'worldgen/cache/park'
 bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.gltf(filepath=str(src/'walker.glb'))
+bpy.ops.import_scene.gltf(filepath=str(src/('walker'+variant+'.glb')))
 scene=bpy.context.scene
 arm=next(o for o in scene.objects if o.type=='ARMATURE')
 model=next(o for o in scene.objects if o.type=='MESH')
@@ -55,4 +57,4 @@ for i in range(8):
     scene.collection.objects.link(obj)
     obj.select_set(True)
     print(obj.name,len(mesh.polygons),tuple(round(k,3) for k in obj.dimensions))
-bpy.ops.export_scene.gltf(filepath=str(src/'stride.glb'),export_format='GLB',export_animations=False,use_selection=True,export_image_format='JPEG',export_image_quality=90)
+bpy.ops.export_scene.gltf(filepath=str(src/('stride'+variant+'.glb')),export_format='GLB',export_animations=False,use_selection=True,export_image_format='JPEG',export_image_quality=90)

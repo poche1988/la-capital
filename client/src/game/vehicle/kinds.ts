@@ -56,7 +56,7 @@ const litoral = (kind: VehicleKind, label: string, paints: readonly string[], co
 })
 
 export const VEHICLES: Readonly<Record<VehicleKind, VehicleSpec>> = {
-  litoral: litoral('litoral', 'Litoral', ['#2b5d8a', '#8a2b2b', '#c9a227', '#3f6b45', '#d8d4c8', '#4a4a52', '#6b3f7a']),
+  litoral: litoral('litoral', 'Litoral', ['#2b5d8a', '#8a2b2b', '#c9a227', '#3f6b45', '#d8d4c8', '#4a4a52', '#6b3f7a', '#e5e7ea', '#16191c', '#235651', '#9eacb3', '#be5530', '#93aab4', '#f1eee3', '#28364c', '#753746']),
   taxi: litoral('taxi', 'Taxi', ['#111214']),
   police: litoral('police', 'Patrullero', ['#eef0f2'], { ...COMPACT_CAR, maxSpeed: 30, accel: 10, lateralGrip: 34 }),
   jeep: {
@@ -71,7 +71,7 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleSpec>> = {
     config: { ...COMPACT_CAR, maxSpeed: 24, accel: 7.6, brake: 15, lateralGrip: 27, wheelBase: 2.5, wheelRadius: 0.42 },
     door: { front: 0.62, length: 1.05, bottom: 0.5, top: 1.88, side: 0.96 },
     seat: [0.4, 0.6, -0.35],
-    paints: ['#55613f', '#2d3a2a', '#8c7a55', '#a63a2b', '#e2ddd0'],
+    paints: ['#55613f', '#2d3a2a', '#8c7a55', '#a63a2b', '#e2ddd0', '#353e4a', '#998470', '#e2a641', '#536678', '#353836'],
     lampY: 0.95,
     nose: 2.05,
   },
@@ -87,7 +87,7 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleSpec>> = {
     config: { ...COMPACT_CAR, maxSpeed: 25, accel: 7, brake: 14, lateralGrip: 26, wheelBase: 3.2, wheelRadius: 0.38 },
     door: { front: 0.72, length: 1.15, bottom: 0.45, top: 1.74, side: 0.96 },
     seat: [0.4, 0.46, -0.05],
-    paints: ['#b9bcc0', '#1f3c63', '#7a1f1f', '#e8e6e0', '#2b2b2b'],
+    paints: ['#b9bcc0', '#1f3c63', '#7a1f1f', '#e8e6e0', '#2b2b2b', '#b3a897', '#395b62', '#212f3a', '#8d9379', '#e3e7ed'],
     lampY: 0.88,
     nose: 2.6,
   },

@@ -1,3 +1,4 @@
+import { bodyPanels } from './damage'
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
 import { MeshStandardMaterial, type Group } from 'three'
@@ -21,7 +22,8 @@ function Wheel({ spin, scale }: { spin: Ref; scale: number }) {
 }
 
 function Paint({ paint }: { paint: string }) {
-  return <meshPhysicalMaterial color={paint} metalness={0.48} roughness={0.26} clearcoat={1} clearcoatRoughness={0.14} side={2} />
+  const finish = parseInt(paint.slice(1),16) % 3
+  return <meshPhysicalMaterial color={paint} metalness={finish === 0 ? .26 : .58} roughness={.2 + finish*.08} clearcoat={1} clearcoatRoughness={0.14} side={2} />
 }
 
 function LitoralBody({ paint }: { paint: string }) {
@@ -166,10 +168,10 @@ function Drivers({ spec, live }: { spec: VehicleSpec; live: LiveVehicle | null }
   const self = useHumans(1)[0]!
   const npc = useHumans(1, true)[0]!
   const shirt = useRef('')
-  useFrame((_, dt) => {
+  useFrame(({ camera }, dt) => {
     const who = live?.occupant ?? 'none'
     self.model.visible = who === 'player'
-    npc.model.visible = who === 'npc' || who === 'cop'
+    npc.model.visible = !!live && (who === 'npc' || who === 'cop') && Math.hypot(live.x - camera.position.x, live.z - camera.position.z) < 55
     if (self.model.visible) self.animate('Driving_Loop', dt)
     if (npc.model.visible) {
       if (live && shirt.current !== live.driverShirt) {
@@ -192,6 +194,11 @@ const ROOF = { litoral: 1.46, jeep: 2.0, pickup: 1.82 } as const
 
 /** Any vehicle kind, origin on the ground under its centre, nose towards +z. */
 export function VehicleModel({ spec, paint, parts, live }: { spec: VehicleSpec; paint: string; parts: CarParts; live: LiveVehicle | null }) {
+  const panels = useMemo(bodyPanels, [])
+  useDisposeOnUnmount(panels, p => p.dispose())
+  useFrame(() => {
+    if (live) panels.update(parts.body.current, live.damage.dents)
+  })
   const [fl, fr, rl, rr] = parts.spin
   const r = spec.wheelRadius
   const scale = r / 0.32

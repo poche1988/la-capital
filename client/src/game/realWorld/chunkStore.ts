@@ -81,6 +81,7 @@ export async function findStreetSpawn(index: WorldIndex, x: number, z: number): 
 }
 
 export interface RoadSpot {
+  readonly width: number
   readonly x: number
   readonly z: number
   /** Whole centreline of the road (flat [x, z, ...]) and the index of the vertex nearest to the query. */
@@ -109,7 +110,7 @@ export async function findRoadNear(index: WorldIndex, x: number, z: number, minL
       for (let i = 0; i + 1 < r.points.length; i += 2) {
         const [px, pz] = [r.points[i] ?? 0, r.points[i + 1] ?? 0]
         const d = Math.hypot(px - x, pz - z)
-        if (d < bestDist) [best, bestDist] = [{ x: px, z: pz, points: r.points, vertex: i / 2 }, d]
+        if (d < bestDist) [best, bestDist] = [{ x: px, z: pz, width: r.width, points: r.points, vertex: i / 2 }, d]
       }
     }
   return best

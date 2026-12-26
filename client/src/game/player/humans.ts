@@ -5,6 +5,8 @@ import { AnimationMixer, Color, LoopOnce, Mesh, MeshStandardMaterial, type Anima
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { gpu } from '../gpu/registry'
 
+const second = import.meta.env.BASE_URL + 'park/walker_female.glb'
+useGLTF.preload(second, false, true)
 const url = import.meta.env.BASE_URL + 'park/walker.glb'
 useGLTF.preload(url, false, true)
 /** Punches, hit reactions and the knockdown fall (CC0 Quaternius UAL), bound to the same bones by name. */
@@ -33,8 +35,8 @@ export function walkerMaterial(base: MeshStandardMaterial, shirt?: Color) {
   return material
 }
 
-export function useHumans(count: number, crowd = false) {
-  const { scene, animations: base } = useGLTF(url, false, true)
+export function useHumans(count: number, crowd = false, female = false) {
+  const { scene, animations: base } = useGLTF(female ? second : url, false, true)
   const { animations: fight } = useGLTF(fightUrl, false, true)
   const animations = useMemo(() => [...base, ...fight], [base, fight])
   const people = useMemo(

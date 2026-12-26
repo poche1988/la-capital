@@ -1,7 +1,7 @@
 import { CanvasTexture, LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, type Texture } from 'three'
 import { nightUniform } from '../timeOfDay'
 import { gpu } from '../gpu/registry'
-import { ATLAS_COLS, ATLAS_H, ATLAS_ROWS, ATLAS_W, Bay, CELL_H, CELL_W, FINISH_STRIDE } from './facadeAtlas'
+import { openings, ATLAS_COLS, ATLAS_H, ATLAS_ROWS, ATLAS_W, Bay, CELL_H, CELL_W, FINISH_STRIDE } from './facadeAtlas'
 
 /** Style per atlas column: how the windows look. Plaster is near-white so the per-building vertex colour tints it. */
 interface Style {
@@ -15,14 +15,14 @@ interface Style {
 }
 
 const STYLES: readonly Style[] = [
-  { winW: 0.42, winH: 0.58, frame: '#f4f1ea', shutters: null, arch: false, grille: false, awning: ['#b3261e', '#f2ede2'] },
-  { winW: 0.36, winH: 0.64, frame: '#5b3a22', shutters: '#3f6b3a', arch: false, grille: false, awning: ['#1f5a8a', '#f2ede2'] },
-  { winW: 0.4, winH: 0.6, frame: '#2e2e30', shutters: null, arch: true, grille: true, awning: ['#2f6a3d', '#f2ede2'] },
-  { winW: 0.5, winH: 0.5, frame: '#cfcfcf', shutters: null, arch: false, grille: false, awning: ['#c9892b', '#f2ede2'] },
-  { winW: 0.34, winH: 0.66, frame: '#f4f1ea', shutters: '#7a4a2a', arch: true, grille: false, awning: ['#6b2d6b', '#f2ede2'] },
-  { winW: 0.44, winH: 0.52, frame: '#3a3a3c', shutters: null, arch: false, grille: true, awning: ['#a31f1f', '#e8e2d0'] },
-  { winW: 0.38, winH: 0.62, frame: '#e9e2cf', shutters: '#2f4f6b', arch: false, grille: false, awning: ['#2d7f7a', '#f2ede2'] },
-  { winW: 0.46, winH: 0.56, frame: '#4a3524', shutters: null, arch: true, grille: false, awning: ['#8a6d1c', '#f2ede2'] },
+  { winW: openings[0][0], winH: openings[0][1], frame: '#f4f1ea', shutters: null, arch: false, grille: false, awning: ['#b3261e', '#f2ede2'] },
+  { winW: openings[1][0], winH: openings[1][1], frame: '#5b3a22', shutters: '#3f6b3a', arch: false, grille: false, awning: ['#1f5a8a', '#f2ede2'] },
+  { winW: openings[2][0], winH: openings[2][1], frame: '#2e2e30', shutters: null, arch: true, grille: true, awning: ['#2f6a3d', '#f2ede2'] },
+  { winW: openings[3][0], winH: openings[3][1], frame: '#cfcfcf', shutters: null, arch: false, grille: false, awning: ['#c9892b', '#f2ede2'] },
+  { winW: openings[4][0], winH: openings[4][1], frame: '#f4f1ea', shutters: '#7a4a2a', arch: true, grille: false, awning: ['#6b2d6b', '#f2ede2'] },
+  { winW: openings[5][0], winH: openings[5][1], frame: '#3a3a3c', shutters: null, arch: false, grille: true, awning: ['#a31f1f', '#e8e2d0'] },
+  { winW: openings[6][0], winH: openings[6][1], frame: '#e9e2cf', shutters: '#2f4f6b', arch: false, grille: false, awning: ['#2d7f7a', '#f2ede2'] },
+  { winW: openings[7][0], winH: openings[7][1], frame: '#4a3524', shutters: null, arch: true, grille: false, awning: ['#8a6d1c', '#f2ede2'] },
 ]
 
 function rng(seed: number): () => number {

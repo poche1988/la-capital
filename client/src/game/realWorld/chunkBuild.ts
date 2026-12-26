@@ -1,3 +1,4 @@
+import { clearStreets } from './streetClearance'
 import { parkChunk } from './parkRules'
 import { BufferAttribute, BufferGeometry } from 'three'
 import { buildFacades } from './facadeMesh'
@@ -22,6 +23,7 @@ export interface GeometryArrays {
 
 export interface BuiltChunk {
   readonly balconies: Float32Array
+  readonly details: Record<'Reveal' | 'Garage' | 'Condenser' | 'Tank', Float32Array>
   readonly shops: Float32Array
   readonly facades: GeometryArrays
   readonly roofs: GeometryArrays
@@ -33,6 +35,7 @@ export interface BuiltChunk {
 }
 
 export interface BuildOptions {
+  readonly adjacentRoads?: ChunkData['roads']
   readonly chunkSize: number
   readonly exclusions: readonly Exclusion[]
   readonly boundary?: readonly number[]
@@ -70,15 +73,17 @@ export function buildChunk(chunk: ChunkData, opts: BuildOptions): BuiltChunk {
     ...(opts.boundary ? { boundary: opts.boundary } : {}),
     excluded: (x, z) => excludedAt(opts.exclusions, x, z),
   })
-  const kept = [...mapped, ...infill]
+  const kept = clearStreets([...mapped, ...infill],opts.adjacentRoads ?? chunk.roads)
   const solid = buildBuildings(kept)
   const details = buildRoadDetails(chunk.roads)
   const indices = new Uint32Array(solid.positions.length / 3)
   for (let i = 0; i < indices.length; i++) indices[i] = i
-  const modules = { balconies: [] as number[], shops: [] as number[] }
+  const kit = { Reveal: [] as number[], Garage: [] as number[], Condenser: [] as number[], Tank: [] as number[] }
+  const modules = { ...(parkChunk(chunk) ? { details: kit } : {}), balconies: [] as number[], shops: [] as number[] }
   const facades = arrays(buildFacades(kept, modules))
   return {
     facades,
+    details: { Reveal: new Float32Array(kit.Reveal), Garage: new Float32Array(kit.Garage), Condenser: new Float32Array(kit.Condenser), Tank: new Float32Array(kit.Tank) },
     balconies: new Float32Array(modules.balconies),
     shops: new Float32Array(modules.shops),
     roofs: arrays(buildBuildings(kept, 'roofs')),
@@ -96,6 +101,7 @@ export function transferables(b: BuiltChunk): ArrayBuffer[] {
   for (const g of [b.facades, b.roofs, b.roads, b.paint, b.sidewalk])
     for (const a of [g.position, g.normal, g.color, g.uv, g.bay]) if (a) out.add(a.buffer as ArrayBuffer)
   out.add(b.balconies.buffer as ArrayBuffer)
+  for (const rows of Object.values(b.details)) out.add(rows.buffer as ArrayBuffer)
   out.add(b.shops.buffer as ArrayBuffer)
   out.add(b.collider.vertices.buffer as ArrayBuffer)
   out.add(b.collider.indices.buffer as ArrayBuffer)

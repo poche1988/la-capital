@@ -33,16 +33,7 @@ function insidePolygon(fp: readonly number[], x: number, z: number): boolean {
   return inside
 }
 
-/**
- * Street lamps, shade trees and benches along the sidewalks of the loaded roads.
- * Placement walks each road centreline at a fixed spacing, alternating sides, so it is deterministic; each road is processed once
- * even if several chunks list it, and nothing is placed inside a building footprint.
- */
-export function buildFurniture(chunks: readonly ChunkData[]): Furniture {
-  const out: { -readonly [K in keyof Furniture]: Furniture[K] } = { poles: [], arms: [], heads: [], pools: [], benches: [], trunks: [], crowns: [], cones: [] }
-  const roads = new Map<string, ChunkData['roads'][number]>()
-  const buildings = chunks.flatMap((c) => c.buildings)
-  for (const c of chunks) for (const r of c.roads) roads.set(r.id, r)
+export function footprintIndex(buildings: readonly ChunkData['buildings'][number][]) {
   // Buildings bucketed by 32 m cells so each placement only tests its neighbours (the city has thousands).
   const cells = new Map<string, (readonly number[])[]>()
   for (const b of buildings) {
@@ -59,14 +50,28 @@ export function buildFurniture(chunks: readonly ChunkData[]): Furniture {
         else cells.set(key, [b.footprint])
       }
   }
+  return (x: number, z: number) =>
+    cells.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`)?.some(fp => insidePolygon(fp,x,z)) ?? false
+}
+
+/**
+ * Street lamps, shade trees and benches along the sidewalks of the loaded roads.
+ * Placement walks each road centreline at a fixed spacing, alternating sides, so it is deterministic; each road is processed once
+ * even if several chunks list it, and nothing is placed inside a building footprint.
+ */
+export function buildFurniture(chunks: readonly ChunkData[]): Furniture {
+  const out: { -readonly [K in keyof Furniture]: Furniture[K] } = { poles: [], arms: [], heads: [], pools: [], benches: [], trunks: [], crowns: [], cones: [] }
+  const roads = new Map<string, ChunkData['roads'][number]>()
+  const buildings = chunks.flatMap((c) => c.buildings)
+  for (const c of chunks) for (const r of c.roads) roads.set(r.id, r)
+  const occupied = footprintIndex(buildings)
   // Avoid planting trees on the cross street at intersections.
   const grid = new Map(chunks.map((chunk) => [chunk.cx + ',' + chunk.cz, chunk]))
   const onRoad = (x: number, z: number) => {
     const chunk = grid.get(Math.floor(x / 250) + ',' + Math.floor(z / 250))
     return chunk && nearRoad(chunk, x, z, 0.35)
   }
-  const blocked = (x: number, z: number): boolean => onRoad(x, z) ||
-    (cells.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? []).some((fp) => insidePolygon(fp, x, z))
+  const blocked = (x: number, z: number): boolean => onRoad(x, z) || occupied(x,z)
 
   for (const road of roads.values()) {
     if (!KINDS.has(road.kind)) continue

@@ -1,10 +1,12 @@
+import { StreetSolids, type Post } from './StreetSolids'
 import { FlowerCalendar } from './FlowerCalendar'
-import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier'
+import { TrimeshCollider, CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier'
 import { useGLTF } from '@react-three/drei'
-import { useLoader } from '@react-three/fiber'
-import { useEffect, useMemo } from 'react'
+import { useFrame, useLoader } from '@react-three/fiber'
+import { useRef, useEffect, useMemo } from 'react'
 import {
-  BufferGeometry,
+  TextureLoader, SRGBColorSpace, type Texture,
+  BoxGeometry, DodecahedronGeometry, BufferGeometry,
   Color,
   DoubleSide,
   FileLoader,
@@ -20,7 +22,7 @@ import {
 } from 'three'
 import { playerRig } from '../player/rig'
 import { useQualitySettings } from '../quality/quality'
-import { leafMap } from './leaves'
+import { shoreReflection } from './shoreReflection'
 import { makeTriplanarMaterial } from './triplanar'
 import { glowTexture, waterMaterial } from './water'
 
@@ -39,7 +41,7 @@ const surfaces: Record<string, [number, string, string?, number?]> = {
   tiles: [0.078, '#dcccb7', 'rough_concrete', 2],
   water: [0.042, ''],
   shore: [0.079, '#bdb09d', 'rough_concrete'],
-  grass: [0.016, '#789d59', 'aerial_grass_rock', 5],
+  grass: [0.016, '#739867', 'aerial_grass_rock', 5],
   garden: [0.018, '#71934e', 'aerial_grass_rock', 3],
   sand: [0.074, '#d5ad85', 'park_gravel', 4],
   field: [0.022, '#679955', 'aerial_grass_rock', 4],
@@ -68,7 +70,7 @@ function terrain(layout: Layout) {
       name === 'water'
         ? waterMaterial(true)
         : texture
-          ? makeTriplanarMaterial({ name: texture, tileSize, brightness: texture === 'aerial_grass_rock' ? 4.8 : 2.1 })
+          ? makeTriplanarMaterial({ name: texture, tileSize, brightness: texture === 'aerial_grass_rock' ? 2.65 : 1.71 })
           : new MeshStandardMaterial()
     if (color) mat.color.set(color)
     return new Mesh(geo, mat)
@@ -76,7 +78,7 @@ function terrain(layout: Layout) {
 }
 
 type Item = [number, number, number, number, number, number, number, string]
-function populate(layout: Layout, scenes: Group[], far: number) {
+function populate(layout: Layout, scenes: Group[], far: number, canopy: Texture) {
   const group = new Group()
   const owned = new Set<Material | BufferGeometry>()
   const terrainMeshes = terrain(layout)
@@ -87,14 +89,25 @@ function populate(layout: Layout, scenes: Group[], far: number) {
     if (mesh.material !== waterMaterial(true)) owned.add(mesh.material)
   }
   const stone = makeTriplanarMaterial({ name: 'rough_concrete', tileSize: 3, brightness: 1.86, vertexColors: true })
+  const glass = new MeshStandardMaterial({ color: '#365762', roughness: .13, metalness: .65, envMapIntensity: 1.45 })
+  owned.add(glass)
   const metal = new MeshStandardMaterial({ vertexColors: true, metalness: 0.53, roughness: 0.37 })
   const paint = new MeshStandardMaterial({ vertexColors: true, roughness: 0.71, side: DoubleSide })
   const spray = new MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.56, depthWrite: false })
-  const leaves = new MeshStandardMaterial({ map: leafMap, alphaTest: 0.38, side: DoubleSide, roughness: 0.89 })
+  canopy.colorSpace = SRGBColorSpace
+  const leaves = new MeshStandardMaterial({ map: canopy, alphaTest: .24, side: DoubleSide, roughness: .94 })
+  leaves.color.setRGB(2.55, 2.66, 2.32)
   const plane = new PlaneGeometry()
+  // Use only the leafy part of the CC0 canopy for low, asymmetric branch clusters.
+  const branch = new PlaneGeometry()
+  const uv=branch.getAttribute('uv')
+  for(let i=0;i<uv.count;i++)uv.setY(i,.5+.5*uv.getY(i))
+  const boulder = new DodecahedronGeometry(.5)
+  const rock = makeTriplanarMaterial({name:'rough_concrete',tileSize:.85,brightness:1.55})
+  for(const item of [branch,boulder,rock])owned.add(item)
   const footprint = new PlaneGeometry().rotateX(-Math.PI / 2)
   const shadeMap = glowTexture()
-  const shade = new MeshBasicMaterial({ map: shadeMap, transparent: true, opacity: .36, depthWrite: false })
+  const shade = new MeshBasicMaterial({ map: shadeMap, transparent: true, opacity: .62, depthWrite: false })
   owned.add(footprint)
   owned.add(shade)
   for (const resource of [stone, metal, paint, spray, leaves, plane]) owned.add(resource)
@@ -104,6 +117,7 @@ function populate(layout: Layout, scenes: Group[], far: number) {
   function batch(geo: BufferGeometry, material: Material, items: Item[], range = far * 1.2, min = 0, shadow = true) {
     if (!items.length) return
     const inst = new InstancedMesh(geo, material, items.length)
+    inst.userData.shore = items === foliage || items === palms || items === bushes
     inst.castShadow = shadow
     inst.receiveShadow = true
     group.add(inst)
@@ -128,38 +142,97 @@ function populate(layout: Layout, scenes: Group[], far: number) {
   }
   const palms: Item[] = [],
     shadows: Item[] = [],
+    bushes: Item[] = [],
+    rocks: Item[] = [],
+    shrubs: Item[] = [],
     trunks: Item[] = [],
     foliage: Item[] = [],
-    detail: Item[] = [],
-    distant: Item[] = []
+    detail: Item[] = []
   const near = far * 0.39
   for (const [x, z, kind, r, a] of layout.tree) {
-    shadows.push([x, .025, z, a, r * 1.94, 1, r * 1.94, '#1c2611'])
+    shadows.push([x, .037, z, a, r * 1.94, 1, r * 1.94, '#1c2611'])
     if (kind === 2) {
       palms.push([x, 0, z, a, 1, 0.96 + 0.07 * Math.sin(a), 1, '#ffffff'])
       continue
     }
-    const h = kind ? r * 1.85 : r * 1.32
+    const h = (kind ? r * 2.24 : r * 1.86) * (1+.16*Math.cos(3.1*a))
     const w = kind ? r * 0.7 : r
     trunks.push([x, 0, z, a, w * 0.31, h * 0.25, w * 0.31, '#ffffff'])
-    const green = kind ? '#395e38' : a < 2 ? '#91a442' : a < 4 ? '#68833a' : '#567537'
-    for (let i = 0; i < 5; i++) {
-      const yaw = a + (i * Math.PI) / 5
-      const row: Item = [x, h, z, yaw, 1.94 * w, h * 1.28, 1, green]
-      if (i === 0 || i === 2) foliage.push(row)
-      else {
-        // Layer smaller, offset branch clusters inside the validated crown.
-        const offset = w * .34
-        detail.push([x + Math.cos(yaw) * offset, h * (.91 + .11 * Math.sin(i + a)),
-          z - Math.sin(yaw) * offset, yaw, 1.22 * w, h * .94, 1, green])
+    // Low planting and weathered stones around the root zone, never on the walking surface.
+    const patch = a*7.3
+    for(let k=0;k<7;k++){
+      const angle=patch+k*2.4
+      const distance=r*(.34+.16*Math.sin(k*4.2+a))
+      const u=x+Math.cos(angle)*distance,v=z+Math.sin(angle)*distance
+      const size=Math.min(1.5,r*.6)*(.83+.15*Math.sin(a+2*k))
+      const height=size*(.46+.18*Math.cos(3*a+k))
+      if(k%3===0) {
+        const b=.42+.16*Math.sin(a*5+k)
+        rocks.push([u,.055,v,angle,b*1.25,b*.85,b,k===3?'#71675d':'#aea596'])
+      } else {
+        for(let j=0;j<3;j++)bushes.push([u,height*.46,v,angle+j*1.047,size,height,1,k===1?'#f8db85':'#cddf97'])
       }
-      if (i < 2) distant.push([x, h * 0.4, z, a + (i * Math.PI) / 2, 0.28, h * 0.8, 1, '#524234'])
+    }
+    // Keep the understory inside the already cleared planting radius.
+    for(let k=0;k<3;k++){
+      const angle=a+k*2.094
+      const size=Math.min(.96,r*.38)
+      shrubs.push([x+Math.sin(angle)*r*.39,.025,z+Math.cos(angle)*r*.39,angle,
+        size*.53,size*(1.38+.4*Math.cos(a+k)),size*2.4,k===1?'#c8ba77':'#95b280'])
+    }
+    const green = kind ? '#c1decb' : a < .75 ? '#ff9650' : a < 2 ? '#fff4be' : a < 4 ? '#eaffdb' : '#cfebbb'
+    for(let k=0;k<5;k++){
+      const angle=a+k*2.4
+      const offset=w*.36
+      bushes.push([x+Math.sin(angle)*offset,h*(1.05+.2*Math.cos(k+a)),z+Math.cos(angle)*offset,
+        angle,1.58*w,h*.63,1,green])
+    }
+    for (let i = 0; i < 3; i++) {
+      const yaw = a + i * Math.PI / 3
+      const height = h * (1.64 + .085 * Math.sin(a + i))
+      const row: Item = [x, height * .49, z, yaw, 2.62 * w, height, 1, green]
+      if (i === 1) detail.push(row)
+      else foliage.push(row)
+    }
+  }
+  for (const prop of ['Bench','Table','Lamp']) {
+    const v = layout.models[prop] ?? []
+    for (let j = 0; j < v.length; j += 4) {
+      const size = prop === 'Lamp' ? 1.4 : prop === 'Bench' ? 3 : 3.8
+      shadows.push([v[j]!, .084, v[j+1]!, v[j+2]!, size, 1, prop === 'Bench' ? 1.6 : size, '#261a14'])
     }
   }
   batch(footprint, shade, shadows, far * 1.15, 0, false)
+  // Shared triangle edges are internal. Dress only the lake perimeter in separate coping stones.
+  const water = layout.layers.water ?? []
+  const edges = new Map<string,number[]>()
+  for(let i=0;i<water.length;i+=6)for(let k=0;k<6;k+=2){
+    const j=i+(k+2)%6
+    const x=water[i+k]!,z=water[i+k+1]!,u=water[j]!,v=water[j+1]!
+    const key=[x+','+z,u+','+v].sort().join('|')
+    if(edges.has(key))edges.delete(key)
+    else edges.set(key,[x,z,u,v])
+  }
+  const blocks:Item[]=[]
+  for(const edge of edges.values()){
+    const [x,z,u,v]=edge as [number,number,number,number]
+    if(x < -2700 || x > -2400 || z<850 || z>1140)continue
+    const dx=u-x,dz=v-z,len=Math.hypot(dx,dz)
+    const n=Math.ceil(len/1.35)
+    for(let k=0;k<n;k++){
+      const f=(k+.5)/n
+      blocks.push([x+dx*f,.089,z+dz*f,-Math.atan2(dz,dx),Math.max(.02,len/n-.018),.16,.31,k%3===0?'#ae9f89':'#bcac96'])
+    }
+  }
+  const coping = new BoxGeometry()
+  const limestone = makeTriplanarMaterial({name:'rough_concrete',tileSize:1.6,brightness:1.65})
+  owned.add(coping)
+  owned.add(limestone)
+  batch(coping,limestone,blocks,far,0,false)
   batch(plane, leaves, foliage)
   batch(plane, leaves, detail, near)
-  batch(plane, paint, distant, far * 1.2, near, false)
+  batch(branch,leaves,bushes,Math.min(85,near),0,false)
+  batch(boulder,rock,rocks,Math.min(55,near))
   scenes.forEach((scene, i) =>
     scene.traverse((obj) => {
       if (!(obj instanceof Mesh)) return
@@ -176,7 +249,26 @@ function populate(layout: Layout, scenes: Group[], far: number) {
       const values = layout.models[name]
       if (!values) {
         const finish = name.startsWith('Arena') || name.startsWith('Natatorium') ? paint : stone
-        const building = new Mesh(geo, finish)
+        // The cafe GLB packs the blue-green panes and masonry into a single vertex-colour mesh.
+        let shell = geo
+        if (name.startsWith('Cafe') && geo.index && geo.attributes.color) {
+          const colors = geo.attributes.color
+          const wall: number[] = [], pane: number[] = []
+          for (let j = 0; j < geo.index.count; j += 3) {
+            const k = geo.index.getX(j)
+            const dest = colors.getZ(k) > colors.getY(k) && colors.getY(k) > colors.getX(k) * 1.4 ? pane : wall
+            dest.push(k, geo.index.getX(j+1), geo.index.getX(j+2))
+          }
+          shell = geo.clone().setIndex(wall)
+          const panes = geo.clone().setIndex(pane)
+          owned.add(shell)
+          owned.add(panes)
+          const windowMesh = new Mesh(panes, glass)
+          windowMesh.userData.shore = true
+          group.add(windowMesh)
+        }
+        const building = new Mesh(shell, finish)
+        building.userData.shore = /Cafe|Terrace|Bridge/.test(name)
         building.receiveShadow = building.castShadow = true
         group.add(building)
         return
@@ -189,6 +281,12 @@ function populate(layout: Layout, scenes: Group[], far: number) {
       const mat = i ? obj.material : name === 'Tower' ? metal : name === 'Jets' ? spray : paint
       batch(geo, mat, items, name === 'Rose' || name === 'Hedge' ? near : far * 1.2, 0, name !== 'Jets')
       if (name === 'Hedge') {
+        const centered=geo.clone()
+        centered.computeBoundingBox()
+        const box=centered.boundingBox!
+        centered.translate(-(box.max.x+box.min.x)/2,-box.min.y,-(box.max.z+box.min.z)/2)
+        owned.add(centered)
+        batch(centered,mat,shrubs,Math.min(70,near))
         const beds = layout.models.Rose!
         const base: Item[] = []
         for (let j = 0; j < beds.length; j += 4) base.push([beds[j]!, 0, beds[j + 1]!, beds[j + 2]!, 0.72, 1.5, 2, '#9ca684'])
@@ -234,27 +332,50 @@ function monumentColliders(layout: Layout) {
 }
 
 export function Park() {
-  const { fogFar } = useQualitySettings()
+  const { fogFar, renderer, shadows } = useQualitySettings()
   const models = useGLTF(urls, false, true)
   const text = useLoader(FileLoader, root + 'layout.json')
   const layout = useMemo(() => JSON.parse(text as string) as Layout, [text])
+  const posts = useMemo(()=>{
+    const list = layout.tree.map(([x,z,kind,r]): Post=>[x,z,kind===2 ? .22 : Math.max(.14,r*.066),3.2])
+    for(const name of ['Lamp','Tower']){
+      const data=layout.models[name] ?? []
+      for(let j=0;j<data.length;j+=4)list.push([data[j]!,data[j+1]!,name==='Lamp'?.14:.95,4])
+    }
+    return list
+  },[layout])
+  const pillars = useMemo(()=>{
+    const parts = (models[0]!.nodes.Colonnade as Mesh | undefined)?.geometry
+    if(!parts?.index) return null
+    const p = parts.getAttribute('position')
+    const vertices = new Float32Array(p.count*3)
+    for(let i=0;i<p.count;i++) vertices.set([p.getX(i),p.getY(i),p.getZ(i)],i*3)
+    return { vertices, indices:new Uint32Array(parts.index.array) }
+  },[models])
+  const canopy = useLoader(TextureLoader, root + 'canopy.png')
+  const mirror = useRef<ReturnType<typeof shoreReflection> | null>(null)
+  useFrame(({ gl, camera, scene, clock }) => mirror.current?.draw(gl, camera, scene, clock.elapsedTime))
   const container = useMemo(() => new Group(), [])
   useEffect(() => {
     const park = populate(
       layout,
       models.map((m) => m.scene),
-      fogFar,
+      fogFar, canopy,
     )
+    if (renderer === 'webgl' && shadows) mirror.current = shoreReflection(park.group)
     container.add(park.group)
     return () => {
+      mirror.current?.dispose()
+      mirror.current = null
       container.remove(park.group)
       park.dispose()
     }
-  }, [layout, models, container, fogFar])
+  }, [layout, models, container, fogFar, canopy, renderer, shadows])
   return (
     <>
       <primitive object={container} />
       <FlowerCalendar />
+      <StreetSolids posts={posts} />
       <RigidBody type="fixed" colliders={false}>
         {layout.footprints?.flatMap((ring, k) =>
           Array.from({ length: ring.length / 2 - 1 }, (_, i) => {
@@ -272,6 +393,7 @@ export function Park() {
             )
           }),
         )}
+        {pillars && <TrimeshCollider args={[pillars.vertices,pillars.indices]} />}
         {monumentColliders(layout)}
       </RigidBody>
     </>

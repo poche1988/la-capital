@@ -1,4 +1,4 @@
-import { CanvasTexture, Color, MeshStandardMaterial, RepeatWrapping } from 'three'
+import { Matrix4, type Texture, CanvasTexture, Color, MeshStandardMaterial, RepeatWrapping } from 'three'
 import { timeUniform } from '../timeOfDay'
 import { gpu } from '../gpu/registry'
 
@@ -8,19 +8,42 @@ import { gpu } from '../gpu/registry'
  */
 let material: MeshStandardMaterial | null = null
 
+export const reflection = {
+  map: { value: null as Texture | null },
+  projection: { value: new Matrix4() },
+  enabled: { value: false },
+}
+
 let lake: MeshStandardMaterial | null = null
 
 export function waterMaterial(park = false): MeshStandardMaterial {
   const cached = park ? lake : material
   if (cached) return cached
-  const m = new MeshStandardMaterial({ color: new Color(park ? '#379fc7' : '#3b6f7c'), roughness: park ? 0.235 : 0.08, metalness: park ? 0.035 : 0.15, side: 2, transparent: !park, opacity: park ? 1 : 0.94 })
+  const m = new MeshStandardMaterial({ color: new Color(park ? '#174a5e' : '#3b6f7c'), roughness: park ? 0.135 : 0.08, metalness: park ? 0.23 : 0.15, side: 2, transparent: !park, opacity: park ? 1 : 0.94 })
   if (gpu.kit) {
     const node = gpu.kit.water(park, m)
     if (park) lake = node
     else material = node
     return node
   }
+  m.customProgramCacheKey = () => park ? 'shore' : 'river'
   m.onBeforeCompile = (shader) => {
+    if (park) {
+      Object.assign(shader.uniforms, { shore: reflection.map, shoreVP: reflection.projection, hasShore: reflection.enabled })
+      shader.fragmentShader = 'uniform sampler2D shore; uniform mat4 shoreVP; uniform bool hasShore;\n' + shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `if (hasShore) {
+          vec4 q = shoreVP * vec4(vWaterXZ.x, .042, vWaterXZ.y, 1.);
+          vec3 n = inverseTransformDirection(normal, viewMatrix);
+          vec2 uv = .5 + .5*q.xy/max(.001,q.w) + n.xz*vec2(.065,.135);
+          vec2 edge = min(uv, 1.-uv);
+          float fade = smoothstep(.0,.04,min(edge.x,edge.y))*step(.001,q.w);
+          vec4 r = texture2D(shore, uv);
+          float fresnel = 1.-abs(dot(normal,normalize(vViewPosition)));
+          outgoingLight = mix(outgoingLight,r.rgb/max(.001,r.a),fade*r.a*(.45+.46*fresnel*fresnel));
+        }
+        #include <opaque_fragment>`)
+    }
     shader.uniforms.uTime = timeUniform
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vWaterXZ;')
@@ -32,16 +55,19 @@ export function waterMaterial(park = false): MeshStandardMaterial {
         `#include <normal_fragment_begin>
         {
           vec2 p = vWaterXZ;
-          p += 0.42 * sin(p.yx * vec2(.73, .47) + uTime * .29)
-             + 0.13 * sin(p.yx * vec2(2.1, 1.7) - uTime * .43);
+          p += 0.85 * sin(p.yx * vec2(.73, .47) + uTime * .29)
+             + 0.26 * sin(p.yx * vec2(2.1, 1.7) - uTime * .43);
           float t = uTime;
           // sum of directional waves: slope (dh/dx, dh/dz)
           vec2 s = vec2(0.0);
+          p += vec2(.16*sin(p.y*3.2+t),.12*cos(p.x*4.3-t*.64));
           vec2 d1 = normalize(vec2(1.0, 0.35)); float k1 = 0.21; s += d1 * k1 * 0.16 * cos(dot(d1, p) * k1 + t * 1.1);
           vec2 d2 = normalize(vec2(-0.4, 1.0)); float k2 = 0.47; s += d2 * k2 * 0.07 * cos(dot(d2, p) * k2 + t * 1.7);
           vec2 d3 = normalize(vec2(0.8, -0.6)); float k3 = 1.13; s += d3 * k3 * 0.03 * cos(dot(d3, p) * k3 + t * 2.6);
           vec2 d4 = normalize(vec2(-0.9, -0.2)); float k4 = 2.7; s += d4 * k4 * 0.012 * cos(dot(d4, p) * k4 + t * 3.9);
           s += 0.017 * vec2(sin(dot(p, vec2(7.2, 4.1)) + t * 2.9), cos(dot(p, vec2(-3.1, 9.5)) - t * 3.1));
+          s += .032*vec2(sin(dot(p,vec2(11.4,3.7)) + t*3.2 + 1.7*sin(p.y*5.)),
+                        cos(dot(p,vec2(-4.1,14.8)) - t*3.7 + 1.1*cos(p.x*6.)));
           vec3 nWorld = normalize(vec3(-s.x, 1.0, -s.y));
           normal = normalize((viewMatrix * vec4(nWorld, 0.0)).xyz);
         }`,

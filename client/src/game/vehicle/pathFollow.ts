@@ -51,3 +51,27 @@ export function pingPong(travelled: number, length: number): { distance: number;
 export function laneOffset(p: PathSample, offset: number): PathSample {
   return { ...p, x: p.x - Math.cos(p.yaw) * offset, z: p.z + Math.sin(p.yaw) * offset }
 }
+
+/** Round the end of a two-way route with a continuous arc instead of flipping the lane normal. */
+export function roadPose(path:Path, travel:number, lane:number){
+  const {distance,forward}=pingPong(travel,path.length)
+  const radius=Math.min(path.length/3,Math.max(.1,lane))
+  const end=distance>path.length/2
+  const left=end?path.length-distance:distance
+  if(left<radius && lane>0){
+    const anchor=sampleAt(path,end?path.length-radius:radius)
+    const angle=(1+(forward===end?-1:1)*left/radius)*Math.PI/2
+    const yaw=anchor.yaw+(end?0:Math.PI)+angle
+    return {x:anchor.x-Math.cos(yaw)*radius,z:anchor.z+Math.sin(yaw)*radius,yaw}
+  }
+  const center=sampleAt(path,distance)
+  const back=sampleAt(path,distance-3),front=sampleAt(path,distance+3)
+  const yaw=Math.atan2(front.x-back.x,front.z-back.z)+(forward?0:Math.PI)
+  return laneOffset({...center,yaw},lane)
+}
+
+/** Minimum-jerk lane change. Both lateral speed and acceleration vanish at either endpoint. */
+export function passOffset(lane:number,elapsed:number){
+  const t=Math.max(0,Math.min(1,elapsed/1.85,(6-elapsed)/1.85))
+  return lane*(1-1.85*t*t*t*(10-15*t+6*t*t))
+}

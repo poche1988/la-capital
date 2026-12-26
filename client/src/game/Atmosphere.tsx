@@ -11,6 +11,7 @@ import { startWeatherFeed, stepWeather, weather, wetUniform } from './weather/we
 import { gpu } from './gpu/registry'
 
 const realSun = new Vector3()
+const dayHaze = new Color('#94b1ce')
 const grey = new Color()
 /** Shared with the WebGL sky shader: how grey the sky is, and the lightning flash. */
 const skyWeather = { uOvercast: { value: 0 }, uFlash: { value: 0 } }
@@ -71,7 +72,10 @@ export function Atmosphere() {
           twilight += vec3(1.4,0.53,0.16) * pow(facing, 80.0);
           twilight += vec3(6.0,3.5,1.3) * smoothstep(0.99955,0.9997,facing);
           vec3 dusk = mix(twilight, mix(vec3(0.045,0.046,0.12),vec3(0.004,0.007,0.03),smoothstep(0.0,0.52,elevation)), midnight);
-          vec3 graded = mix(retColor,dusk,evening);
+          vec3 daylight = mix(vec3(.58,.68,.81),vec3(.085,.285,.63),smoothstep(0.,.21,elevation));
+          daylight = mix(daylight,vec3(.045,.18,.46),smoothstep(.24,.95,elevation));
+          daylight += vec3(1.0,.77,.45)*pow(facing,32.) + vec3(7.)*smoothstep(.9995,.9998,facing);
+          vec3 graded = mix(mix(daylight,min(retColor,vec3(1.)),.13),dusk,evening);
           float lum = dot(graded, vec3(0.2126, 0.7152, 0.0722));
           vec3 cloudy = vec3(lum * 0.96, lum, lum * 1.08) * (1.0 - 0.45 * uOvercast) + vec3(0.025, 0.027, 0.03) * uOvercast;
           gl_FragColor = vec4(mix(graded, cloudy, uOvercast * 0.88) + vec3(0.75, 0.8, 1.0) * uFlash, 1.0);
@@ -160,12 +164,13 @@ export function Atmosphere() {
     if (h) {
       h.color.copy(overcastTint(state.hemiSky, overcast * 0.75, overcast * 0.12))
       h.groundColor.copy(overcastTint(state.hemiGround, overcast * 0.6, overcast * 0.2))
-      h.intensity = state.hemiIntensity * 1.18 * (1 + overcast * 0.15) + flash * 5
+      h.intensity = state.hemiIntensity * .85 * (1 + overcast * 0.15) + flash * 5
     }
     if (scene.fog instanceof FogExp2) {
       scene.fog.color.copy(overcastTint(state.fogColor, overcast * 0.8, overcast * 0.25 + rain * 0.1))
-      const park = 1 - 0.31 * Math.max(0, 1 - Math.hypot(playerRig.position.x + 2640, playerRig.position.z - 1100) / 900)
-      scene.fog.density = fogDensity(fogFar, state.haze * park * (1 + overcast * 0.35 + rain * 1.6))
+      scene.fog.color.lerp(dayHaze,.58*(1-state.night)*(1-overcast))
+      const park = 1 - 0.58 * Math.max(0, Math.min(1, (1050 - Math.hypot(playerRig.position.x + 2640, playerRig.position.z - 1100)) / 560))
+      scene.fog.density = fogDensity(fogFar, state.haze * (park + (1 - park) * rain) * (1 + overcast * 0.35 + rain * 1.6))
     }
     // The sky box (450 m) must travel with the camera: the city spans kilometres around the origin.
     sky.current?.position.copy(camera.position)
@@ -180,7 +185,7 @@ export function Atmosphere() {
   return (
     <>
       <Environment files={import.meta.env.BASE_URL + 'textures/venice_sunset_1k.hdr'} environmentIntensity={0.55} />
-      {gpuSky ? <primitive object={gpuSky.object} /> : <Sky ref={sky as never} distance={450} sunPosition={[85, 46, 45]} turbidity={10} rayleigh={2.2} mieCoefficient={0.01} mieDirectionalG={0.85} />}
+      {gpuSky ? <primitive object={gpuSky.object} /> : <Sky ref={sky as never} distance={450} sunPosition={[85, 46, 45]} turbidity={5} rayleigh={2.2} mieCoefficient={0.005} mieDirectionalG={0.85} />}
       <hemisphereLight ref={hemi} args={['#ffe9d2', '#b08a68', 1.7]} />
       <directionalLight
         ref={light}

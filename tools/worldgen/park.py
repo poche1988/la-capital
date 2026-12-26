@@ -3,7 +3,8 @@ Run from the repository root with Python 3.13 + Shapely 2.2. The raw inputs are 
 """
 from pathlib import Path
 from math import pi, sin, cos, hypot, atan2, floor
-import json, csv, random
+import json, csv, random, sys
+planting_only = '--planting-only' in sys.argv
 from shapely import Polygon, LineString, Point, box, union_all, make_valid, get_parts, line_merge, constrained_delaunay_triangles
 from shapely.ops import nearest_points
 
@@ -13,6 +14,7 @@ public.mkdir(exist_ok=True)
 def load(file):
     return json.loads((cache/file).read_text(encoding='utf-8-sig'))
 def write(file, data):
+    if planting_only and file.name != "survey.json":return
     file.write_text(json.dumps(data, separators=(',',':')), encoding='utf8')
 
 # Read constants exported from the same projection as worldgen.
@@ -321,6 +323,11 @@ for i in range(4600):
     p=Point(rng.uniform(-2700,-2400),rng.uniform(810,1180))
     if plant.contains(p) and p.distance(lake)<68:
         add(p,rng.choice([0,0,0,1]),rng.choice([1.85,2.75,3.5,4.4]),plant)
+# Additional planting in gaps along the lake. Reuse all surveyed clearance masks.
+for i in range(3200):
+    p=Point(rng.uniform(-2670,-2450),rng.uniform(860,1140))
+    if plant.contains(p) and 2 < p.distance(lake)<38:
+        add(p,0,rng.choice([1.6,2.15,2.8]),plant)
 def assert_clear(label,items,mask):
     prepare(mask)
     bad=[i for i,g in enumerate(items) if mask.intersects(g)]
@@ -336,6 +343,12 @@ print('Towers',result['models']['Tower'])
 print('Props',{k:len(v)//4 for k,v in result['models'].items()})
 print('Area',[(k,len(v)//6) for k,v in result['layers'].items()])
 print('Surface data',lake.area,'m2',len(mun),'parcels')
+if planting_only:
+    original=json.loads((public/'layout.json').read_text())
+    assert original['models']==result['models'] and original['layers']==result['layers']
+    original['tree']=result['tree']
+    (public/'layout.json').write_text(json.dumps(original,separators=(',',':')),encoding='utf8')
+    sys.exit(0)
 write(cache/'features.json',features)
 # Park outline for the Overture merge: nothing machine-detected is added inside.
 write(cache/'zone.json',[ring(g.exterior) for g in get_parts(zone) if g.geom_type=='Polygon'])
