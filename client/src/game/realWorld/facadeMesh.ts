@@ -1,148 +1,356 @@
-import { Color } from 'three'
-import { openings, CELL_H, ATLAS_COLS, Bay, BAY_WIDTH, cellUV, facadeFinish, FINISH_STRIDE, STOREY_HEIGHT } from './facadeAtlas'
-import { FACADES, hashString } from './mesh'
-import type { ChunkBuilding } from './types'
+import { Color, ShapeUtils, Vector2 } from 'three'
+import { Bay, BAY_WIDTH, Era, facadeEra, facadeFinish, Finish, packCode, STOREY_HEIGHT, type BayType, type FinishType } from './facadeAtlas'
+import { FACADES, HOUSES, hashString, pitchedRoof, RIDGE_HEIGHT, ridgeAcross } from './mesh'
+import { Surroundings } from './surroundings'
+import type { ChunkBuilding, ChunkRoad } from './types'
 
 export interface FacadeMesh {
   readonly positions: Float32Array
+  readonly normals: Float32Array
   readonly colors: Float32Array
+  /** Metres on the panel: x to the right seen from the street, y up. */
   readonly uvs: Float32Array
-  /** One id per bay (which windows are lit at night) plus the wall finish times FINISH_STRIDE. */
+  /** Per vertex: panel id (which rooms are lit, blinds…), packed bay/finish/style code, panel width, panel height. */
   readonly bays: Float32Array
+  readonly index: Uint32Array
 }
 
-/** Fraction of wall colour kept at the ground; cheap ambient occlusion, as in the flat-coloured walls. */
-const BASE_SHADE = 0.78
-const MAX_STOREYS = 12
+/** Instanced modules near the player, as rows of [x, y, z, yaw, scale x, scale y]. */
+export interface Modules {
+  readonly balconies: number[]
+  readonly shops: number[]
+  readonly condensers: number[]
+  readonly tanks: number[]
+}
 
-function signedArea(pts: readonly (readonly [number, number])[]): number {
+type Pt = readonly [number, number]
+
+/** Wall colour kept at the ground: cheap ambient occlusion. */
+const BASE_SHADE = 0.8
+const MAX_STOREYS = 16
+const MIN_MODULE = 2
+const PARAPET_THICK = 0.2
+const BALCONY_DEPTH = 1.15
+/** Sheds and plants: blind walls and a roller gate. */
+const PLANT = new Set(['industrial', 'warehouse', 'carport', 'shed', 'storage_tank', 'tank', 'garages', 'garage', 'roof', 'container', 'stable', 'service', 'transportation', 'hangar'])
+const TRADE = new Set(['retail', 'commercial', 'supermarket', 'wholesale', 'hotel', 'cinema'])
+
+function signedArea(pts: readonly Pt[]): number {
   let a = 0
-  for (let i = 0; i < pts.length; i++) {
-    const [x0, z0] = pts[i] ?? [0, 0]
-    const [x1, z1] = pts[(i + 1) % pts.length] ?? [0, 0]
+  pts.forEach(([x0, z0], i) => {
+    const [x1, z1] = pts[(i + 1) % pts.length]!
     a += x0 * z1 - x1 * z0
-  }
+  })
   return a / 2
 }
 
-/**
- * Walls cut into bays (about 3.5 m wide) and storeys (about 3.2 m high), each bay a quad mapped to one cell of the facade atlas:
- * a door or shop window on the ground floor, windows and balconies above. Deterministic per building id.
- */
-export type Details = Record<'Reveal' | 'Garage' | 'Condenser' | 'Tank', number[]>
-
-function tankFits(pts: [number, number][], x: number, z: number) {
+/** Whether a circle on the roof stays clear of the edges. */
+export function fits(pts: readonly Pt[], x: number, z: number, clear: number): boolean {
   let inside = false
   for (let i = 0; i < pts.length; i++) {
-    const [a,b] = pts[i]!
-    const [u,v] = pts[(i+1)%pts.length]!
-    const dx = u-a, dz = v-b
-    const t = Math.min(1,Math.max(0,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz || 1)))
-    if (Math.hypot(x-a-t*dx,z-b-t*dz) < 1.1) return false
-    if ((b>z)!==(v>z) && x < a+dx*(z-b)/dz) inside = !inside
+    const [a, b] = pts[i]!
+    const [u, v] = pts[(i + 1) % pts.length]!
+    const [dx, dz] = [u - a, v - b]
+    const t = Math.min(1, Math.max(0, ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz || 1)))
+    if (Math.hypot(x - a - t * dx, z - b - t * dz) < clear) return false
+    if (b > z !== v > z && x < a + (dx * (z - b)) / dz) inside = !inside
   }
   return inside
 }
 
-export function buildFacades(buildings: readonly ChunkBuilding[], modules?: { balconies: number[]; shops: number[]; details?: Details }): FacadeMesh {
+class Panels {
+  readonly positions: number[] = []
+  readonly normals: number[] = []
+  readonly colors: number[] = []
+  readonly uvs: number[] = []
+  readonly bays: number[] = []
+  readonly index: number[] = []
+  readonly tint = new Color()
+
+  /** Corners counter-clockwise seen from the side the normal points at, starting at the lower left. */
+  quad(a: readonly number[], b: readonly number[], c: readonly number[], d: readonly number[], n: readonly number[], id: number, code: number, width: number, height: number, lo = 1, hi = 1): void {
+    const first = this.positions.length / 3
+    const { r, g, b: blue } = this.tint
+    const corner = (p: readonly number[], u: number, v: number, shade: number) => {
+      this.positions.push(p[0]!, p[1]!, p[2]!)
+      this.normals.push(n[0]!, n[1]!, n[2]!)
+      this.colors.push(r * shade, g * shade, blue * shade)
+      this.uvs.push(u, v)
+      this.bays.push(id, code, width, height)
+    }
+    corner(a, 0, 0, lo)
+    corner(b, width, 0, lo)
+    corner(c, width, height, hi)
+    corner(d, 0, height, hi)
+    this.index.push(first, first + 1, first + 2, first, first + 2, first + 3)
+  }
+
+  /** Upright panel from (ax, az) to (bx, bz), left to right seen from outside. */
+  wall([ax, az]: Pt, [bx, bz]: Pt, y0: number, y1: number, id: number, code: number, lo = 1, hi = 1): void {
+    const w = Math.hypot(bx - ax, bz - az)
+    if (w < 0.01 || y1 - y0 < 0.01) return
+    this.quad([ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az], [(az - bz) / w, 0, (bx - ax) / w], id, code, w, y1 - y0, lo, hi)
+  }
+
+  /** Level strip between a wall line and the same line pushed out by `d` (negative: inwards). */
+  shelf([ax, az]: Pt, [bx, bz]: Pt, [nx, nz]: Pt, d0: number, d1: number, y: number, up: boolean, id: number, code: number, shade = 1): void {
+    const w = Math.hypot(bx - ax, bz - az)
+    const at = (x: number, z: number, d: number) => [x + nx * d, y, z + nz * d]
+    const [near, far] = up ? [d1, d0] : [d0, d1]
+    this.quad(at(ax, az, near), at(bx, bz, near), at(bx, bz, far), at(ax, az, far), [0, up ? 1 : -1, 0], id, code, w, d1 - d0, shade, shade)
+  }
+
+  /** A moulding or slab standing out of the wall by `out`. */
+  band(a: Pt, b: Pt, n: Pt, y0: number, y1: number, out: number, id: number, code: number): void {
+    const push = ([x, z]: Pt): Pt => [x + n[0] * out, z + n[1] * out]
+    const [pa, pb] = [push(a), push(b)]
+    this.wall(pa, pb, y0, y1, id, code)
+    this.wall(a, pa, y0, y1, id, code)
+    this.wall(pb, b, y0, y1, id, code)
+    this.shelf(a, b, n, 0, out, y1, true, id, code)
+    this.shelf(a, b, n, 0, out, y0, false, id, code, 0.6)
+  }
+
+  done(): FacadeMesh {
+    return {
+      positions: new Float32Array(this.positions),
+      normals: new Float32Array(this.normals),
+      colors: new Float32Array(this.colors),
+      uvs: new Float32Array(this.uvs),
+      bays: new Float32Array(this.bays),
+      index: new Uint32Array(this.index),
+    }
+  }
+}
+
+/**
+ * Walls cut into bays (about 3.5 m wide) and storeys (about 3.2 m high). Each building gets one era, finish and rhythm:
+ * openings line up in columns, balconies stack, the ground floor has shops, a lobby, a door or a garage, walls towards a
+ * neighbour are blind, and flat roofs carry a parapet, a stair head and water tanks. Deterministic per building id.
+ */
+export function buildFacades(buildings: readonly ChunkBuilding[], roads?: readonly ChunkRoad[], modules?: Modules): FacadeMesh {
+  const out = new Panels()
+  const around = new Surroundings(buildings, roads ?? [])
+  const base = new Color()
+  let serial = 0
+  /** Ids stay small: the shader hashes them in single precision. */
+  const nextId = () => (serial = (serial + 1) % 4096)
+
+  buildings.forEach((b, owner) => {
+    let pts: Pt[] = []
+    for (let i = 0; i + 1 < b.footprint.length; i += 2) pts.push([b.footprint[i]!, b.footprint[i + 1]!])
+    if (pts.length < 3) return
+    // One winding for everybody: walking along an edge keeps the building on the left-hand side of its outward normal.
+    if (signedArea(pts) > 0) pts = pts.reverse()
+    const seed = hashString(b.id)
+    const storeys = Math.max(1, Math.min(MAX_STOREYS, Math.round(b.height / STOREY_HEIGHT)))
+    const paints = storeys <= 3 ? HOUSES : FACADES
+    base.set(paints[(seed >>> 4) % paints.length]!)
+    out.tint.copy(base)
+    const storeyH = b.height / storeys
+    const tower = storeys >= 5
+    const plant = PLANT.has(b.kind)
+    const era = facadeEra(seed, storeys)
+    const style = era + 4 * ((seed >>> 21) % 2)
+    const finish: FinishType = era === Era.Old ? Finish.Plaster : facadeFinish(seed, storeys)
+    const code = (bay: BayType, f: FinishType = finish) => packCode(bay, f, style)
+    const flat = !pitchedRoof(b)
+    const rhythm = (seed >>> 9) % 4
+    const parapet = flat ? (era === Era.Old && !tower ? 1.05 : 0.85) : 0
+
+    const edges = pts.map((a, i) => {
+      const c = pts[(i + 1) % pts.length]!
+      const length = Math.hypot(c[0] - a[0], c[1] - a[1])
+      const n: Pt = length ? [(a[1] - c[1]) / length, (c[0] - a[0]) / length] : [0, 1]
+      const [mx, mz] = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2]
+      // Without a street network (tests, isolated models) every open wall is a front.
+      const { kind: front, gap } = length < 1.6 ? { kind: 0, gap: 0 } : roads ? around.facing(owner, mx, mz, n[0], n[1]) : { kind: 1, gap: Infinity }
+      return { a, c, n, length, front, room: gap > BALCONY_DEPTH + 0.6 }
+    })
+    let door = -1
+    edges.forEach((e, i) => {
+      if (e.front && (door < 0 || e.length > edges[door]!.length)) door = i
+    })
+    if (door < 0) door = edges.reduce((best, e, i) => (e.length > edges[best]!.length ? i : best), 0)
+
+    edges.forEach(({ a, c, n, length, front, room }, e) => {
+      let blind = true
+      if (length < 0.05) return
+      const count = Math.max(1, Math.round(length / BAY_WIDTH))
+      const width = length / count
+      const at = (t: number): Pt => [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t]
+      const yaw = Math.atan2(n[0], n[1])
+      const entrance = e === door ? Math.floor(count / 2) : -1
+      const trade = front > 0 && !plant && (TRADE.has(b.kind) || (seed >>> 5) % 100 < (front === 2 ? 46 : tower ? 22 : 7))
+      const balcony = (k: number): boolean => {
+        if (!front || !room || plant || width < 2.6 || storeys < 2 || (seed >>> 7) % 5 === 0) return false
+        if (rhythm === 0) return true
+        if (rhythm === 1) return k % 2 === 0
+        if (rhythm === 2) return k < count / 2
+        return Math.abs(k - (count - 1) / 2) < count / 4
+      }
+      for (let k = 0; k < count; k++) {
+        const [p, q] = [at(k / count), at((k + 1) / count)]
+        const [mx, mz] = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]
+        // Neighbour right against the wall: skip what it hides. Close by: blind party wall.
+        const probe = (t: number, d: number) => {
+          const [x, z] = at((k + t) / count)
+          return around.heightAt(owner, x + n[0] * d, z + n[1] * d)
+        }
+        const hidden = Math.min(probe(0.1, 0.3), probe(0.5, 0.3), probe(0.9, 0.3))
+        const from = hidden >= b.height ? b.height : hidden
+        const party = !front && (hidden > 0 || probe(0.5, 3) > 0 || probe(0.5, 1.2) > 0)
+        const id = nextId()
+        if (from >= b.height - 0.05) continue
+        if (party || width < 1.5 || (plant && k !== entrance)) {
+          if (!party) blind = false
+          out.wall(p, q, from, b.height, id, code(party ? Bay.Party : Bay.Blank), from ? 1 : BASE_SHADE)
+          continue
+        }
+        const quiet = !front
+        blind = false
+        const column = (seed ^ Math.imul(k + 1 + e * 31, 2654435761)) >>> 0
+        for (let s = 0; s < storeys; s++) {
+          if ((s + 1) * storeyH <= from + 0.05) continue
+          const [y0, y1] = [s * storeyH, (s + 1) * storeyH]
+          let bay: BayType = Bay.Window
+          if (s === 0) {
+            if (plant) bay = Bay.Garage
+            else if (k === entrance) bay = tower ? Bay.Lobby : Bay.Door
+            else if (trade && width >= 2.4) bay = Bay.Shop
+            else if (front && width >= 2.9 && k === entrance - 1 && (seed >>> 11) % 100 < (tower ? 70 : 45)) bay = Bay.Garage
+            else if (tower && front && column % 3) bay = Bay.Blank
+          } else if (balcony(k)) bay = Bay.Balcony
+          // Sides and backs: mostly blank wall with columns of small bathroom and kitchen windows.
+          if (quiet && bay === Bay.Window) bay = column % 5 < 2 ? Bay.Blank : column % 5 === 2 ? Bay.Vent : Bay.Window
+          const stone = s === 0 && storeys >= 4 && front > 0
+          const pid = id + s * 0.137 * 97
+          out.wall(p, q, y0, y1, pid, code(bay, stone ? Finish.Stone : finish), s ? 1 : BASE_SHADE)
+          if (bay === Bay.Balcony) {
+            const joined = (j: number) => j >= 0 && j < count && balcony(j)
+            if (era === Era.Old) modules?.balconies.push(mx, y0, mz, yaw, width, storeyH / STOREY_HEIGHT)
+            else balconyAt(p, q, n, y0, joined(k - 1), joined(k + 1), pid)
+          }
+          if (!modules || width < MIN_MODULE) continue
+          if (bay === Bay.Shop && (seed + k) % 3) modules.shops.push(mx, 0, mz, yaw, width, storeyH / STOREY_HEIGHT)
+          if (bay === Bay.Window && s && width >= 2.9 && (column >>> 5) % 7 < 2 && (s * 7 + column) % 3) {
+            modules.condensers.push(mx + n[1] * width * 0.36, y0 + 0.62, mz - n[0] * width * 0.36, yaw, 1, 1)
+          }
+        }
+      }
+      if (length < 0.5) return
+      const id = nextId()
+      if (parapet) {
+        const inner = (p: Pt): Pt => [p[0] - n[0] * PARAPET_THICK, p[1] - n[1] * PARAPET_THICK]
+        const top = b.height + parapet
+        out.wall(a, c, b.height, top, id, code(blind && !front ? Bay.Party : Bay.Blank))
+        out.wall(inner(c), inner(a), b.height, top, id, code(Bay.Party), 0.7, 0.95)
+        out.shelf(a, c, n, -PARAPET_THICK, 0, top, true, id, code(Bay.Blank))
+      }
+      if (!front || plant || length < 2) return
+      out.tint.copy(base).lerp(WHITE, 0.35)
+      const trim = packCode(Bay.Blank, finish === Finish.Concrete ? Finish.Concrete : Finish.Plaster, style)
+      if (flat && era === Era.Old) {
+        out.band(a, c, n, b.height - 0.12, b.height + 0.12, 0.3, id, trim)
+        out.band(a, c, n, b.height - 0.3, b.height - 0.12, 0.14, id, trim)
+        out.band(a, c, n, b.height + parapet - 0.02, b.height + parapet + 0.1, 0.09, id, trim)
+      } else if (flat && !tower) out.band(a, c, n, b.height + parapet - 0.16, b.height + parapet + 0.02, 0.08, id, trim)
+      if (storeys >= 4) out.band(a, c, n, storeyH, storeyH + 0.22, 0.14, id, trim)
+      out.tint.copy(base)
+    })
+
+    function balconyAt(p: Pt, q: Pt, n: Pt, y: number, left: boolean, right: boolean, id: number): void {
+      const w = Math.hypot(q[0] - p[0], q[1] - p[1])
+      const [tx, tz] = [(q[0] - p[0]) / w, (q[1] - p[1]) / w]
+      const gap = 0.22
+      const a: Pt = left ? p : [p[0] + tx * gap, p[1] + tz * gap]
+      const c: Pt = right ? q : [q[0] - tx * gap, q[1] - tz * gap]
+      const far = ([x, z]: Pt, d = BALCONY_DEPTH): Pt => [x + n[0] * d, z + n[1] * d]
+      const slab = packCode(Bay.Blank, finish === Finish.Brick ? Finish.Concrete : finish, style)
+      const glazed = era === Era.Tower || (seed >>> 15) % 3 === 0
+      const rail = glazed ? packCode(Bay.Rail, Finish.Plaster, style) : slab
+      const [y0, y1, y2] = [y - 0.14, y + 0.06, y + 1.02]
+      out.wall(far(a), far(c), glazed ? y0 : y0 - 0.02, y1, id, slab)
+      out.shelf(a, c, n, 0, BALCONY_DEPTH, y1, true, id, slab, 0.8)
+      out.shelf(a, c, n, 0, BALCONY_DEPTH, y0, false, id, slab, 0.62)
+      out.wall(far(a), far(c), y1, y2, id, rail)
+      out.wall(far(c, BALCONY_DEPTH - 0.08), far(a, BALCONY_DEPTH - 0.08), y1, y2, id, rail, 0.7, 0.9)
+      if (!glazed) out.shelf(a, c, n, BALCONY_DEPTH - 0.08, BALCONY_DEPTH, y2, true, id, slab)
+      if (!left) {
+        out.wall(a, far(a), y0, y1, id, slab)
+        out.wall(a, far(a), y1, y2, id, rail)
+        out.wall(far(a), a, y1, y2, id, rail, 0.7, 0.9)
+      }
+      if (!right) {
+        out.wall(far(c), c, y0, y1, id, slab)
+        out.wall(far(c), c, y1, y2, id, rail)
+        out.wall(c, far(c), y1, y2, id, rail, 0.7, 0.9)
+      }
+    }
+
+    const area = -signedArea(pts)
+    const cx = pts.reduce((sum, p) => sum + p[0], 0) / pts.length
+    const cz = pts.reduce((sum, p) => sum + p[1], 0) / pts.length
+    if (!flat) {
+      gable(out, pts, b.height, nextId(), code(Bay.Blank))
+      return
+    }
+    if (plant) return
+    // Stair and lift head, with the tank on top of it; low houses keep the tank on the roof slab.
+    const main = edges[door]!
+    const [tx, tz] = [main.n[1], -main.n[0]]
+    const head = storeys >= 4 && area > 90 && fits(pts, cx, cz, 3)
+    if (head) {
+      const [hw, hd, hh] = [2.4, 1.7, 2.7]
+      const at = (u: number, v: number): Pt => [cx + tx * u * hw + main.n[0] * v * hd, cz + tz * u * hw + main.n[1] * v * hd]
+      const ring: Pt[] = [at(-1, 1), at(1, 1), at(1, -1), at(-1, -1)]
+      const id = nextId()
+      ring.forEach((p, i) => out.wall(p, ring[(i + 1) % 4]!, b.height, b.height + hh, id, code(i ? Bay.Party : Bay.Blank)))
+      const lid = (p: Pt) => [p[0], b.height + hh, p[1]]
+      out.quad(lid(ring[0]!), lid(ring[1]!), lid(ring[2]!), lid(ring[3]!), [0, 1, 0], id, packCode(Bay.Blank, Finish.Concrete, style), hw * 2, hd * 2)
+    }
+    if (modules && (head || (seed % 3 && fits(pts, cx, cz, 1.1)))) {
+      modules.tanks.push(cx, b.height + (head ? 2.86 : 0.16), cz, 0, 1, 1)
+      if (head && storeys >= 8) modules.tanks.push(cx + tx * 1.45, b.height + 2.86, cz + tz * 1.45, 0, 1, 1)
+    }
+  })
+  return out.done()
+}
+
+const WHITE = new Color('#ffffff')
+
+/** Triangular ends of a pitched roof, matching the ridge of `mesh.ts`. */
+function gable(out: Panels, pts: readonly Pt[], h: number, id: number, code: number): void {
+  const [p0, p1, p2, p3] = pts as readonly [Pt, Pt, Pt, Pt]
+  for (const [a, c] of ridgeAcross(pts) ? [[p0, p1], [p2, p3]] as const : [[p1, p2], [p3, p0]] as const) {
+    const w = Math.hypot(c[0] - a[0], c[1] - a[1])
+    const ridge = [(a[0] + c[0]) / 2, h + RIDGE_HEIGHT, (a[1] + c[1]) / 2]
+    out.quad([a[0], h, a[1]], [c[0], h, c[1]], ridge, ridge, [(a[1] - c[1]) / w, 0, (c[0] - a[0]) / w], id, code, w, RIDGE_HEIGHT)
+  }
+}
+
+/** Flat roof slabs, facing up. */
+export function buildDecks(buildings: readonly ChunkBuilding[]): { positions: Float32Array; colors: Float32Array } {
   const positions: number[] = []
   const colors: number[] = []
-  const uvs: number[] = []
-  const bays: number[] = []
-  let bayId = 0
   const tint = new Color()
-
   for (const b of buildings) {
-    const pts: [number, number][] = []
-    for (let i = 0; i + 1 < b.footprint.length; i += 2) pts.push([b.footprint[i] ?? 0, b.footprint[i + 1] ?? 0])
-    if (pts.length < 3) continue
+    if (b.footprint.length < 6 || pitchedRoof(b)) continue
     const seed = hashString(b.id)
-    const col = seed % ATLAS_COLS
-    tint.set(FACADES[seed % FACADES.length] ?? FACADES[0])
-    const storeys = Math.max(1, Math.min(MAX_STOREYS, Math.round(b.height / STOREY_HEIGHT)))
-    const storeyH = b.height / storeys
-    const retail = (seed >>> 5) % 3 === 0
-    const balconies = (seed >>> 9) % 2 === 0
-    const kit = modules?.details
-    if (kit && b.height >= 11 && seed % 3) {
-      const x = pts.reduce((sum,p)=>sum+p[0],0)/pts.length
-      const z = pts.reduce((sum,p)=>sum+p[1],0)/pts.length
-      if (tankFits(pts,x,z)) kit.Tank.push(x,b.height+.16,z,0,1,1)
-    }
-    const flip = signedArea(pts) > 0 // keeps the texture reading left-to-right from outside
-    const doorEdge = (seed >>> 3) % pts.length
-    const finish = facadeFinish(seed, storeys) * FINISH_STRIDE
-
-    let bay = 0
-    let bayBase = 0
-    const vertex = (x: number, y: number, z: number, u: number, v: number, shade: number): void => {
-      positions.push(x, y, z)
-      colors.push(tint.r * shade, tint.g * shade, tint.b * shade)
-      uvs.push(u, v)
-      bays.push(finish + bay)
-    }
-
-    for (let e = 0; e < pts.length; e++) {
-      const [x0, z0] = pts[e] ?? [0, 0]
-      const [x1, z1] = pts[(e + 1) % pts.length] ?? [0, 0]
-      const length = Math.hypot(x1 - x0, z1 - z0)
-      if (length < 0.5) continue
-      const bayCount = Math.max(1, Math.round(length / BAY_WIDTH))
-      const doorBay = e === doorEdge ? Math.floor(bayCount / 2) : -1
-      for (let k = 0; k < bayCount; k++) {
-        const ta = k / bayCount
-        const tb = (k + 1) / bayCount
-        bayBase = (bayId = (bayId + 1) % 4096) + (seed % 97) * 0.37
-        const [ax, az] = [x0 + (x1 - x0) * ta, z0 + (z1 - z0) * ta]
-        const [bx, bz] = [x0 + (x1 - x0) * tb, z0 + (z1 - z0) * tb]
-        for (let s = 0; s < storeys; s++) {
-          bay = bayBase + s * 131.17
-          const row =
-            s === 0
-              ? k === doorBay
-                ? Bay.Door
-                : retail
-                  ? Bay.Shop
-                  : Bay.Window
-              : balconies && (k + s) % 2 === 0
-                ? Bay.Balcony
-                : Bay.Window
-          // Each module is centred at the base of its bay, with local +Z facing the street.
-          if (modules && length / bayCount >= 2 && (row === Bay.Shop || row === Bay.Balcony)) {
-            const target = row === Bay.Shop ? modules.shops : modules.balconies
-            const sign = flip ? -1 : 1
-            target.push((ax + bx) / 2, s * storeyH, (az + bz) / 2,
-              Math.atan2(sign * (az - bz), sign * (bx - ax)), length / bayCount, storeyH / STOREY_HEIGHT)
-          }
-          const width = length / bayCount
-          if (kit && width >= 2.4 && row === Bay.Window) {
-            const sign = flip ? -1 : 1
-            const yaw = Math.atan2(sign*(az-bz),sign*(bx-ax))
-            const x = (ax+bx)/2, z = (az+bz)/2
-            if (!s && storeys <= 2 && e === doorEdge && k === doorBay-1 && width >= 3) {
-              kit.Garage.push(x,0,z,yaw,width,storeyH/STOREY_HEIGHT)
-            } else {
-              const [w,h] = openings[col]!
-              kit.Reveal.push(x,(s+.5+4/CELL_H-h/2)*storeyH,z,yaw,w*width,h*storeyH)
-              if (s && width >= 3.3 && (seed+k+s)%4 === 0) {
-                kit.Condenser.push(x+Math.cos(yaw)*width*.35,(s+.23)*storeyH,z-Math.sin(yaw)*width*.35,yaw,1,1)
-              }
-            }
-          }
-          const uv = cellUV(row === Bay.Shop ? (col + k * 3 + e) % ATLAS_COLS : col, row)
-          const [ul, ur] = flip ? [uv.u1, uv.u0] : [uv.u0, uv.u1]
-          const [y0, y1] = [s * storeyH, (s + 1) * storeyH]
-          const [shadeLo, shadeHi] = s === 0 ? [BASE_SHADE, 1] : [1, 1]
-          // triangle a-b-c and a-c-d, counter-clockwise like the collision walls
-          vertex(ax, y0, az, ul, uv.vBottom, shadeLo)
-          vertex(bx, y0, bz, ur, uv.vBottom, shadeLo)
-          vertex(bx, y1, bz, ur, uv.vTop, shadeHi)
-          vertex(ax, y0, az, ul, uv.vBottom, shadeLo)
-          vertex(bx, y1, bz, ur, uv.vTop, shadeHi)
-          vertex(ax, y1, az, ul, uv.vTop, shadeHi)
-        }
+    tint.set(DECKS[(PLANT.has(b.kind) ? 0 : seed >>> 8) % DECKS.length]!)
+    const contour: Vector2[] = []
+    for (let i = 0; i + 1 < b.footprint.length; i += 2) contour.push(new Vector2(b.footprint[i], b.footprint[i + 1]))
+    for (const [i = 0, j = 0, k = 0] of ShapeUtils.triangulateShape(contour, [])) {
+      const [u, v, w] = [contour[i]!, contour[j]!, contour[k]!]
+      const up = (v.y - u.y) * (w.x - u.x) - (v.x - u.x) * (w.y - u.y) > 0
+      for (const p of up ? [u, v, w] : [u, w, v]) {
+        positions.push(p.x, b.height, p.y)
+        colors.push(tint.r, tint.g, tint.b)
       }
     }
   }
-  return { positions: new Float32Array(positions), colors: new Float32Array(colors), uvs: new Float32Array(uvs), bays: new Float32Array(bays) }
+  return { positions: new Float32Array(positions), colors: new Float32Array(colors) }
 }
+
+/** Aluminised membrane, bare screed, old red paving tiles, tar. */
+const DECKS = ['#c3c5c4', '#a8a39a', '#a8694f', '#77757a', '#b5b0a6'] as const

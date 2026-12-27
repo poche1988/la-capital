@@ -4,7 +4,8 @@ import type { Human, LimbName } from '../player/humans'
 import { create } from 'zustand'
 import { createCar, type CarState } from './dynamics'
 import { VEHICLES, type VehicleKind, type VehicleSpec } from './kinds'
-import { buildPath, type Path } from './pathFollow'
+import { newAhead, type Ahead } from './traffic'
+import { laneOf, type RoadGraph, type Trip } from './roadGraph'
 
 /**
  * Every vehicle in the scene: the player's 4x4, ambient traffic, parked and abandoned cars, patrol cars. React only
@@ -22,8 +23,8 @@ export interface FleetEntry {
   readonly yaw: number
   readonly role: Role
   readonly gang?: boolean
-  /** Traffic: the street it drives along. */
-  readonly route?: { readonly points: readonly number[]; readonly start: number; readonly lane: number; readonly speed: number }
+  /** Traffic: its drive through the streets, which grows ahead of it. */
+  readonly route?: { readonly trip: Trip; readonly speed: number }
 }
 
 export interface LiveVehicle {
@@ -45,11 +46,12 @@ export interface LiveVehicle {
   hold: boolean
   siren: boolean
   /** Traffic route state. */
-  path: Path | null
+  path: Trip | null
+  readonly ahead: Ahead
+  /** Seconds given way at a crossing; negative while it insists on going first. */
+  waited: number
   travelled: number
   lane: number
-  /** Lane offset this frame (eases towards lane, or the other side while overtaking). */
-  laneNow: number
   cruise: number
   /** Patrol AI: seconds stuck, seconds reversing (traffic: waiting behind a stopped car, seconds overtaking), whether officers already got out. */
   stuck: number
@@ -85,6 +87,8 @@ let nextId = 1
 
 export const fleet = {
   live: new Map<number, LiveVehicle>(),
+  /** The streets around the player (VehicleFleet keeps it up to date). */
+  streets: null as RoadGraph | null,
   /** The car the player is in, or last got out of (headlights, tyre effects, run-overs). */
   playerCarId: null as number | null,
 }
@@ -112,7 +116,7 @@ export const COP_SHIRT = '#1b2848'
 
 export function createLive(e: FleetEntry, roll = Math.random()): LiveVehicle {
   const spec = VEHICLES[e.kind]
-  const path = e.route ? buildPath(e.route.points) : null
+  const path = e.route?.trip ?? null
   return {
     id: e.id,
     spec,
@@ -129,9 +133,10 @@ export function createLive(e: FleetEntry, roll = Math.random()): LiveVehicle {
     hold: false,
     siren: e.role === 'police',
     path,
-    travelled: e.route?.start ?? 0,
-    lane: e.route?.lane ?? 2,
-    laneNow: e.route?.lane ?? 2,
+    ahead: newAhead(),
+    waited: 0,
+    travelled: 0,
+    lane: path ? laneOf(path.at.street.width) : 2,
     cruise: e.route?.speed ?? 9,
     stuck: 0,
     reversing: 0,

@@ -40,34 +40,9 @@ export function sampleAt(path: Path, distance: number): PathSample {
   return { x: x0 + (x1 - x0) * t, z: z0 + (z1 - z0) * t, yaw: Math.atan2(x1 - x0, z1 - z0) }
 }
 
-/** Distance along the path for a car that goes back and forth; `forward` tells which way it is heading. */
-export function pingPong(travelled: number, length: number): { distance: number; forward: boolean } {
-  if (length <= 0) return { distance: 0, forward: true }
-  const m = ((travelled % (2 * length)) + 2 * length) % (2 * length)
-  return m <= length ? { distance: m, forward: true } : { distance: 2 * length - m, forward: false }
-}
-
 /** Offsets a sample sideways (to the right of travel) to keep to a lane. */
 export function laneOffset(p: PathSample, offset: number): PathSample {
   return { ...p, x: p.x - Math.cos(p.yaw) * offset, z: p.z + Math.sin(p.yaw) * offset }
-}
-
-/** Round the end of a two-way route with a continuous arc instead of flipping the lane normal. */
-export function roadPose(path:Path, travel:number, lane:number){
-  const {distance,forward}=pingPong(travel,path.length)
-  const radius=Math.min(path.length/3,Math.max(.1,lane))
-  const end=distance>path.length/2
-  const left=end?path.length-distance:distance
-  if(left<radius && lane>0){
-    const anchor=sampleAt(path,end?path.length-radius:radius)
-    const angle=(1+(forward===end?-1:1)*left/radius)*Math.PI/2
-    const yaw=anchor.yaw+(end?0:Math.PI)+angle
-    return {x:anchor.x-Math.cos(yaw)*radius,z:anchor.z+Math.sin(yaw)*radius,yaw}
-  }
-  const center=sampleAt(path,distance)
-  const back=sampleAt(path,distance-3),front=sampleAt(path,distance+3)
-  const yaw=Math.atan2(front.x-back.x,front.z-back.z)+(forward?0:Math.PI)
-  return laneOffset({...center,yaw},lane)
 }
 
 /** Minimum-jerk lane change. Both lateral speed and acceleration vanish at either endpoint. */

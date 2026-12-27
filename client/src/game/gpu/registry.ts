@@ -20,10 +20,9 @@ export interface TriplanarTextures {
 }
 
 export interface FacadeInputs {
-  readonly atlas: Texture
-  readonly mask: Texture
+  readonly signs: Texture
+  readonly signTexels: number
   readonly finishes: Readonly<Record<'fPlD' | 'fPlN' | 'fBrD' | 'fBrN' | 'fCoD' | 'fCoN', Texture>>
-  readonly stride: number
 }
 
 export interface GpuKit {

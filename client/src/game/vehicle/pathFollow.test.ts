@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPath, laneOffset, pingPong, sampleAt } from './pathFollow'
+import { buildPath, laneOffset, sampleAt } from './pathFollow'
 
 const path = buildPath([0, 0, 0, 10, 10, 10])
 
@@ -15,11 +15,6 @@ describe('path following', () => {
   it('clamps beyond the ends', () => {
     expect(sampleAt(path, -3).z).toBe(0)
     expect(sampleAt(path, 99).x).toBe(10)
-  })
-  it('goes back and forth', () => {
-    expect(pingPong(5, 20)).toEqual({ distance: 5, forward: true })
-    expect(pingPong(25, 20)).toEqual({ distance: 15, forward: false })
-    expect(pingPong(45, 20)).toEqual({ distance: 5, forward: true })
   })
   it('keeps to the right of travel', () => {
     // Heading +z (south): the right-hand side is -x (west).

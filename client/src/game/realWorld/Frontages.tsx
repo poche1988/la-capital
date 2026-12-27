@@ -21,7 +21,7 @@ function Bays({ rows, name }: { rows: Float32Array; name: 'Galeria' | 'Toldo' | 
   useLayoutEffect(() => {
     const batch = ref.current
     if (!batch) return
-    const range = name === 'Reveal' ? 44 : name === 'Condenser' || name === 'Garage' ? 37 : RANGE
+    const range = name === 'Condenser' ? 55 : name === 'Tank' ? 130 : RANGE
     const pivot = new Object3D()
     let x = Infinity
     let z = Infinity
@@ -53,9 +53,9 @@ function Bays({ rows, name }: { rows: Float32Array; name: 'Galeria' | 'Toldo' | 
     return () => window.clearInterval(timer)
   }, [rows, name])
   return (
-    <instancedMesh ref={ref} args={[undefined, undefined, rows.length / 6]} castShadow={name !== 'Reveal' && name !== 'Condenser'} receiveShadow>
+    <instancedMesh ref={ref} args={[undefined, undefined, rows.length / 6]} castShadow={name !== 'Condenser'} receiveShadow>
       {name === 'Galeria' || name === 'Toldo' ? <StreetGeometry name={name} /> : <ModuleGeometry name={name} />}
-      <meshStandardMaterial vertexColors roughness={name === 'Condenser' ? .42 : .69} metalness={name === 'Garage' ? .35 : 0} />
+      <meshStandardMaterial vertexColors roughness={name === 'Condenser' ? .42 : .69} />
     </instancedMesh>
   )
 }

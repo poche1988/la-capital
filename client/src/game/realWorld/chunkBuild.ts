@@ -2,7 +2,7 @@ import { clearStreets } from './streetClearance'
 import { splitFootways } from './footways'
 import { parkChunk } from './parkRules'
 import { BufferAttribute, BufferGeometry } from 'three'
-import { buildFacades } from './facadeMesh'
+import { buildDecks, buildFacades, type FacadeMesh } from './facadeMesh'
 import { infillBuildings } from './infill'
 import { buildBuildings, buildRoadDetails, buildRoads, type MeshData } from './mesh'
 import type { ChunkData } from './types'
@@ -19,15 +19,18 @@ export interface GeometryArrays {
   readonly normal: Float32Array
   readonly color: Float32Array
   readonly uv?: Float32Array
+  /** Four values per vertex, see `FacadeMesh.bays`. */
   readonly bay?: Float32Array
+  readonly index?: Uint32Array
 }
 
 export interface BuiltChunk {
   readonly balconies: Float32Array
-  readonly details: Record<'Reveal' | 'Garage' | 'Condenser' | 'Tank', Float32Array>
+  readonly details: Record<'Condenser' | 'Tank', Float32Array>
   readonly shops: Float32Array
   readonly facades: GeometryArrays
   readonly roofs: GeometryArrays
+  readonly decks: GeometryArrays
   readonly roads: GeometryArrays
   readonly paint: GeometryArrays
   readonly sidewalk: GeometryArrays
@@ -65,7 +68,11 @@ function faceUp({ positions: p, colors: c }: MeshData): void {
   }
 }
 
-function arrays(data: MeshData & { uvs?: Float32Array; bays?: Float32Array }, groundUp = false): GeometryArrays {
+function facadeArrays(f: FacadeMesh): GeometryArrays {
+  return { position: f.positions, normal: f.normals, color: f.colors, uv: f.uvs, bay: f.bays, index: f.index }
+}
+
+function arrays(data: MeshData, groundUp = false): GeometryArrays {
   let normal: Float32Array
   if (groundUp) {
     // Ground ribbons are wound either way depending on road direction. Turn every face up as well as its normal:
@@ -79,7 +86,7 @@ function arrays(data: MeshData & { uvs?: Float32Array; bays?: Float32Array }, gr
     g.computeVertexNormals()
     normal = g.getAttribute('normal').array as Float32Array
   }
-  return { position: data.positions, normal, color: data.colors, ...(data.uvs ? { uv: data.uvs } : {}), ...(data.bays ? { bay: data.bays } : {}) }
+  return { position: data.positions, normal, color: data.colors }
 }
 
 export function buildChunk(chunk: ChunkData, opts: BuildOptions): BuiltChunk {
@@ -94,15 +101,15 @@ export function buildChunk(chunk: ChunkData, opts: BuildOptions): BuiltChunk {
   const details = buildRoadDetails(chunk.roads, crossings, opts.adjacentRoads ?? chunk.roads)
   const indices = new Uint32Array(solid.positions.length / 3)
   for (let i = 0; i < indices.length; i++) indices[i] = i
-  const kit = { Reveal: [] as number[], Garage: [] as number[], Condenser: [] as number[], Tank: [] as number[] }
-  const modules = { ...(parkChunk(chunk) ? { details: kit } : {}), balconies: [] as number[], shops: [] as number[] }
-  const facades = arrays(buildFacades(kept, modules))
+  const modules = { balconies: [] as number[], shops: [] as number[], condensers: [] as number[], tanks: [] as number[] }
+  const facades = facadeArrays(buildFacades(kept, opts.adjacentRoads ?? chunk.roads, modules))
   return {
     facades,
-    details: { Reveal: new Float32Array(kit.Reveal), Garage: new Float32Array(kit.Garage), Condenser: new Float32Array(kit.Condenser), Tank: new Float32Array(kit.Tank) },
+    details: { Condenser: new Float32Array(modules.condensers), Tank: new Float32Array(modules.tanks) },
     balconies: new Float32Array(modules.balconies),
     shops: new Float32Array(modules.shops),
     roofs: arrays(buildBuildings(kept, 'roofs')),
+    decks: arrays(buildDecks(kept), true),
     roads: arrays(buildRoads([...chunk.roads.filter((r) => r.kind !== 'footway'), ...paths], opts.adjacentRoads ?? chunk.roads), true),
     paint: arrays(details.paint, true),
     sidewalk: arrays(details.sidewalk, true),
@@ -114,8 +121,8 @@ export function buildChunk(chunk: ChunkData, opts: BuildOptions): BuiltChunk {
 /** Every buffer of a built chunk, for zero-copy transfer out of the worker. */
 export function transferables(b: BuiltChunk): ArrayBuffer[] {
   const out = new Set<ArrayBuffer>()
-  for (const g of [b.facades, b.roofs, b.roads, b.paint, b.sidewalk])
-    for (const a of [g.position, g.normal, g.color, g.uv, g.bay]) if (a) out.add(a.buffer as ArrayBuffer)
+  for (const g of [b.facades, b.roofs, b.decks, b.roads, b.paint, b.sidewalk])
+    for (const a of [g.position, g.normal, g.color, g.uv, g.bay, g.index]) if (a) out.add(a.buffer as ArrayBuffer)
   out.add(b.balconies.buffer as ArrayBuffer)
   for (const rows of Object.values(b.details)) out.add(rows.buffer as ArrayBuffer)
   out.add(b.shops.buffer as ArrayBuffer)
@@ -130,7 +137,8 @@ export function toBufferGeometry(a: GeometryArrays): BufferGeometry {
   g.setAttribute('normal', new BufferAttribute(a.normal, 3))
   g.setAttribute('color', new BufferAttribute(a.color, 3))
   if (a.uv) g.setAttribute('uv', new BufferAttribute(a.uv, 2))
-  if (a.bay) g.setAttribute('aBay', new BufferAttribute(a.bay, 1))
+  if (a.bay) g.setAttribute('aBay', new BufferAttribute(a.bay, 4))
+  if (a.index) g.setIndex(new BufferAttribute(a.index, 1))
   g.computeBoundingSphere()
   return g
 }

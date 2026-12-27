@@ -1,4 +1,4 @@
-import { Color as ColorClass, DoubleSide, type Color, type MeshStandardMaterial, type Texture, type Vector3 } from 'three'
+import { Color as ColorClass, Vector3, type Color, type MeshStandardMaterial, type Texture } from 'three'
 import { MeshStandardNodeMaterial, WebGPURenderer } from 'three/webgpu'
 import {
   Fn,
@@ -9,11 +9,14 @@ import {
   clamp,
   cos,
   dot,
-  faceDirection,
+  exp,
   float,
   floor,
   fract,
+  fwidth,
+  log2,
   max,
+  min,
   mix,
   mrt,
   normalView,
@@ -21,7 +24,6 @@ import {
   normalize,
   packNormalToRGB,
   diffuseColor,
-  positionLocal,
   positionWorld,
   pow,
   select,
@@ -37,10 +39,12 @@ import {
   vec3,
   vec4,
   vertexColor,
+  wgslFn,
 } from 'three/tsl'
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js'
 import { UltraEffects } from './UltraEffects'
-import { nightUniform } from '../timeOfDay'
+import { nightUniform, sunUniform } from '../timeOfDay'
+import { FACADE_GLSL, MEAN_CONCRETE, MEAN_PLASTER, toWgsl } from '../realWorld/facadeShader'
 import { wetUniform } from '../weather/weather'
 import type { FacadeInputs, GpuKit, GpuSky, TriplanarTextures } from './registry'
 
@@ -127,52 +131,78 @@ function water(park: boolean, base: MeshStandardMaterial): MeshStandardMaterial 
   return m as unknown as MeshStandardMaterial
 }
 
-function facade(base: MeshStandardMaterial, f: FacadeInputs): MeshStandardMaterial {
-  const m = new MeshStandardNodeMaterial({ side: DoubleSide, roughness: base.roughness, metalness: 0 })
-  const fin = f.finishes
-  const vUv = uv()
-  const bay = attribute('aBay', 'float')
-  const mask = texture(f.mask, vUv).toVar()
-  const wall = mask.g
-  const finish = floor(bay.div(f.stride).add(0.01)).toVar()
-  const facN = normalWorldGeometry
-  const facT = normalize(vec3(facN.z.negate(), 0, facN.x).add(vec3(1e-5, 0, 0))).toVar()
-  const height = positionLocal.y
-  const facUv = vec2(dot(positionWorld.xz, facT.xz), height).toVar()
-  const sampled = texture(f.atlas, vUv)
-  const tintSrc = vertexColor().rgb
-  const albedo = sampled.rgb.mul(tintSrc).toVar()
-  const shade = clamp(lum(sampled.rgb).div(0.86), 0.4, 1.15)
-  const tint = tintSrc.div(max(max(tintSrc.r, max(tintSrc.g, tintSrc.b)), 0.05))
-  const meanCo = max(lum(texture(fin.fCoD, vec2(0.5)).level(float(12)).rgb), 0.05)
-  const meanPl = max(lum(texture(fin.fPlD, vec2(0.5)).level(float(12)).rgb), 0.05)
-  const dirt = lum(texture(fin.fCoD, facUv.div(vec2(4, 23))).rgb).div(meanCo)
-  const plinth = step(0.5, finish).oneMinus().mul(smoothstep(0.86, 0.9, height).oneMinus())
-  const plaster = albedo.mul(clamp(lum(texture(fin.fPlD, facUv.div(3)).rgb).div(meanPl), 0.7, 1.3)).mul(mix(1, clamp(dirt, 0.62, 1.08), 0.55))
-  const brick = texture(fin.fBrD, facUv.div(2.2)).rgb.mul(mix(vec3(1), tint, 0.18)).mul(shade.mul(1.35))
-  const concrete = vec3(lum(texture(fin.fCoD, facUv.div(3.2)).rgb)).mul(mix(vec3(1), tint, 0.3)).mul(shade.mul(1.9)).mul(clamp(dirt, 0.75, 1.1))
-  const finishCol = select(finish.lessThan(0.5), plaster, select(finish.lessThan(1.5), brick, concrete))
-  const stone = vec3(lum(texture(fin.fCoD, facUv.div(1.4)).rgb)).mul(vec3(0.62, 0.6, 0.58))
-  m.colorNode = vec4(mix(albedo, mix(finishCol, stone, plinth), wall), 1)
+/** Direction to the real sun, read from the WebGL-side uniform once per frame. */
+const sunward = uniform(new Vector3(0, 1, 0)).onFrameUpdate(() => sunUniform.value)
+const facadeBay: N = wgslFn(toWgsl(FACADE_GLSL))
 
-  const glass = smoothstep(0.08, 0.6, mask.r)
-  m.roughnessNode = mix(float(base.roughness), 0.16, glass)
+/** Twin of `patchFacade` (realWorld/facades.ts); the openings come from the same source, compiled to WGSL. */
+function facade(base: MeshStandardMaterial, f: FacadeInputs): MeshStandardMaterial {
+  const m = new MeshStandardNodeMaterial({ roughness: base.roughness, metalness: 0 })
+  const fin = f.finishes
+  const panel = uv()
+  const info = attribute('aBay', 'vec4')
+  const code = floor(info.y.add(0.5)).toVar()
+  const finish = floor(code.div(16)).mod(4).toVar()
+  const party = step(abs(code.mod(16).sub(7)), 0.5).toVar()
+  const facN = normalize(normalWorldGeometry).toVar()
+  const level = step(0.5, abs(facN.y)).toVar()
+  const facT = normalize(mix(vec3(facN.z, 0, facN.x.negate()), vec3(1, 0, 0), level)).toVar()
+  const facB = mix(vec3(0, 1, 0), vec3(0, 0, -1), level).toVar()
+  const facUv = vec2(dot(positionWorld, facT), dot(positionWorld, facB)).toVar()
+  const eye = positionWorld.sub(cameraPosition).toVar()
+  const deep = max(dot(eye, facN).negate(), 0.02)
+  const ray = vec3(clamp(vec2(dot(eye, facT), eye.y).div(deep), vec2(-9, -9), vec2(9, 9)), 1)
+  const px = max(fwidth(panel), vec2(0.0015)).toVar()
+  const sun = vec3(dot(sunward, facT), sunward.y, dot(sunward, facN))
+  const bay = facadeBay({ p: panel, size: info.zw, code, id: info.x, night, ray, px, sun }).toVar()
+  const [opening, light, surface, extra] = [0, 1, 2, 3].map((i) => bay.element(i)) as [N, N, N, N]
+  const wall = opening.a.oneMinus().toVar()
+
+  const tintSrc = vertexColor().rgb
+  const shade = max(tintSrc.r, max(tintSrc.g, tintSrc.b)).toVar()
+  const tint = tintSrc.div(max(shade, 0.05))
+  const cast = (at: N): N => lum(texture(fin.fCoD, at).rgb).div(MEAN_CONCRETE)
+  const joint = (x: N, gap: number, w: N): N => clamp(float(gap / 2).sub(abs(x)).div(w).add(0.5), 0, 1).mul(min(1, float(gap).div(w)))
+  const joints = (at: N, cellX: number, cellY: number, gap: number): N =>
+    max(joint(fract(at.x.div(cellX)).mul(cellX).sub(cellX / 2), gap, px.x), joint(fract(at.y.div(cellY)).mul(cellY).sub(cellY / 2), gap, px.y))
+  const hash = (n: N): N => fract(sin(n.mul(12.9898)).mul(43758.5453))
+  const dirt = cast(facUv.div(vec2(4, 23))).toVar()
+  const noise = (at: N): N => {
+    const u = fract(at).mul(fract(at)).mul(vec2(3, 3).sub(fract(at).mul(2)))
+    const n = floor(at.x).add(floor(at.y).mul(57))
+    return mix(mix(hash(n), hash(n.add(1)), u.x), mix(hash(n.add(57)), hash(n.add(58)), u.x), u.y)
+  }
+  const blot = noise(facUv.mul(vec2(0.34, 0.27))).mul(0.65).add(noise(facUv.mul(vec2(1.3, 0.9))).mul(0.35)).toVar()
+  const bare = texture(fin.fBrD, facUv.div(2.2)).rgb.toVar()
+  const height = positionWorld.y
+  const plinth = step(0.5, finish).oneMinus().mul(level.oneMinus()).mul(party.oneMinus()).mul(smoothstep(0.86, 0.9, height).oneMinus()).toVar()
+  const plaster = tintSrc.mul(0.78).mul(clamp(lum(texture(fin.fPlD, facUv.div(3)).rgb).div(MEAN_PLASTER), 0.78, 1.2)).mul(mix(float(1), clamp(dirt, 0.7, 1.06), party.mul(0.35).add(0.3)))
+  const brick = bare.mul(mix(vec3(1), tint, 0.18)).mul(shade.mul(1.35))
+  const concrete = vec3(clamp(cast(facUv.div(3.2)).mul(0.4).add(0.6), 0.88, 1.1).mul(0.4)).mul(mix(vec3(1), tint, 0.3)).mul(clamp(dirt, 0.9, 1.05)).mul(shade).mul(joints(facUv, 2.44, 1.22, 0.02).mul(0.16).oneMinus())
+  const lay = hash(floor(facUv.x.div(0.9)).add(floor(facUv.y.div(0.6)).mul(57)))
+  const slabs = vec3(clamp(cast(facUv.div(1.1)), 0.84, 1.16)).mul(mix(vec3(0.2, 0.195, 0.19), vec3(0.36, 0.33, 0.29), step(0.5, hash(floor(tint.b.mul(91)))))).mul(lay.mul(0.2).add(0.9)).mul(joints(facUv, 0.9, 0.6, 0.022).mul(0.5).oneMinus())
+  const finished = select(finish.lessThan(0.5), plaster, select(finish.lessThan(1.5), brick, select(finish.lessThan(2.5), concrete, slabs))).toVar()
+  const worn = mix(vec3(lum(finished)).mul(vec3(0.9, 0.87, 0.82)), bare.mul(0.95), smoothstep(0.03, 0.05, blot.mul(clamp(dirt, 0.4, 1.6).mul(0.25).add(0.75)).sub(0.72))).mul(clamp(dirt, 0.72, 1.08))
+  const stone = vec3(clamp(cast(facUv.div(1.4)), 0.84, 1.16).mul(0.27)).mul(vec3(1, 0.97, 0.93))
+  const masonry = mix(mix(finished, worn, party.mul(0.85)), stone, plinth)
+    .mul(blot.mul(0.22).add(0.86))
+    .mul(exp(max(height, 0).mul(-2.2)).mul(0.28).oneMinus())
+    .mul(surface.w)
+  const board = texture(f.signs, extra.xy).level(max(0, log2(px.x.mul(f.signTexels)))).rgb.toVar()
+  m.colorNode = vec4(mix(mix(opening.rgb, board, extra.z), masonry, wall), 1)
+  m.roughnessNode = mix(surface.z, float(base.roughness), wall)
   m.normalNode = Fn(() => {
     const unpack = (map: Texture, scale: number): N => texture(map, facUv.div(scale)).xyz.mul(2).sub(1)
     const nm: N = select(
       plinth.greaterThan(0.5),
-      unpack(fin.fCoN, 1.4),
-      select(finish.lessThan(0.5), unpack(fin.fPlN, 3), select(finish.lessThan(1.5), unpack(fin.fBrN, 2.2).mul(vec3(1.6, 1.6, 1)), unpack(fin.fCoN, 3.2))),
+      unpack(fin.fCoN, 1.4).mul(vec3(0.22, 0.22, 1)),
+      select(finish.lessThan(0.5), unpack(fin.fPlN, 3), select(finish.lessThan(1.5), unpack(fin.fBrN, 2.2).mul(vec3(1.6, 1.6, 1)), unpack(fin.fCoN, 3.2).mul(vec3(0.22, 0.22, 1)))),
     )
-    const worldN = normalize(facT.mul(nm.x).add(vec3(0, 1, 0).mul(nm.y)).add(facN.mul(max(nm.z, 0.2))))
-    return normalize(mix(normalView, toView(worldN).mul(faceDirection), wall))
+    const n = mix(vec3(surface.xy, 1), nm, wall)
+    return toView(normalize(facT.mul(n.x).add(facB.mul(n.y)).add(facN.mul(max(n.z, 0.2)))))
   })()
-
-  const rnd = fract(sin(bay.mod(f.stride).mul(12.9898)).mul(43758.5453))
-  const lit = step(0.5, rnd).mul(night)
-  const warmCool = mix(vec3(1, 0.72, 0.38), vec3(0.62, 0.78, 1), step(0.82, fract(rnd.mul(7.31))))
-  m.emissiveNode = mask.r.mul(vec3(1, 0.88, 0.66)).mul(warmCool).mul(lit.mul(1.25))
-  m.mrtNode = reflectivity(glass.mul(0.5), 0.08)
+  m.emissiveNode = light.rgb.add(board.mul(extra.z).mul(night).mul(0.55))
+  m.mrtNode = reflectivity(light.a.mul(0.5), 0.08)
   return m as unknown as MeshStandardMaterial
 }
 

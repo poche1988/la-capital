@@ -2,7 +2,7 @@ import { BoxGeometry, Group, Mesh } from 'three'
 import { describe, it, expect } from 'vitest'
 import { bodyPanels, dent } from './damage'
 import { createLive } from './fleet'
-import { buildPath, passOffset, roadPose } from './pathFollow'
+import { passOffset } from './pathFollow'
 
 const car=()=>createLive({kind:'gol',role:'traffic',paint:'#ffffff',id:1,x:0,z:0,yaw:0})
 describe('vehicle impact damage',()=>{
@@ -44,14 +44,6 @@ describe('vehicle impact damage',()=>{
   })
 })
 describe('continuous traffic paths',()=>{
-  it('turns around without jumping across the centre line',()=>{
-    const p=buildPath([0,0,0,60])
-    for(const end of [60,120]){
-      const a=roadPose(p,end-.01,2),b=roadPose(p,end+.01,2)
-      expect(Math.hypot(a.x-b.x,a.z-b.z)).toBeLessThan(.04)
-      expect(Math.cos(a.yaw-b.yaw)).toBeGreaterThan(.99)
-    }
-  })
   it('starts and finishes passing without sudden lateral motion',()=>{
     expect(passOffset(2,.01)).toBeCloseTo(2,4)
     expect(passOffset(2,3)).toBeCloseTo(-1.7)

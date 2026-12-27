@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildBuildings, buildRoadDetails, buildRoads } from './mesh'
 
-const square = { id: 'w1', footprint: [0, 0, 10, 0, 10, 20, 0, 20], height: 6, kind: 'house' }
+const square = { id: 'pitched2', footprint: [0, 0, 10, 0, 10, 20, 0, 20], height: 6, kind: 'house' }
 const lShape = { id: 'w2', footprint: [0, 0, 20, 0, 20, 10, 10, 10, 10, 20, 0, 20], height: 12, kind: 'block' }
 
 describe('buildBuildings', () => {

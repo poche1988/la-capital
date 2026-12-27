@@ -27,12 +27,10 @@ import type { ChunkData, WorldIndex } from './types'
 
 const CHECK_INTERVAL_MS = 500
 
-function toGeometry(data: MeshData & { uvs?: Float32Array; bays?: Float32Array }): BufferGeometry {
+function toGeometry(data: MeshData): BufferGeometry {
   const g = new BufferGeometry()
   g.setAttribute('position', new BufferAttribute(data.positions, 3))
   g.setAttribute('color', new BufferAttribute(data.colors, 3))
-  if (data.uvs) g.setAttribute('uv', new BufferAttribute(data.uvs, 2))
-  if (data.bays) g.setAttribute('aBay', new BufferAttribute(data.bays, 1))
   g.computeVertexNormals()
   return g
 }
@@ -46,6 +44,7 @@ const materials = {
     return facadeMaterial()
   },
   roof: makeTriplanarMaterial({ name: 'brick_wall_001', tileSize: 1.6, brightness: 3.4, vertexColors: true }),
+  deck: makeTriplanarMaterial({ name: 'rough_concrete', tileSize: 3.4, brightness: 1.1, normalStrength: 0.35, vertexColors: true }),
   asphalt: makeTriplanarMaterial({ name: 'asphalt_02', tileSize: 4.4, brightness: 1.17, roughness: 0.76, normalStrength: 0.42, vertexColors: true, reflect: 0.22 }),
   sidewalk: makeTriplanarMaterial({ name: 'rough_concrete', tileSize: 2.5, brightness: 1.6, normalStrength: 0.65, vertexColors: true }),
 }
@@ -83,7 +82,7 @@ const ChunkMesh = memo(function ChunkMesh({ chunk, exclusions, chunkSize, bounda
     })
     return () => {
       alive = false
-      if (made) for (const g of [made.facades, made.roofs, made.roads, made.paint, made.sidewalk]) g.dispose()
+      if (made) for (const g of [made.facades, made.roofs, made.decks, made.roads, made.paint, made.sidewalk]) g.dispose()
     }
   }, [chunk, exclusions, chunkSize, boundary])
   if (!built) return null
@@ -95,6 +94,7 @@ const ChunkMesh = memo(function ChunkMesh({ chunk, exclusions, chunkSize, bounda
           <Frontages details={built.details} balconies={built.balconies} shops={built.shops} />
           <mesh geometry={built.facades} material={materials.facade} castShadow receiveShadow />
           <mesh geometry={built.roofs} material={materials.roof} castShadow receiveShadow />
+          <mesh geometry={built.decks} material={materials.deck} castShadow receiveShadow />
         </>
       )}
       <mesh geometry={built.sidewalk} material={materials.sidewalk} receiveShadow />
@@ -121,6 +121,7 @@ function wrap(b: BuiltChunk) {
     shops: b.shops,
     facades: toBufferGeometry(b.facades),
     roofs: toBufferGeometry(b.roofs),
+    decks: toBufferGeometry(b.decks),
     roads: toBufferGeometry(b.roads),
     paint: toBufferGeometry(b.paint),
     sidewalk: toBufferGeometry(b.sidewalk),

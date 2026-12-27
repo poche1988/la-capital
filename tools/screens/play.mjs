@@ -14,7 +14,7 @@ const out = resolve('../worldgen/cache/people/play', `${hero}-${quality}${touch 
 mkdirSync(out, { recursive: true })
 const server = await createServer({ root: resolve('../../client'), cacheDir: resolve('../worldgen/cache/park/vite-play-' + port), server: { port, host: '127.0.0.1', hmr: false }, logLevel: 'error' })
 await server.listen()
-const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11', ...(quality === 'ultra' ? ['--enable-unsafe-webgpu'] : [])] })
+const browser = await chromium.launch({ channel: 'chromium', args: process.env.BLIND ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--in-process-gpu'] : ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11', ...(quality === 'ultra' ? ['--enable-unsafe-webgpu'] : [])] })
 // Never leaves a browser behind when the page hangs.
 setTimeout(async () => {
   console.log('TIMED OUT', JSON.stringify(errors.slice(0, 5)))
@@ -57,7 +57,7 @@ if (process.env.LIGHT) {
     return route.fulfill({ json: { ...json, buildings: [], trees: [], areas: [], overture: 'none' } })
   })
   // Plain grey instead of the photographed surfaces.
-  await page.route(/\/textures\/.*\.(jpg|jpeg|png|webp)/, (route) => route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAE0lEQVR4nGPs6WhigAEmOAsvBwBQWgGehQt5SAAAAABJRU5ErkJggg==', 'base64') }))
+  await page.route(/\/(textures|park)\/.*\.(jpg|jpeg|png|webp)/, (route) => route.fulfill({ contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAE0lEQVR4nGPs6WhigAEmOAsvBwBQWgGehQt5SAAAAABJRU5ErkJggg==', 'base64') }))
 }
 const shot = async (name) => blind || page.screenshot({ path: `${out}/${name}.png`, timeout: 60000 })
 const wait = (ms) => page.waitForTimeout(ms)
@@ -484,6 +484,73 @@ try {
     await shot('moto-again')
     await lc(() => { window.__lc.wanted.heat = 0; window.__lc.combat.player.health = 100 })
   })
+  await run('traffic', async () => {
+    // Every car on the streets for a while: does it turn back, leave the street, get stuck or appear in sight?
+    await lc(() => {
+      const h = window.__lc
+      const T = (window.__traffic = { cars: new Map(), born: [], gone: [], start: performance.now() })
+      const frustum = (v) => {
+        const p = h.camera.position.clone().set(v.x, 1, v.z).project(h.camera)
+        return Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1
+      }
+      const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+      T.timer = setInterval(() => {
+        const t = (performance.now() - T.start) / 1000
+        const { x, z } = h.playerRig.position
+        for (const v of h.fleet.live.values()) {
+          if (v.role !== 'traffic') continue
+          const d = Math.hypot(v.x - x, v.z - z)
+          let c = T.cars.get(v.id)
+          if (!c) {
+            T.cars.set(v.id, (c = { log: [], way: 0, still: 0, stillest: 0, uturn: 0, off: 0 }))
+            if (t > 1) T.born.push({ d: Math.round(d), inFrame: frustum(v) })
+          }
+          const last = c.log.at(-1)
+          if (last) {
+            const step = Math.hypot(v.x - last.x, v.z - last.z)
+            c.way += step
+            c.still = step < 0.05 ? c.still + t - last.t : 0
+            c.stillest = Math.max(c.stillest, c.still)
+          }
+          const old = c.log.find((l) => c.way - l.way < 16)
+          if (old && Math.abs(wrap(v.car.yaw - old.yaw)) > 2.6) c.uturn++
+          c.log.push({ t, x: v.x, z: v.z, yaw: v.car.yaw, way: c.way })
+          const s = v.path && (() => { let m = Infinity; for (let i = 1; i < v.path.xs.length; i++) { const [ax, az] = [v.path.xs[i - 1], v.path.zs[i - 1]]; const [dx, dz] = [v.path.xs[i] - ax, v.path.zs[i] - az]; const k = Math.max(0, Math.min(1, ((v.x - ax) * dx + (v.z - az) * dz) / (dx * dx + dz * dz || 1))); m = Math.min(m, Math.hypot(ax + dx * k - v.x, az + dz * k - v.z)) } return m })()
+          if (s > 1.5 && v.reversing <= 0) c.off++
+        }
+      }, 200)
+    })
+    // The second half on the move, at the pace of a car.
+    const move = () => lc(async () => {
+      const h = window.__lc
+      const { extendTrip, placesOn, startTrip } = await import('/src/game/vehicle/roadGraph.ts')
+      const { pathPose } = await import('/src/game/vehicle/traffic.ts')
+      const { x, z } = h.playerRig.position
+      const at = [...placesOn(h.fleet.streets, x, z, 0, 90)][0]
+      const trip = startTrip(h.fleet.streets, at.exit, at.distance)
+      let d = 0
+      let last = performance.now()
+      window.__ride = setInterval(() => {
+        const now = performance.now()
+        d += ((now - last) / 1000) * 14
+        last = now
+        extendTrip(h.fleet.streets, trip, d + 60)
+        const p = pathPose(trip, Math.min(d, trip.length), 5)
+        h.playerRig.body.setTranslation({ x: p.x, y: 1.2, z: p.z }, true)
+        h.cameraRig.yaw = p.yaw + Math.PI
+      }, 50)
+    })
+    for (let i = 0; i < 5; i++) { if (i === 2) await move(); await wait(7000); if (i === 1 || i === 3) await shot('traffic-' + i) }
+    const r = await lc(() => {
+      const T = window.__traffic
+      clearInterval(T.timer)
+      clearInterval(window.__ride)
+      const cars = [...T.cars.values()].filter((c) => c.log.length > 10)
+      return { cars: cars.length, now: [...window.__lc.fleet.live.values()].filter((v) => v.role === 'traffic').length, uturns: cars.filter((c) => c.uturn).length, off: cars.filter((c) => c.off > 2).length, stuck: cars.filter((c) => c.stillest > 12).length, metres: Math.round(cars.reduce((s, c) => s + c.way, 0) / cars.length), born: T.born.length, nearest: Math.min(...T.born.map((b) => b.d)), inFrameUnder200: T.born.filter((b) => b.inFrame && b.d < 200).length }
+    })
+    console.log('traffic', JSON.stringify(r))
+    if (r.uturns || r.off) throw new Error('cars leave their street')
+  })
   await run('livery', async () => {
     const id = await lc(async () => {
       const { useFleet } = await import('/src/game/vehicle/fleet.ts')
@@ -520,7 +587,7 @@ try {
       // Along the view, coming towards the player on their left.
       const at = (d) => [x + s * d + c * side, z + c * d - s * side]
       const points = [...at(dist), ...at(-60)]
-      return useFleet.getState().add({ role: 'traffic', gang: true, kind: 'moto110', paint: '#1d4f9c', x: points[0], z: points[1], yaw: yaw + Math.PI, route: { points, start: 0, lane: 0.1, speed: 9 } })
+      return useFleet.getState().add({ role: 'traffic', gang: true, kind: 'moto110', paint: '#1d4f9c', x: points[0], z: points[1], yaw: yaw + Math.PI, route: { speed: 9, trip: { graph: null, xs: [points[0], points[2]], zs: [points[1], points[3]], cum: [0, dist + 60], length: dist + 60, at: { street: { width: 8 }, dir: 1 }, drawn: 0, ended: true } } })
     }, [dist, side])
     // Looking up the street from beside the 4x4.
     const car = await lc(() => { const h = window.__lc; const v = h.fleet.live.get(h.fleet.playerCarId); return { id: h.fleet.playerCarId, yaw: v.car.yaw } })

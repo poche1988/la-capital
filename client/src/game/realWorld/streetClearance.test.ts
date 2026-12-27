@@ -9,9 +9,10 @@ it('splits footprints cut by a street and keeps roof, wall and collider clear',(
   expect(parts.length).toBe(2)
   const built=buildChunk({id:'0_0',cx:0,cz:0,roads:[],areas:[],trees:[],buildings:[building],overture:'test'},
     {chunkSize:250,exclusions:[],adjacentRoads:[road]})
-  for(const positions of [built.collider.vertices,built.facades.position,built.roofs.position]){
+  // Cornices may stand 30 cm out of the wall; balconies are left out where they would hang over the roadway.
+  for(const [positions,clear] of [[built.collider.vertices,4.2],[built.facades.position,3.9],[built.decks.position,4.2]] as const){
     expect(positions.length).toBeGreaterThan(0)
-    for(let i=0;i<positions.length;i+=3)expect(Math.abs(positions[i]!)).toBeGreaterThan(4.2)
+    for(let i=0;i<positions.length;i+=3)expect(Math.abs(positions[i]!)).toBeGreaterThan(clear)
   }
 })
 it('keeps buildings near a diagonal when only the bounding boxes overlap',()=>{

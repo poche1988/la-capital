@@ -97,8 +97,8 @@ Repository: `c:\Dev\La Capital` (git, branch `main`, remote `origin`). Read `AGE
   - `chunkStore.ts` handles fetching, an LRU cache of 120 chunks, and `overview.json`.
 - **Buildings.**
   - OSM footprints plus **procedural infill** (`infill.ts`): lots of 1–3 × 8.66 m, flush with the sidewalk, on empty street frontage. Infill is deterministic, and each lot belongs to the chunk that contains its centre. It is needed because OSM maps only a fraction of Rosario's buildings.
-  - Facades (`facades.ts`, `facadeMesh.ts`, `facadeAtlas.ts`) come from a canvas atlas with 8 styles × 4 bay types (door/shop/window/balcony), cut into 3.5 m bays × storeys, with a tint per building.
-  - Night windows: an emissive glass mask plus an `onBeforeCompile` patch light random windows using a per-bay `flat` attribute `aBay` and the shared `nightUniform`.
+  - Facades: panels of about 3.5 m × one storey, each with a packed bay/finish/style code; see "Buildings" in ARCHITECTURE.md. Openings, blinds and rooms are drawn in the shader, not in textures.
+  - Night: the same shader lights rooms by panel id with the shared `nightUniform`; more shop shutters are down at night.
   - Roofs use triplanar brick (`mesh.ts`).
 - **Streets.**
   - Road ribbons use triplanar asphalt, with 2.4 m sidewalks and markings (dashed centre line, double yellow, edge lines).

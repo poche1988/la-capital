@@ -16,11 +16,12 @@ describe('buildChunk', () => {
   it('produces consistent arrays, up-facing ground normals and a collider', () => {
     const b = buildChunk(chunk, { chunkSize: 250, exclusions: [] })
     expect(b.buildingCount).toBeGreaterThan(10) // mapped + infill
-    for (const g of [b.facades, b.roofs, b.roads, b.paint, b.sidewalk]) {
+    for (const g of [b.facades, b.roofs, b.decks, b.roads, b.paint, b.sidewalk]) {
       expect(g.normal.length).toBe(g.position.length)
       expect(g.color.length).toBe(g.position.length)
     }
-    expect(b.facades.bay?.length).toBe(b.facades.position.length / 3)
+    expect(b.facades.bay?.length).toBe((b.facades.position.length / 3) * 4)
+    expect(b.decks.position.length).toBeGreaterThan(0)
     expect(b.roads.normal[1]).toBe(1)
     expect(b.collider.indices.length).toBe(b.collider.vertices.length / 3)
     expect(transferables(b).length).toBeGreaterThan(10)

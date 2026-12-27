@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Color, FogExp2, Vector3, type DirectionalLight, type HemisphereLight, type Mesh, type ShaderMaterial } from 'three'
 import { playerRig } from './player/rig'
 import { useQualitySettings } from './quality/quality'
-import { applyNight, debugClockOffset, fogDensity, nightUniform, skyAt, timeOfDay, timeUniform } from './timeOfDay'
+import { applyNight, debugClockOffset, fogDensity, nightUniform, skyAt, sunUniform, timeOfDay, timeUniform } from './timeOfDay'
 import { rosarioHour, skyHourAt, sunDirectionAt } from './sun'
 import { sfx } from './audio/sfx'
 import { startWeatherFeed, stepWeather, weather, wetUniform } from './weather/weather'
@@ -149,6 +149,7 @@ export function Atmosphere() {
     const state = skyAt(timeOfDay.hour)
     // Real sun position over Rosario now (sun.ts); the keyframes keep colours and light levels.
     state.sunDir.copy(realSun)
+    sunUniform.value.copy(realSun)
     scene.environmentIntensity = ((realSun.y > 0.28 ? 0.5 : 0.42) - state.night * 0.25) * (1 - overcast * 0.35)
     nightUniform.value = Math.min(1, state.night + overcast * 0.25 * (1 - state.night))
     timeUniform.value += dt

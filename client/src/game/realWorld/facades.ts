@@ -1,268 +1,66 @@
 import { CanvasTexture, LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, type Texture } from 'three'
-import { nightUniform } from '../timeOfDay'
+import { nightUniform, sunUniform } from '../timeOfDay'
 import { gpu } from '../gpu/registry'
-import { openings, ATLAS_COLS, ATLAS_H, ATLAS_ROWS, ATLAS_W, Bay, CELL_H, CELL_W, FINISH_STRIDE } from './facadeAtlas'
+import { SIGN_COLS, SIGN_ROWS } from './facadeAtlas'
+import { FACADE_GLSL, MEAN_CONCRETE, MEAN_PLASTER } from './facadeShader'
 
-/** Style per atlas column: how the windows look. Plaster is near-white so the per-building vertex colour tints it. */
-interface Style {
-  readonly winW: number
-  readonly winH: number
-  readonly frame: string
-  readonly shutters: string | null
-  readonly arch: boolean
-  readonly grille: boolean
-  readonly awning: readonly [string, string]
-}
+const SIGN_W = 512
+const SIGN_H = 96
 
-const STYLES: readonly Style[] = [
-  { winW: openings[0][0], winH: openings[0][1], frame: '#f4f1ea', shutters: null, arch: false, grille: false, awning: ['#b3261e', '#f2ede2'] },
-  { winW: openings[1][0], winH: openings[1][1], frame: '#5b3a22', shutters: '#3f6b3a', arch: false, grille: false, awning: ['#1f5a8a', '#f2ede2'] },
-  { winW: openings[2][0], winH: openings[2][1], frame: '#2e2e30', shutters: null, arch: true, grille: true, awning: ['#2f6a3d', '#f2ede2'] },
-  { winW: openings[3][0], winH: openings[3][1], frame: '#cfcfcf', shutters: null, arch: false, grille: false, awning: ['#c9892b', '#f2ede2'] },
-  { winW: openings[4][0], winH: openings[4][1], frame: '#f4f1ea', shutters: '#7a4a2a', arch: true, grille: false, awning: ['#6b2d6b', '#f2ede2'] },
-  { winW: openings[5][0], winH: openings[5][1], frame: '#3a3a3c', shutters: null, arch: false, grille: true, awning: ['#a31f1f', '#e8e2d0'] },
-  { winW: openings[6][0], winH: openings[6][1], frame: '#e9e2cf', shutters: '#2f4f6b', arch: false, grille: false, awning: ['#2d7f7a', '#f2ede2'] },
-  { winW: openings[7][0], winH: openings[7][1], frame: '#4a3524', shutters: null, arch: true, grille: false, awning: ['#8a6d1c', '#f2ede2'] },
+/** Invented neighbourhood shops: lettering, board and ink. */
+const SIGNS: readonly (readonly [string, string, string, string])[] = [
+  ['Café Sur', '#1d3a2f', '#f0e2c0', 'italic 700 58px Georgia'], ['PANADERÍA La Espiga', '#f1e6cf', '#7a2d12', '700 42px Georgia'],
+  ['KIOSCO 24 HS', '#c21f1f', '#ffffff', '900 60px Arial'], ['Ferretería El Tornillo', '#1e4f8c', '#ffd93b', '700 44px Arial'],
+  ['FARMACIA', '#f4f6f4', '#0d7a3e', '900 62px Arial'], ['Almacén Don Tito', '#40281a', '#e9d3a2', '700 48px Georgia'],
+  ['LIBRERÍA', '#22344f', '#f2f2ea', '600 60px Georgia'], ['Rotisería Lo de Marta', '#d9791a', '#241208', '700 44px Arial'],
+  ['Heladería Nevada', '#f3d9df', '#8a2445', 'italic 700 50px Georgia'], ['CARNICERÍA', '#f2efe9', '#b01818', '900 58px Arial'],
+  ['Verdulería', '#2f6a2d', '#f7f3c8', 'italic 700 58px Georgia'], ['ÓPTICA VISIÓN', '#101418', '#dfe6ea', '300 52px Arial'],
+  ['Peluquería Nora', '#2a2430', '#e4b9c9', 'italic 600 52px Georgia'], ['PINTURERÍA', '#ffd21f', '#16202b', '900 58px Arial'],
+  ['Pizzería La Esquina', '#7c1512', '#ffe9b3', '700 48px Georgia'], ['LAVADERO', '#e8f0f5', '#1767a5', '800 60px Arial'],
+  ['Mercería', '#6a4a7c', '#f3e9f7', 'italic 600 60px Georgia'], ['REPUESTOS', '#12161a', '#ff7a1a', '900 60px Arial'],
+  ['Dietética Semilla', '#e9ecd9', '#4a6a2a', '600 48px Georgia'], ['BAR EL PUENTE', '#17130f', '#d9a441', '700 56px Georgia'],
+  ['Zapatería Paso', '#cfc4b2', '#30241b', '600 54px Georgia'], ['CELULARES', '#0f1530', '#38d0ff', '900 60px Arial'],
+  ['Inmobiliaria Paraná', '#ffffff', '#12395f', '700 46px Arial'], ['MUEBLES', '#8a6a45', '#fbf4e6', '800 62px Arial'],
+  ['Fiambrería', '#f5f0dc', '#a3341d', 'italic 700 58px Georgia'], ['GIMNASIO', '#1b1b1d', '#e5f02e', '900 62px Arial'],
+  ['Florería Jacarandá', '#efe6f2', '#5b3a82', 'italic 600 46px Georgia'], ['VETERINARIA', '#e6f3ef', '#12766a', '800 54px Arial'],
+  ['Bicicletería', '#23506b', '#f4f1e6', '700 56px Arial'], ['COTILLÓN', '#e0338a', '#fff7a8', '900 62px Arial'],
+  ['Tienda La Ronda', '#ded5c4', '#3c4a3a', '600 52px Georgia'], ['CERRAJERÍA', '#f2c31a', '#1a1a1a', '900 56px Arial'],
 ]
 
-function rng(seed: number): () => number {
-  let s = seed >>> 0 || 1
-  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296)
-}
-
-function plaster(g: CanvasRenderingContext2D, r: () => number): void {
-  g.fillStyle = '#f3efe7'
-  g.fillRect(0, 0, CELL_W, CELL_H)
-  for (let i = 0; i < 420; i++) {
-    const v = 205 + Math.floor(r() * 50)
-    g.fillStyle = `rgba(${v},${v - 2},${v - 6},0.35)`
-    g.fillRect(r() * CELL_W, r() * CELL_H, 1 + r() * 3, 1 + r() * 3)
-  }
-  // weathering streaks under the storey line
-  const grad = g.createLinearGradient(0, 0, 0, CELL_H)
-  grad.addColorStop(0, 'rgba(60,50,40,0)')
-  grad.addColorStop(1, 'rgba(60,50,40,0.14)')
-  g.fillStyle = grad
-  g.fillRect(0, 0, CELL_W, CELL_H)
-  // slab line / cornice at the storey boundary
-  g.fillStyle = 'rgba(0,0,0,0.12)'
-  g.fillRect(0, CELL_H - 6, CELL_W, 6)
-  g.fillStyle = 'rgba(255,255,255,0.35)'
-  g.fillRect(0, 0, CELL_W, 3)
-}
-
-/** Emissive mask drawn in parallel with the colour atlas: only window glass is bright. */
-let glow: CanvasRenderingContext2D | null = null
-
-function glass(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
-  if (glow) {
-    const lg = glow.createLinearGradient(x, y, x, y + h)
-    lg.addColorStop(0, '#fff2cf')
-    lg.addColorStop(1, '#ffc46b')
-    glow.fillStyle = lg
-    glow.fillRect(x + 1, y + 1, w - 2, h - 2)
-  }
-  const grad = g.createLinearGradient(x, y, x + w, y + h)
-  grad.addColorStop(0, '#6d8396')
-  grad.addColorStop(0.5, '#27343f')
-  grad.addColorStop(1, '#161d24')
-  g.fillStyle = grad
-  g.fillRect(x, y, w, h)
-  g.fillStyle = 'rgba(255,255,255,0.16)'
-  g.beginPath()
-  g.moveTo(x, y + h * 0.55)
-  g.lineTo(x + w * 0.55, y)
-  g.lineTo(x + w * 0.8, y)
-  g.lineTo(x, y + h * 0.8)
-  g.closePath()
-  g.fill()
-}
-
-function windowAt(g: CanvasRenderingContext2D, st: Style, cx: number, top: number, w: number, h: number): void {
-  const x = cx - w / 2
-  // reveal shadow
-  g.fillStyle = 'rgba(0,0,0,0.28)'
-  g.fillRect(x - 5, top - 4, w + 10, h + 9)
-  if (st.shutters) {
-    const sw = w * 0.42
-    for (const sx of [x - sw - 3, x + w + 3]) {
-      g.fillStyle = st.shutters
-      g.fillRect(sx, top, sw, h)
-      g.fillStyle = 'rgba(0,0,0,0.3)'
-      for (let ly = top + 4; ly < top + h - 2; ly += 5) g.fillRect(sx + 2, ly, sw - 4, 1.5)
-    }
-  }
-  g.fillStyle = st.frame
-  g.fillRect(x - 3, top - 3, w + 6, h + 6)
-  if (st.arch) {
-    g.beginPath()
-    g.arc(cx, top - 3, w / 2 + 3, Math.PI, 0)
-    g.fill()
-  }
-  glass(g, x, top, w, h)
-  g.fillStyle = st.frame
-  g.fillRect(cx - 1.5, top, 3, h)
-  g.fillRect(x, top + h * 0.45, w, 3)
-  // sill
-  g.fillStyle = '#d8d2c4'
-  g.fillRect(x - 6, top + h + 3, w + 12, 5)
-  g.fillStyle = 'rgba(0,0,0,0.25)'
-  g.fillRect(x - 6, top + h + 8, w + 12, 2)
-  if (st.grille) {
-    g.strokeStyle = '#1d1d1f'
-    g.lineWidth = 2
-    for (let gx = x; gx <= x + w; gx += w / 4) {
-      g.beginPath()
-      g.moveTo(gx, top)
-      g.lineTo(gx, top + h)
-      g.stroke()
-    }
-  }
-}
-
-function drawCell(g: CanvasRenderingContext2D, st: Style, row: number, seed: number): void {
-  const r = rng(seed)
-  plaster(g, r)
-  const cx = CELL_W / 2
-  if (row === Bay.Window) {
-    const w = CELL_W * st.winW
-    const h = CELL_H * st.winH
-    windowAt(g, st, cx, (CELL_H - h) / 2 - 4, w, h)
-  } else if (row === Bay.Balcony) {
-    const w = CELL_W * st.winW * 0.9
-    const h = CELL_H * 0.6
-    windowAt(g, { ...st, grille: false }, cx, 20, w, h + 31)
-    g.fillStyle = 'rgba(0,0,0,0.22)'
-    g.fillRect(4, CELL_H - 12, CELL_W - 8, 12)
-  } else if (row === Bay.Door) {
-    g.fillStyle = 'rgba(0,0,0,0.25)'
-    g.fillRect(cx - 40, 18, 80, CELL_H - 18)
-    g.fillStyle = st.frame
-    g.fillRect(cx - 36, 22, 72, CELL_H - 26)
-    g.fillStyle = st.shutters ?? '#4a3020'
-    g.fillRect(cx - 30, 28, 60, CELL_H - 34)
-    glass(g, cx - 22, 36, 44, 42)
-    g.fillStyle = 'rgba(0,0,0,0.25)'
-    g.fillRect(cx - 24, 88, 48, 3)
-    g.fillRect(cx - 24, 118, 48, 3)
-    g.fillStyle = '#d4b24a'
-    g.beginPath()
-    g.arc(cx + 22, 108, 3, 0, Math.PI * 2)
-    g.fill()
-    g.fillStyle = '#a9a39a'
-    g.fillRect(cx - 42, CELL_H - 8, 84, 8)
-    g.fillStyle = '#1c1c1c'
-    g.fillRect(cx + 44, 80, 14, 14) // street number plate
-    g.fillStyle = '#f2f2f2'
-    g.font = 'bold 11px sans-serif'
-    g.fillText(String(10 + (seed % 90)), cx + 46, 91)
-  } else {
-    // shop front: big window, striped awning, roller-shutter box
-    g.fillStyle = 'rgba(0,0,0,0.25)'
-    g.fillRect(14, 54, CELL_W - 28, CELL_H - 62)
-    glass(g, 20, 62, CELL_W - 40, CELL_H - 84)
-    g.fillStyle = st.frame
-    g.fillRect(cx - 1.5, 62, 3, CELL_H - 84)
-    g.fillRect(14, CELL_H - 24, CELL_W - 28, 14)
-    // Shelves, counter and mullions remain dark against the interior at night.
-    if (glow) {
-      glow.clearRect(cx - 2, 62, 4, CELL_H - 84)
-      glow.fillStyle = 'rgba(12, 10, 18, 0.67)'
-      for (const line of [104, 132]) {
-        glow.fillRect(23, line, CELL_W - 46, 4)
-        for (let slot = 0; slot < 14; slot++) {
-          const h = 5 + r() * 12
-          glow.fillRect(25 + slot * 10, line - h, 6, h)
-        }
-      }
-      glow.fillStyle = '#14121d'
-      glow.fillRect(21, 137, CELL_W - 42, 17)
-    }
-    g.fillStyle = st.awning[0]
-    g.fillRect(5, 3, CELL_W - 10, 28)
-    g.fillStyle = st.awning[1]
-    g.font = 'bold 15px sans-serif'
-    g.textAlign = 'center'
-    const label = ['CAFÉ SUR', 'LA DÁRSENA', 'ALMACÉN', 'EL PATIO', 'LA ISLA', 'LIBROS', 'LA RONDA', 'LAS PALMAS'][seed % 8] ?? 'CAFÉ'
-    g.fillText(label, cx, 23)
-    if (glow) {
-      glow.fillStyle = '#ffb362'
-      glow.font = g.font
-      glow.textAlign = 'center'
-      glow.fillText(label, cx, 23)
-    }
-    const stripe = (CELL_W - 12) / 8
-    for (let i = 0; i < 8; i++) {
-      g.fillStyle = st.awning[i % 2] ?? st.awning[0]
-      g.fillRect(6 + i * stripe, 31, stripe, 23)
-    }
-    g.fillStyle = 'rgba(0,0,0,0.3)'
-    g.fillRect(6, 54, CELL_W - 12, 5)
-    g.fillStyle = 'rgba(255,240,200,0.55)'
-    g.fillRect(36, 78, CELL_W - 72, 6)
-  }
-}
-
-let atlas: CanvasTexture | null = null
-let glowAtlas: CanvasTexture | null = null
+let signs: CanvasTexture | null = null
 let material: MeshStandardMaterial | null = null
 
-/**
- * Builds the colour atlas and its companion mask. The mask's red channel is the night glow (window glass, signs);
- * its green channel marks bare wall, the pixels left as plain plaster, where the shader lays the real wall finish.
- */
-function buildAtlas(): CanvasTexture {
+function signBoards(): CanvasTexture {
   const canvas = document.createElement('canvas')
-  canvas.width = ATLAS_W
-  canvas.height = ATLAS_H
-  const glowCanvas = document.createElement('canvas')
-  glowCanvas.width = ATLAS_W
-  glowCanvas.height = ATLAS_H
-  const g = canvas.getContext('2d', { willReadFrequently: true })
-  const gg = glowCanvas.getContext('2d', { willReadFrequently: true })
-  if (g && gg) {
-    gg.fillStyle = '#000'
-    gg.fillRect(0, 0, ATLAS_W, ATLAS_H)
-    const bare = new Uint8Array(ATLAS_W * ATLAS_H)
-    for (let col = 0; col < ATLAS_COLS; col++)
-      for (let row = 0; row < ATLAS_ROWS; row++) {
-        const seed = col * 31 + row * 7 + 3
-        const [x0, y0] = [col * CELL_W, row * CELL_H]
-        for (const ctx of [g, gg]) {
-          ctx.save()
-          ctx.translate(x0, y0)
-          ctx.beginPath()
-          ctx.rect(0, 0, CELL_W, CELL_H)
-          ctx.clip()
-        }
-        // The plain wall first, to compare against once the openings are drawn over it.
-        plaster(g, rng(seed))
-        const wall = g.getImageData(x0, y0, CELL_W, CELL_H).data
-        glow = gg
-        drawCell(g, STYLES[col] ?? STYLES[0] ?? ({} as Style), row, seed)
-        glow = null
-        g.restore()
-        gg.restore()
-        const done = g.getImageData(x0, y0, CELL_W, CELL_H).data
-        for (let p = 0; p < CELL_W * CELL_H; p++) {
-          const q = p * 4
-          const same = done[q] === wall[q] && done[q + 1] === wall[q + 1] && done[q + 2] === wall[q + 2]
-          if (same) bare[(y0 + Math.floor(p / CELL_W)) * ATLAS_W + x0 + (p % CELL_W)] = 255
-        }
-      }
-    const mask = gg.getImageData(0, 0, ATLAS_W, ATLAS_H)
-    for (let p = 0; p < ATLAS_W * ATLAS_H; p++) {
-      mask.data[p * 4 + 1] = bare[p] ?? 0
-      mask.data[p * 4 + 2] = 0
-      mask.data[p * 4 + 3] = 255
-    }
-    gg.putImageData(mask, 0, 0)
+  canvas.width = SIGN_COLS * SIGN_W
+  canvas.height = SIGN_ROWS * SIGN_H
+  const g = canvas.getContext('2d')
+  if (g) {
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    SIGNS.forEach(([label, board, ink, font], i) => {
+      // Row 0 is the bottom one: canvas textures are flipped.
+      const [x, y] = [(i % SIGN_COLS) * SIGN_W, (SIGN_ROWS - 1 - Math.floor(i / SIGN_COLS)) * SIGN_H]
+      g.fillStyle = board
+      g.fillRect(x, y, SIGN_W, SIGN_H)
+      const fade = g.createLinearGradient(0, y, 0, y + SIGN_H)
+      fade.addColorStop(0, 'rgba(0,0,0,.22)')
+      fade.addColorStop(0.2, 'rgba(255,255,255,.05)')
+      fade.addColorStop(1, 'rgba(40,25,10,.2)')
+      g.fillStyle = fade
+      g.fillRect(x, y, SIGN_W, SIGN_H)
+      g.strokeStyle = ink
+      g.globalAlpha = 0.5
+      g.lineWidth = 2
+      g.strokeRect(x + 7, y + 7, SIGN_W - 14, SIGN_H - 14)
+      g.globalAlpha = 1
+      g.fillStyle = ink
+      g.font = font
+      g.fillText(label, x + SIGN_W / 2, y + SIGN_H / 2 + 3, SIGN_W - 40)
+    })
   }
-  glowAtlas = new CanvasTexture(glowCanvas)
-  glowAtlas.minFilter = LinearMipmapLinearFilter
   const t = new CanvasTexture(canvas)
   t.colorSpace = SRGBColorSpace
-  t.anisotropy = 8
   t.minFilter = LinearMipmapLinearFilter
   return t
 }
@@ -291,22 +89,28 @@ function finishUniforms(): Record<string, { value: unknown }> {
   return finishes
 }
 
+/** Level of detail of a sign seen with a pixel `metres` wide (boards are about 3 m across). */
+const SIGN_TEXELS = SIGN_W / 3
+
 /**
  * Shader patch for the facades.
- * - Wall finish: on bare-wall pixels, painted plaster with grime streaks, exposed brick or board-marked concrete, projected
- *   in world space along each wall, with its normal map; a grey stone plinth (zócalo) under plastered walls.
- * - Night: each bay (a per-vertex id) lights its window with a warm or cool tint.
+ * - Wall finish: painted plaster, exposed brick, board-marked concrete or stone cladding, projected in world space along
+ *   each wall with its normal map, plus soot, damp at the foot, faded party walls and a stone plinth (zócalo).
+ * - Openings: `facadeBay` (facadeShader.ts) draws recessed windows, doors, garages and shops with rooms behind the glass.
  */
-export function patchWindowLights(shader: { uniforms: Record<string, { value: unknown }>; vertexShader: string; fragmentShader: string }): void {
+export function patchFacade(shader: { uniforms: Record<string, { value: unknown }>; vertexShader: string; fragmentShader: string }): void {
   shader.uniforms.uNight = nightUniform
+  shader.uniforms.uSun = sunUniform
+  shader.uniforms.fSigns = { value: signs }
   Object.assign(shader.uniforms, finishUniforms())
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute float aBay;\nflat varying float vBay;\nvarying vec3 vFacW;\nvarying vec3 vFacN;')
+    .replace('#include <common>', '#include <common>\nattribute vec4 aBay;\nflat varying vec4 vBay;\nvarying vec2 vPanel;\nvarying vec3 vFacW;\nflat varying vec3 vFacN;')
     .replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
       vBay = aBay;
-      vFacW = vec3((modelMatrix * vec4(transformed, 1.0)).xz, transformed.y).xzy;
+      vPanel = uv;
+      vFacW = (modelMatrix * vec4(transformed, 1.0)).xyz;
       vFacN = normalize(mat3(modelMatrix) * objectNormal);`,
     )
   shader.fragmentShader = shader.fragmentShader
@@ -314,76 +118,101 @@ export function patchWindowLights(shader: { uniforms: Record<string, { value: un
       '#include <common>',
       `#include <common>
       uniform float uNight;
+      uniform vec3 uSun;
+      uniform sampler2D fSigns;
       uniform sampler2D fPlD; uniform sampler2D fPlN; uniform sampler2D fBrD; uniform sampler2D fBrN; uniform sampler2D fCoD; uniform sampler2D fCoN;
-      flat varying float vBay;
+      flat varying vec4 vBay;
+      varying vec2 vPanel;
       varying vec3 vFacW;
-      varying vec3 vFacN;
-      float facLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }`,
+      flat varying vec3 vFacN;
+      float facLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+      ${FACADE_GLSL}`,
     )
     .replace(
       '#include <color_fragment>',
       `#include <color_fragment>
-      vec4 facMask = texture2D(emissiveMap, vEmissiveMapUv);
-      float facWall = facMask.g;
-      float facFinish = floor(vBay / ${FINISH_STRIDE.toFixed(1)} + 0.01);
       vec3 facN = normalize(vFacN);
-      vec3 facT = normalize(vec3(-facN.z, 0.0, facN.x) + vec3(1e-5, 0.0, 0.0));
-      vec2 facUv = vec2(dot(vFacW.xz, facT.xz), vFacW.y);
-      // Atlas shading (storey slab line, weathering gradient) relative to its plain plaster.
-      float facShade = clamp(facLum(sampledDiffuseColor.rgb) / 0.86, 0.4, 1.15);
+      float facLevel = step(0.5, abs(facN.y));
+      vec3 facT = facLevel > 0.5 ? vec3(1.0, 0.0, 0.0) : normalize(vec3(facN.z, 0.0, -facN.x));
+      vec3 facB = facLevel > 0.5 ? vec3(0.0, 0.0, -1.0) : vec3(0.0, 1.0, 0.0);
+      vec2 facUv = vec2(dot(vFacW, facT), dot(vFacW, facB));
+      float facCode = floor(vBay.y + 0.5);
+      float facFinish = mod(floor(facCode / 16.0), 4.0);
+      float facParty = step(abs(mod(facCode, 16.0) - 7.0), 0.5);
+      vec3 facEye = vFacW - cameraPosition;
+      float facDeep = max(-dot(facEye, facN), 0.02);
+      vec3 facRay = vec3(clamp(vec2(dot(facEye, facT), facEye.y) / facDeep, -9.0, 9.0), 1.0);
+      vec2 facPx = max(fwidth(vPanel), vec2(0.0015));
+      vec3 facSun = vec3(dot(uSun, facT), uSun.y, dot(uSun, facN));
+      mat4 facBay = facadeBay(vPanel, vBay.zw, facCode, vBay.x, uNight, facRay, facPx, facSun);
+      float facWall = 1.0 - facBay[0].a;
+
       vec3 facTint = vColor.rgb / max(max(vColor.r, max(vColor.g, vColor.b)), 0.05);
-      float facDirt = facLum(texture2D(fCoD, facUv / vec2(4.0, 23.0)).rgb) / max(facLum(textureLod(fCoD, vec2(0.5), 12.0).rgb), 0.05);
-      float facPlinth = (1.0 - step(0.5, facFinish)) * (1.0 - smoothstep(0.86, 0.9, vFacW.y));
+      const float facMeanCo = ${MEAN_CONCRETE};
+      float facDirt = facLum(texture2D(fCoD, facUv / vec2(4.0, 23.0)).rgb) / facMeanCo;
+      float facBlot = 0.65 * fNoise(facUv * vec2(0.34, 0.27)) + 0.35 * fNoise(facUv * vec2(1.3, 0.9));
+      vec3 facBrick = texture2D(fBrD, facUv / 2.2).rgb;
+      float facPlinth = (1.0 - step(0.5, facFinish)) * (1.0 - facLevel) * (1.0 - facParty) * (1.0 - smoothstep(0.86, 0.9, vFacW.y));
+      float facShade = max(vColor.r, max(vColor.g, vColor.b));
       vec3 facCol = diffuseColor.rgb;
       if (facFinish < 0.5) {
-        float d = facLum(texture2D(fPlD, facUv / 3.0).rgb) / max(facLum(textureLod(fPlD, vec2(0.5), 12.0).rgb), 0.05);
-        facCol *= clamp(d, 0.7, 1.3) * mix(1.0, clamp(facDirt, 0.62, 1.08), 0.55);
+        float d = facLum(texture2D(fPlD, facUv / 3.0).rgb) / ${MEAN_PLASTER};
+        facCol *= 0.78 * clamp(d, 0.78, 1.2) * mix(1.0, clamp(facDirt, 0.7, 1.06), 0.3 + 0.35 * facParty);
       } else if (facFinish < 1.5) {
-        facCol = texture2D(fBrD, facUv / 2.2).rgb * mix(vec3(1.0), facTint, 0.18) * 1.35 * facShade;
+        facCol = facBrick * mix(vec3(1.0), facTint, 0.18) * 1.35 * facShade;
+      } else if (facFinish < 2.5) {
+        facCol = vec3(clamp(0.6 + 0.4 * facLum(texture2D(fCoD, facUv / 3.2).rgb) / facMeanCo, 0.88, 1.1) * 0.4) * mix(vec3(1.0), facTint, 0.3) * clamp(facDirt, 0.9, 1.05) * facShade;
+        // Shuttering joints of cast concrete.
+        facCol *= 1.0 - 0.16 * max(fLine(fract(facUv.x / 2.44) * 2.44 - 1.22, 0.02, facPx.x), fLine(fract(facUv.y / 1.22) * 1.22 - 0.61, 0.02, facPx.y));
       } else {
-        facCol = vec3(facLum(texture2D(fCoD, facUv / 3.2).rgb)) * mix(vec3(1.0), facTint, 0.3) * 1.9 * facShade * clamp(facDirt, 0.75, 1.1);
+        // Ground floor cladding in stone slabs.
+        vec2 slab = vec2(facUv.x / 0.9, facUv.y / 0.6);
+        float lay = fRand(floor(slab.x) + floor(slab.y) * 57.0);
+        facCol = vec3(clamp(facLum(texture2D(fCoD, facUv / 1.1).rgb) / facMeanCo, 0.84, 1.16)) * mix(vec3(0.2, 0.195, 0.19), vec3(0.36, 0.33, 0.29), step(0.5, fRand(floor(facTint.b * 91.0)))) * (0.9 + 0.2 * lay);
+        facCol *= 1.0 - 0.5 * max(fLine(fract(slab.x) * 0.9 - 0.45, 0.022, facPx.x), fLine(fract(slab.y) * 0.6 - 0.3, 0.022, facPx.y));
       }
-      vec3 facStone = vec3(facLum(texture2D(fCoD, facUv / 1.4).rgb)) * vec3(0.62, 0.6, 0.58);
+      // Party walls: cheap grey render, damp stains and patches where it fell off the brick.
+      vec3 facBare = mix(vec3(facLum(facCol)) * vec3(0.9, 0.87, 0.82), facBrick * 0.95, smoothstep(0.03, 0.05, facBlot * (0.75 + 0.25 * clamp(facDirt, 0.4, 1.6)) - 0.72));
+      facCol = mix(facCol, facBare * clamp(facDirt, 0.72, 1.08), facParty * 0.85);
+      vec3 facStone = vec3(clamp(facLum(texture2D(fCoD, facUv / 1.4).rgb) / facMeanCo, 0.84, 1.16) * 0.27) * vec3(1.0, 0.97, 0.93);
       facCol = mix(facCol, facStone, facPlinth);
-      diffuseColor.rgb = mix(diffuseColor.rgb, facCol, facWall);`,
+      facCol *= (0.86 + 0.22 * facBlot) * (1.0 - 0.28 * exp(-2.2 * max(vFacW.y, 0.0))) * facBay[2].w;
+      vec4 facSign = textureLod(fSigns, facBay[3].xy, max(0.0, log2(facPx.x * ${SIGN_TEXELS.toFixed(1)})));
+      vec3 facOpen = mix(facBay[0].rgb, facSign.rgb, facBay[3].z);
+      diffuseColor.rgb = mix(facOpen, facCol, facWall);`,
     )
     .replace(
       '#include <roughnessmap_fragment>',
       `#include <roughnessmap_fragment>
-      float glassMask = facMask.r;
-      roughnessFactor = mix(roughnessFactor, 0.16, smoothstep(0.08, 0.6, glassMask));`,
+      roughnessFactor = mix(facBay[2].z, roughnessFactor, facWall);`,
     )
     .replace(
       '#include <normal_fragment_maps>',
       `#include <normal_fragment_maps>
       vec3 facNm;
-      if (facFinish < 0.5) facNm = texture2D(fPlN, facUv / 3.0).xyz * 2.0 - 1.0;
+      if (facPlinth > 0.5) facNm = (texture2D(fCoN, facUv / 1.4).xyz * 2.0 - 1.0) * vec3(0.22, 0.22, 1.0);
+      else if (facFinish < 0.5) facNm = texture2D(fPlN, facUv / 3.0).xyz * 2.0 - 1.0;
       else if (facFinish < 1.5) facNm = (texture2D(fBrN, facUv / 2.2).xyz * 2.0 - 1.0) * vec3(1.6, 1.6, 1.0);
-      else facNm = texture2D(fCoN, facUv / 3.2).xyz * 2.0 - 1.0;
-      if (facPlinth > 0.5) facNm = texture2D(fCoN, facUv / 1.4).xyz * 2.0 - 1.0;
-      vec3 facWorldN = normalize(facT * facNm.x + vec3(0.0, 1.0, 0.0) * facNm.y + facN * max(facNm.z, 0.2));
-      vec3 facViewN = normalize((viewMatrix * vec4(facWorldN, 0.0)).xyz) * faceDirection;
-      normal = normalize(mix(normal, facViewN, facWall));`,
+      else facNm = (texture2D(fCoN, facUv / 3.2).xyz * 2.0 - 1.0) * vec3(0.22, 0.22, 1.0);
+      facNm = mix(vec3(facBay[2].xy, 1.0), facNm, facWall);
+      vec3 facWorldN = normalize(facT * facNm.x + facB * facNm.y + facN * max(facNm.z, 0.2));
+      normal = normalize((viewMatrix * vec4(facWorldN, 0.0)).xyz);`,
     )
     .replace(
       '#include <emissivemap_fragment>',
-      `float rnd = fract(sin(mod(vBay, ${FINISH_STRIDE.toFixed(1)}) * 12.9898) * 43758.5453);
-      float tintRnd = fract(rnd * 7.31);
-      float lit = step(0.5, rnd) * uNight;
-      vec3 warm = vec3(1.0, 0.72, 0.38);
-      vec3 cool = vec3(0.62, 0.78, 1.0);
-      vec3 glowCol = facMask.r * vec3(1.0, 0.88, 0.66);
-      totalEmissiveRadiance = glowCol * mix(warm, cool, step(0.82, tintRnd)) * lit * 1.25;`,
+      `totalEmissiveRadiance = facBay[1].rgb + facSign.rgb * facBay[3].z * uNight * 0.55;`,
     )
 }
 
-/** One shared material (one atlas, one draw call per chunk) for every textured facade. */
+/** One shared material (one draw call per chunk) for every facade. */
 export function facadeMaterial(): MeshStandardMaterial {
-  atlas ??= buildAtlas()
-  if (!material) {
-    material = new MeshStandardMaterial({ map: atlas, side: 2, vertexColors: true, roughness: 0.92, metalness: 0, emissive: '#ffffff', emissiveMap: glowAtlas })
-    if (gpu.kit && glowAtlas) material = gpu.kit.facade(material, { atlas, mask: glowAtlas, finishes: Object.fromEntries(Object.entries(finishUniforms()).map(([k, u]) => [k, u.value])) as never, stride: FINISH_STRIDE })
-    else material.onBeforeCompile = patchWindowLights
+  if (material) return material
+  signs = signBoards()
+  material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 })
+  if (gpu.kit) material = gpu.kit.facade(material, { signs, signTexels: SIGN_TEXELS, finishes: Object.fromEntries(Object.entries(finishUniforms()).map(([k, u]) => [k, u.value])) as never })
+  else {
+    material.onBeforeCompile = patchFacade
+    material.customProgramCacheKey = () => 'facade'
   }
   return material
 }

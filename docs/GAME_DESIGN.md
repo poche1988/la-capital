@@ -28,6 +28,11 @@ The two factions are *inspired by* Rosario's football rivalry (Newell's Old Boys
 - Weights in `vehicle/kinds.ts` (`TRAFFIC`) follow the street: taxis and Gol most often; A3, Commander, BJ30 and the closed 4x4 rarely. White, silver and grey are the most common colours.
 - Differences are small and arcade-like: the A3 and the Amarok V6 are the quickest, the Kangoo the slowest, pickups slide sooner.
 
+## Traffic (2026-12-27)
+- Cars follow the streets, turn at corners (mostly straight on and along the bigger streets), slow down for bends and give way to each other. They do not make U-turns; at the end of a dead end they stop.
+- The map does not carry one-way signs. Only the two halves of an avenue get a direction, worked out from their position; other streets run both ways.
+- Cars, patrols and motochorros appear out of sight: in the fog, behind a building or outside the picture, never closer than 45 m.
+
 ## Motorbikes and motochorros (2026-12-27)
 - Two motorbikes, a 110 cc underbone and a 150 cc naked, ride in traffic. E takes one: the player pulls the rider off, swings a leg over and rides. The bike leans into turns and the left foot goes down when it stops.
 - Running into something solid at more than 6 m/s, or being hit by a car at more than 2.2 m/s, brings the bike down. Riders come off as ragdolls with the speed they had, and the bike falls on its side and slides as a free body. Damage grows with speed; the player gets up after 1.3 to 3.4 s. E stands the bike up again.

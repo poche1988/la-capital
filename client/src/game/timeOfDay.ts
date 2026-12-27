@@ -105,6 +105,9 @@ export function fogDensity(far: number, haze: number): number {
 /** Shared uniform: facade windows and lamps read it so no React state is involved. */
 export const nightUniform = { value: 0 }
 
+/** Shared uniform: direction towards the real sun, for the shadows drawn inside window reveals. */
+export const sunUniform = { value: new Vector3(0, 1, 0) }
+
 /** Seconds since start; animates water and other shaders without React state. */
 export const timeUniform = { value: 0 }
 

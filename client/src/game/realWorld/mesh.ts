@@ -9,7 +9,10 @@ export interface MeshData {
   readonly colors: Float32Array
 }
 
-export const FACADES = ['#d9b48a', '#c98f6b', '#e0c9a0', '#b9c19a', '#d7a98f', '#cfc3a8', '#c4a07a', '#e2d2b4'] as const
+/** Rosario paint: mostly off-whites, creams and greys, with a few faded colours. */
+export const FACADES = ['#e9e4d8', '#d9d2c3', '#cfc9bd', '#e6d9bd', '#c9c7c2', '#d8b99a', '#b9b4aa', '#cdb9a6', '#dfe0dc', '#b4bdb0', '#c7a58c', '#e8dcc8', '#c9ab7c', '#aab3b8'] as const
+/** Houses are painted more boldly than apartment blocks: ochre, brick pink, sage, sky blue among the creams. */
+export const HOUSES = ['#e4dccb', '#d8b67e', '#cf9b7d', '#a9b89a', '#d9cdb4', '#a7b9c4', '#c98d74', '#e0cf9f', '#cdc7bb', '#b9a48c', '#d6b3a2', '#94a89c', '#dbd6cb', '#c2a06a'] as const
 const TILE_ROOFS = ['#a3482b', '#8f4127', '#a95a35', '#7d3a24'] as const
 const FLAT_ROOFS = ['#8d8a82', '#9a958a', '#7d7a73'] as const
 const ROAD_COLORS: Record<RoadKind, string> = {
@@ -24,13 +27,24 @@ const ROAD_Y: Record<RoadKind, number> = { primary: 0.03, secondary: 0.04, resid
 
 /** Fraction of wall colour kept at the ground; a cheap fake ambient occlusion. */
 const WALL_BASE_SHADE = 0.72
-const RIDGE_HEIGHT = 1.9
+export const RIDGE_HEIGHT = 1.9
 const GABLE_MAX_HEIGHT = 9
 
 export function hashString(s: string): number {
   let h = 2166136261
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
   return h >>> 0
+}
+
+/** Tile roofs are the exception in Rosario: most houses end in a flat terrace. */
+export function pitchedRoof(b: ChunkBuilding): boolean {
+  return b.footprint.length === 8 && b.height <= GABLE_MAX_HEIGHT && hashString(b.id) % 100 < 34
+}
+
+/** Whether the ridge joins the midpoints of the first and third sides (the shorter pair), whatever the winding. */
+export function ridgeAcross(p: readonly (readonly [number, number])[]): boolean {
+  const side = (i: number) => Math.hypot(p[(i + 1) % 4]![0] - p[i]![0], p[(i + 1) % 4]![1] - p[i]![1])
+  return side(0) + side(2) <= side(1) + side(3)
 }
 
 class Soup {
@@ -75,9 +89,9 @@ function addBuilding(soup: Soup, b: ChunkBuilding, walls: boolean): void {
     soup.quad([x0, 0, z0], [x1, 0, z1], [x1, h, z1], [x0, h, z0], facade, [WALL_BASE_SHADE, WALL_BASE_SHADE, 1, 1])
   }
 
-  if (pts.length === 4 && h <= GABLE_MAX_HEIGHT) {
+  if (pitchedRoof(b)) {
     const [p0, p1, p2, p3] = pts as [[number, number], [number, number], [number, number], [number, number]]
-    const shortFirst = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) <= Math.hypot(p2[0] - p1[0], p2[1] - p1[1])
+    const shortFirst = ridgeAcross(pts)
     // Ridge joins the midpoints of the two short sides.
     const [a, b2, c, d] = shortFirst ? [p0, p1, p2, p3] : [p1, p2, p3, p0]
     const m01: [number, number] = [(a[0] + b2[0]) / 2, (a[1] + b2[1]) / 2]
@@ -88,11 +102,13 @@ function addBuilding(soup: Soup, b: ChunkBuilding, walls: boolean): void {
     const top = (p: readonly [number, number]) => [p[0], h, p[1]]
     soup.quad(top(b2), top(c), r1, r0, tile)
     soup.quad(top(d), top(a), r0, r1, tile)
+    if (!walls) return // the facade mesh closes the gables
     soup.tri(top(a), top(b2), r0, facade)
     soup.tri(top(c), top(d), r1, facade)
     return
   }
 
+  if (!walls) return // drawn as decks (facadeMesh.ts)
   const roof = FLAT_ROOFS[(seed >>> 8) % FLAT_ROOFS.length] ?? FLAT_ROOFS[0]
   const contour = pts.map(([x, z]) => new Vector2(x, z))
   for (const [i, j, k] of ShapeUtils.triangulateShape(contour, [])) {
