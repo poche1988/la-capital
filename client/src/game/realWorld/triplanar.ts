@@ -21,6 +21,8 @@ export interface TriplanarOptions {
   readonly reflect?: number
   /** Monument floodlighting: share of the surface colour given back at night, fading with height. */
   readonly flood?: number
+  /** For the chunk buildings, whose vertices carry the level they stand at. */
+  readonly level?: boolean
 }
 
 const loader = new TextureLoader()
@@ -45,13 +47,14 @@ export function makeTriplanarMaterial(o: TriplanarOptions): MeshStandardMaterial
   const rough = load(`${prefix}_rough.jpg`, false)
   if (gpu.kit) {
     const node = gpu.kit.triplanar(
-      { tileSize: o.tileSize, brightness: o.brightness ?? 1.6, normalStrength: o.normalStrength ?? 1, roughness: o.roughness ?? 1, vertexColors: o.vertexColors ?? false, reflect: o.reflect ?? 0, flood: o.flood ?? 0 },
+      { tileSize: o.tileSize, brightness: o.brightness ?? 1.6, normalStrength: o.normalStrength ?? 1, roughness: o.roughness ?? 1, vertexColors: o.vertexColors ?? false, reflect: o.reflect ?? 0, flood: o.flood ?? 0, level: o.level ?? false, matte: o.name === 'lawn' },
       { diff, nor, rough },
     )
     if (o.name === 'lawn') node.envMapIntensity = 0.3
     return node
   }
   const mat = new MeshStandardMaterial({ roughness: o.roughness ?? 1, metalness: 0, vertexColors: o.vertexColors ?? false })
+  if (o.level) mat.defines = { ...mat.defines, RELIEF_LEVEL: '' }
   const inv = 1 / o.tileSize
   // Turf barely mirrors the sky; without this it turns milky at grazing angles.
   if (o.name === 'lawn') mat.envMapIntensity = 0.35
@@ -66,7 +69,7 @@ export function makeTriplanarMaterial(o: TriplanarOptions): MeshStandardMaterial
     shader.uniforms.tpFlood = { value: o.flood ?? 0 }
     shader.uniforms.tpWet = o.reflect ? wetUniform : { value: 0 }
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTpPos;\nvarying vec3 vTpNrm;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTpPos;\nvarying vec3 vTpNrm;\nvarying vec2 vTpTilt;')
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -77,7 +80,14 @@ export function makeTriplanarMaterial(o: TriplanarOptions): MeshStandardMaterial
           tpN = mat3(instanceMatrix) * tpN;
         #endif
         vTpPos = (modelMatrix * tpLocal).xyz;
-        vTpNrm = normalize(mat3(modelMatrix) * tpN);`,
+        vTpNrm = normalize(mat3(modelMatrix) * tpN);
+        // Ground leans with the hill; the texture weights keep the flat normal.
+        vTpTilt = vec2(0.0);
+        #if !defined(USE_INSTANCING) || defined(RELIEF_GROUND)
+          #ifndef RELIEF_LEVEL
+          if (vTpNrm.y > 0.6) vTpTilt = reliefSlope(vTpPos.xz);
+          #endif
+        #endif`,
       )
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -85,6 +95,7 @@ export function makeTriplanarMaterial(o: TriplanarOptions): MeshStandardMaterial
         `#include <common>
         varying vec3 vTpPos;
         varying vec3 vTpNrm;
+        varying vec2 vTpTilt;
         uniform sampler2D tpDiff;
         uniform sampler2D tpNor;
         uniform sampler2D tpRough;
@@ -120,6 +131,12 @@ export function makeTriplanarMaterial(o: TriplanarOptions): MeshStandardMaterial
          diffuseColor.rgb *= mix(fine,broad,.32+.13*variation)*tpBright*(1.-.35*tpWet)
            *mix(vec3(.63,.86,.76),vec3(.96,1.,.97),.5+.5*variation);`
         : 'diffuseColor.rgb *= tpSample(tpDiff, vTpPos, tpWeights(vTpNrm)).rgb * tpBright * (1.0 - 0.35 * tpWet);')
+      .replace('#include <roughnessmap_fragment>', `
+        #ifdef RELIEF_GROUND
+          // Nobody paves a ravine: bare ground greens over where it gets steep.
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.16,.21,.075) * (.6 + 2.2 * dot(diffuseColor.rgb, vec3(.33))) * (.75 + .5 * tpNoise(vTpPos.xz * .4)), smoothstep(.09, .22, length(vTpTilt)));
+        #endif
+        #include <roughnessmap_fragment>`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.78, 0.5) * tpFlood * tpNight * (0.25 + 0.75 * exp(-max(vTpPos.y, 0.0) / 14.0)) * (1.0 - 0.7 * abs(normalize(vTpNrm).y));`)
       .replace('#include <roughnessmap_fragment>', o.name === 'lawn' ? 'float roughnessFactor = mix(.97, .35, tpWet);' : 'float roughnessFactor = mix(clamp(roughness * tpSample(tpRough, vTpPos, tpWeights(vTpNrm)).g, 0.32, 1.0), 0.12, tpWet * 0.85);')
@@ -135,10 +152,11 @@ export function makeTriplanarMaterial(o: TriplanarOptions): MeshStandardMaterial
           ty = vec3(ty.xy + wn.xz, abs(ty.z) * wn.y);
           tz = vec3(tz.xy + wn.xy, abs(tz.z) * wn.z);
           vec3 pn = normalize(tx.zyx * w.x + ty.xzy * w.y + tz.xyz * w.z);
+          pn = normalize(pn - vec3(vTpTilt.x, 0.0, vTpTilt.y) * pn.y);
           normal = normalize((viewMatrix * vec4(pn, 0.0)).xyz);
         }`,
       )
   }
-  mat.customProgramCacheKey = () => `tp:${o.name}:${o.tileSize}:${o.brightness ?? 1.6}:${o.normalStrength ?? 1}`
+  mat.customProgramCacheKey = () => `tp:${o.name}:${o.tileSize}:${o.brightness ?? 1.6}:${o.normalStrength ?? 1}:${o.level ?? false}`
   return mat
 }

@@ -29,6 +29,13 @@ describe('street network', () => {
     // The same road comes in every sector it touches.
     expect(buildGraph([...grid(3), ...grid(3)]).streets).toHaveLength(12)
   })
+  it('keeps the heights of a ramp, and its direction', () => {
+    const { streets } = buildGraph([{ ...road('r', [0, 0, 100, 0, 200, 0]), heights: [0, 6, 6], forward: true }, road('x', [200, 0, 300, 0])])
+    const ramp = streets.find((s) => s.id.startsWith('r'))!
+    expect(ramp.oneWay).toBe(1)
+    expect(middle(ramp, 1, 50).y).toBeCloseTo(3)
+    expect(middle(streets.find((s) => s.id.startsWith('x'))!, 1, 50).y).toBe(0)
+  })
   it('leaves footpaths and service roads out', () => {
     expect(buildGraph([road('a', [0, 0, 50, 0], 'footway'), road('b', [0, 0, 0, 50], 'service')]).streets).toHaveLength(0)
   })

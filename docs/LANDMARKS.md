@@ -43,7 +43,7 @@ In the client, `landmarkRules.ts` decides what the generated city leaves out:
 
 ## Known differences
 
-- The game's ground is flat. The Propileo stands on a 2.8 m podium and the Parque de España walk on a 4.4 m terrace with stairs, in place of the ravine.
+- The ground follows the relief ([RELIEF.md](RELIEF.md)), but the Propileo keeps its 2.8 m podium and the Parque de España walk its 4.4 m terrace with stairs, on levelled ground.
 - Interiors are not modelled. Doors do not open.
 - Other mansions of Bv. Oroño are still generated buildings: no reliable references were found for them, and inventing them was not wanted.
 - The paper-boat sculpture and the Aduana roundabout are left out.

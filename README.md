@@ -53,7 +53,7 @@ To regenerate the city locally, run `node src/build.ts rosario` in `tools/worldg
 
 ## Publishing
 
-GitHub Pages serves the root of `gh-pages`. To update the game, run `npm run build -- --base=/la-capital/` from `client/`. In a separate checkout of `gh-pages`, replace `index.html`, `assets/`, `landmarks/`, `models/`, `park/`, `people/` and `textures/` with their counterparts from `client/dist/`. Keep `.nojekyll` and the complete `world/` directory unless publishing newly generated data. Commit and push the updated branch.
+GitHub Pages serves the root of `gh-pages`. To update the game, run `npm run build -- --base=/la-capital/` from `client/`. In a separate checkout of `gh-pages`, replace `index.html`, `assets/`, `landmarks/`, `models/`, `park/`, `people/`, `relief/` and `textures/` with their counterparts from `client/dist/`. Keep `.nojekyll` and the complete `world/` directory unless publishing newly generated data. Commit and push the updated branch.
 
 ## Optional server
 

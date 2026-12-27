@@ -4,6 +4,7 @@ import { useRef } from 'react'
 import { Vector3 } from 'three'
 import { cameraRig, clamp, input } from '../input/input'
 import { playerRig } from '../player/rig'
+import { reliefAt } from '../../world/relief'
 import { drive } from '../vehicle/vehicleStore'
 import { aerialView, CAR_ROOM, chaseYaw, createGlide, wrapAngle } from './chase'
 import { boarding } from '../vehicle/fleet'
@@ -106,6 +107,9 @@ export function FollowCamera() {
       camera.position.y += (Math.random() - 0.5) * k
       camera.position.z += (Math.random() - 0.5) * k
     }
+    // Everything so far is measured from the ground; the eye and what it looks at are drawn on the relief.
+    camera.position.y += reliefAt(camera.position.x, camera.position.z)
+    focus.y += reliefAt(focus.x, focus.z)
     camera.lookAt(focus)
   })
 

@@ -12,6 +12,8 @@ export interface Street {
   readonly to: number
   readonly xs: readonly number[]
   readonly zs: readonly number[]
+  /** Height over the ground, on bridges and ramps. */
+  readonly ys: readonly number[] | null
   readonly cum: readonly number[]
   readonly length: number
   readonly width: number
@@ -42,25 +44,25 @@ export const laneOf = (width: number): number => Math.max(0, Math.min(width / 4,
 const laneIn = (s: Street): number => (s.oneWay ? Math.min(1.7, laneOf(s.width)) : laneOf(s.width))
 
 /** Middle of the street at `d` metres of travel in direction `dir`, with the heading smoothed over the bends. */
-export function middle(s: Street, dir: 1 | -1, d: number): { x: number; z: number; yaw: number } {
-  const at = (t: number): [number, number] => {
+export function middle(s: Street, dir: 1 | -1, d: number): { x: number; z: number; y: number; yaw: number } {
+  const at = (t: number): [number, number, number] => {
     const c = Math.min(s.length, Math.max(0, dir === 1 ? t : s.length - t))
     let i = 1
     while (i < s.cum.length - 1 && s.cum[i]! < c) i++
     const span = s.cum[i]! - s.cum[i - 1]!
     const k = span > 0 ? (c - s.cum[i - 1]!) / span : 0
-    return [s.xs[i - 1]! + (s.xs[i]! - s.xs[i - 1]!) * k, s.zs[i - 1]! + (s.zs[i]! - s.zs[i - 1]!) * k]
+    return [s.xs[i - 1]! + (s.xs[i]! - s.xs[i - 1]!) * k, s.zs[i - 1]! + (s.zs[i]! - s.zs[i - 1]!) * k, s.ys ? s.ys[i - 1]! + (s.ys[i]! - s.ys[i - 1]!) * k : 0]
   }
-  const [x, z] = at(d)
+  const [x, z, y] = at(d)
   const [ax, az] = at(d - 2.5)
   const [bx, bz] = at(d + 2.5)
-  return { x, z, yaw: Math.atan2(bx - ax, bz - az) }
+  return { x, z, y, yaw: Math.atan2(bx - ax, bz - az) }
 }
 
 /** The same, in the lane to the right of the middle. */
-export function inLane(s: Street, dir: 1 | -1, d: number, lane = laneIn(s)): { x: number; z: number; yaw: number } {
+export function inLane(s: Street, dir: 1 | -1, d: number, lane = laneIn(s)): { x: number; z: number; y: number; yaw: number } {
   const m = middle(s, dir, d)
-  return { x: m.x - Math.cos(m.yaw) * lane, z: m.z + Math.sin(m.yaw) * lane, yaw: m.yaw }
+  return { x: m.x - Math.cos(m.yaw) * lane, z: m.z + Math.sin(m.yaw) * lane, y: m.y, yaw: m.yaw }
 }
 
 export function buildGraph(roads: Iterable<ChunkRoad>): RoadGraph {
@@ -90,6 +92,7 @@ export function buildGraph(roads: Iterable<ChunkRoad>): RoadGraph {
     const loop = key(r.points[0]!, r.points[1]!) === key(r.points.at(-2)!, r.points.at(-1)!)
     let xs = [r.points[0]!]
     let zs = [r.points[1]!]
+    let ys = [r.heights?.[0] ?? 0]
     let cum = [0]
     let begin = 0
     for (let i = 2; i + 1 < r.points.length; i += 2) {
@@ -98,14 +101,15 @@ export function buildGraph(roads: Iterable<ChunkRoad>): RoadGraph {
       if (step > 0.01) {
         xs.push(x)
         zs.push(z)
+        ys.push(r.heights?.[i / 2] ?? 0)
         cum.push(cum.at(-1)! + step)
       }
       const k = key(x, z)
       if ((uses.get(k) ?? 0) < 2 || xs.length < 2) continue
       // Roundabouts are drawn the way they turn.
-      const s: Street = { id: `${r.id}:${begin}`, from: node(key(xs[0]!, zs[0]!)), to: node(k), xs, zs, cum, length: cum.at(-1)!, width: r.width, rank: RANK[r.kind]!, oneWay: loop && r.points.length > 10 ? 1 : 0 }
+      const s: Street = { id: `${r.id}:${begin}`, from: node(key(xs[0]!, zs[0]!)), to: node(k), xs, zs, ys: r.heights ? ys : null, cum, length: cum.at(-1)!, width: r.width, rank: RANK[r.kind]!, oneWay: r.forward || (loop && r.points.length > 10) ? 1 : 0 }
       streets.push(s)
-      ;[xs, zs, cum] = [[x], [z], [0]]
+      ;[xs, zs, ys, cum] = [[x], [z], [r.heights?.[i / 2] ?? 0], [0]]
       begin = i
     }
   }
@@ -184,6 +188,7 @@ export interface Trip extends Path {
   graph: RoadGraph
   readonly xs: number[]
   readonly zs: number[]
+  readonly ys: number[]
   readonly cum: number[]
   length: number
   /** The street the path has got to, and from where on it is not drawn yet. */
@@ -193,12 +198,13 @@ export interface Trip extends Path {
   ended: boolean
 }
 
-const push = (t: Trip, x: number, z: number): void => {
+const push = (t: Trip, x: number, z: number, y: number): void => {
   const n = t.xs.length
   const step = n ? Math.hypot(x - t.xs[n - 1]!, z - t.zs[n - 1]!) : 0
   if (n && step < 0.05) return
   t.xs.push(x)
   t.zs.push(z)
+  t.ys.push(y)
   t.cum.push(n ? t.cum[n - 1]! + step : 0)
   t.length = t.cum.at(-1)!
 }
@@ -207,17 +213,17 @@ const drawStreet = (t: Trip, until: number): void => {
   const { street, dir } = t.at
   for (let d = t.drawn; d < until; d += 2.5) {
     const p = inLane(street, dir, d)
-    push(t, p.x, p.z)
+    push(t, p.x, p.z, p.y)
   }
   const p = inLane(street, dir, until)
-  push(t, p.x, p.z)
+  push(t, p.x, p.z, p.y)
   t.drawn = until
 }
 
 export function startTrip(graph: RoadGraph, at: Exit, distance: number): Trip {
-  const t: Trip = { graph, xs: [], zs: [], cum: [], length: 0, at, drawn: Math.min(distance, at.street.length * 0.9), ended: false }
+  const t: Trip = { graph, xs: [], zs: [], ys: [], cum: [], length: 0, at, drawn: Math.min(distance, at.street.length * 0.9), ended: false }
   const p = inLane(at.street, at.dir, t.drawn)
-  push(t, p.x, p.z)
+  push(t, p.x, p.z, p.y)
   return t
 }
 
@@ -308,7 +314,7 @@ export function extendTrip(latest: RoadGraph, t: Trip, until: number, roll: () =
     for (let i = 1; i <= 8; i++) {
       const k = i / 8
       const q = 1 - k
-      push(t, q * q * q * a.x + 3 * q * q * k * cx + 3 * q * k * k * dx + k * k * k * b.x, q * q * q * a.z + 3 * q * q * k * cz + 3 * q * k * k * dz + k * k * k * b.z)
+      push(t, q * q * q * a.x + 3 * q * q * k * cx + 3 * q * k * k * dx + k * k * k * b.x, q * q * q * a.z + 3 * q * q * k * cz + 3 * q * k * k * dz + k * k * k * b.z, a.y + (b.y - a.y) * k)
     }
     t.at = next
     t.drawn = from
@@ -322,11 +328,12 @@ export function forget(t: Trip, travelled: number, keep = 25): void {
   if (n < 12) return
   t.xs.splice(0, n)
   t.zs.splice(0, n)
+  t.ys.splice(0, n)
   t.cum.splice(0, n)
 }
 
 /** Every place on the streets at about `spacing` metres, to pick from when a car is needed. */
-export function* placesOn(g: RoadGraph, x: number, z: number, min: number, max: number): Generator<{ exit: Exit; distance: number; x: number; z: number; yaw: number }> {
+export function* placesOn(g: RoadGraph, x: number, z: number, min: number, max: number): Generator<{ exit: Exit; distance: number; x: number; z: number; y: number; yaw: number }> {
   for (const street of g.streets) {
     if (street.length < 14) continue
     for (let d = 7; d < street.length - 6; d += 14) {

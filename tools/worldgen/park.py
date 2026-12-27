@@ -343,11 +343,36 @@ def assert_clear(label,items,mask):
     print(label,len(items),'conflicts:',len(bad),bad[:8])
     assert not bad,label
 crowns=[Point(x,z).buffer(r) for x,z,k,r,yaw in result['tree']]
+# The grown canopy. The surveys above only map a fraction of the trees; from the air the crowns of the park touch and hang over
+# the walks, with clearings between the groves. Here only the trunk has to be clear, and crowns interlock.
+trunks=plant.buffer(-1.1)
+prepare(trunks)
+def grove(x,z):
+    return sin(x*.031+1.7*sin(z*.017))+sin(z*.037+1.3*sin(x*.021))+.5*sin((x+z)*.083)
+def grow(p,kind,radius,gap):
+    x,z=round(p.x,2),round(p.y,2)
+    cell=(floor(x/10),floor(z/10))
+    if not trunks.contains(Point(x,z)):return
+    for i in range(cell[0]-1,cell[0]+2):
+        for j in range(cell[1]-1,cell[1]+2):
+            if any(hypot(x-u,z-v)<gap for u,v,r in index.get((i,j),[])):return
+    index.setdefault(cell,[]).append((x,z,radius))
+    result['tree'].append([x,z,kind,radius,round(rng.random()*6.28,2)])
+# Rows of old trees along the walks and drives first, then the groves.
+walks=union_all([paths,*[LineString(pairs(r['points'])).buffer(r['width']/2) for r in roads.values() if r['kind']!='footway' and len(r['points'])>=4]])
+for edge in get_parts(walks.intersection(zone.buffer(5)).buffer(2.6).boundary):
+    for i in range(0,int(edge.length),7):
+        grow(edge.interpolate(i+rng.uniform(-.8,.8)),0,rng.choice([4.4,5.1,5.8]),5.8)
+for i in range(90000):
+    p=Point(rng.uniform(-3350,-2190),rng.uniform(620,1920))
+    g=grove(p.x,p.y)
+    if g<-1.25:continue
+    grow(p,rng.choice([0]*9+[1,1,2]),rng.choice([3.4,4.2,5,5.8]),4.9 if g>.1 else 6.2)
 assert_clear('Tree envelopes',crowns,obstructions)
 assert_clear('Monuments',memorials,union_all([water,lanes,walls]))
 assert_clear('Floodlights',[p.buffer(1.15) for p in towers],towerBlock)
 assert_clear('Building envelopes',[*kept.values(),*monuments],union_all([water,lanes,track]))
-print('Trees',len(crowns),'Palms',sum(t[2]==2 for t in result['tree']),'hidden',len(result['hide']),'landmarks',len(features))
+print('Trees',len(crowns),'surveyed clear,',len(result['tree']),'in all,','Palms',sum(t[2]==2 for t in result['tree']),'hidden',len(result['hide']),'landmarks',len(features))
 print('Towers',result['models']['Tower'])
 print('Props',{k:len(v)//4 for k,v in result['models'].items()})
 print('Area',[(k,len(v)//6) for k,v in result['layers'].items()])

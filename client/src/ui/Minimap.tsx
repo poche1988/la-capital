@@ -310,7 +310,7 @@ function FullMap({ index, close }: { index: WorldIndex; close: () => void }) {
         <button type="button" onClick={close}>Cerrar <kbd>M</kbd></button>
       </div>
       <div className="fullmap-caption">
-        <span>© colaboradores de OpenStreetMap · Municipalidad de Rosario (ODC-By)</span>
+        <span>© colaboradores de OpenStreetMap · Municipalidad de Rosario (ODC-By) · Relieve: © DLR e.V. 2010-2014 y © Airbus Defence and Space GmbH 2014-2018, provisto por COPERNICUS (Unión Europea y ESA)</span>
         <span>Rueda para ampliar · Arrastrá para moverte</span>
       </div>
     </div>

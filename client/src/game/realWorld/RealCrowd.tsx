@@ -1,6 +1,7 @@
 import { useCastHumans, useHumans, walkerMaterial } from '../player/humans'
 import { streetPeople } from '../vehicle/yield'
 import { playerRig } from '../player/rig'
+import { reliefAt } from '../../world/relief'
 import { useQualitySettings } from '../quality/quality'
 import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
@@ -202,7 +203,7 @@ export function RealCrowd({
       record.z=p.z
       if (distance < NEARBY) publish(near++, w, p.x, p.z, p.heading, (s / strideLength) % 1)
       // Keep nearby offscreen shadow casters, skip distant walkers outside the view.
-      bounds.center.set(p.x, 1, p.z)
+      bounds.center.set(p.x, 1 + reliefAt(p.x, p.z), p.z)
       if (distance > 32 && !view.intersectsSphere(bounds)) continue
       const phase = (s / strideLength) % 1
       const thug = w.thug && distance < 45 ? thugs[usedT] : undefined

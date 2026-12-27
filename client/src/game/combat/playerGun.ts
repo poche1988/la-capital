@@ -2,10 +2,12 @@ import { Vector3, type Camera } from 'three'
 import { sfx } from '../audio/sfx'
 import { cameraRig, consumeFire, consumeReload, consumeWeapon, input } from '../input/input'
 import { playerRig } from '../player/rig'
+import { reliefAt } from '../../world/relief'
 import { combat } from './combat'
 import { gun, holster, pickTarget, publishGun, startReload, stepTimers, trigger } from './gun'
 
 const look = new Vector3()
+const eye = new Vector3()
 const from = new Vector3()
 const CHEST = 1.25
 /** A quick tap on a phone shoots whoever is within this half-angle of the view; a held button only nudges the aim. */
@@ -47,7 +49,7 @@ export function stepPlayerGun(dt: number, camera: Camera, able: boolean): boolea
       if (near) {
         const k = 1 - Math.exp(-5 * dt)
         cameraRig.yaw += wrap(Math.atan2(near.x - camera.position.x, near.z - camera.position.z) - ahead) * k
-        cameraRig.pitch += (Math.atan2(camera.position.y - here.y - CHEST, Math.hypot(near.x - camera.position.x, near.z - camera.position.z)) - cameraRig.pitch) * k
+        cameraRig.pitch += (Math.atan2(camera.position.y - reliefAt(camera.position.x, camera.position.z) - here.y - CHEST, Math.hypot(near.x - camera.position.x, near.z - camera.position.z)) - cameraRig.pitch) * k
       }
     }
     gun.yaw = ahead
@@ -62,10 +64,16 @@ export function stepPlayerGun(dt: number, camera: Camera, able: boolean): boolea
         from.set(here.x, here.y + 1.4, here.z)
         look.set(target.x - from.x, here.y + CHEST - from.y, target.z - from.z).normalize()
       } else {
+        // The view is on the relief and bullets fly over flat ground: aim at the same spot 30 m ahead.
         camera.getWorldDirection(look)
+        eye.copy(camera.position)
+        look.multiplyScalar(30).add(eye)
+        look.y -= reliefAt(look.x, look.z)
+        eye.y -= reliefAt(eye.x, eye.z)
+        look.sub(eye).normalize()
         // Start level with the player so nothing between them and the camera is hit.
-        const gap = look.dot(from.set(here.x, here.y + 1.4, here.z).sub(camera.position))
-        from.copy(camera.position).addScaledVector(look, Math.max(0, gap))
+        const gap = look.dot(from.set(here.x, here.y + 1.4, here.z).sub(eye))
+        from.copy(eye).addScaledVector(look, Math.max(0, gap))
       }
       gun.yaw = Math.atan2(look.x, look.z)
       gun.pitch = -Math.asin(look.y)

@@ -1,3 +1,4 @@
+import { floorAt as bridgeFloor } from '../realWorld/bridgeData'
 import { useFrame } from '@react-three/fiber'
 import { useRapier } from '@react-three/rapier'
 import { useEffect, useRef } from 'react'
@@ -152,15 +153,18 @@ export function StreetFights() {
     const pz = playerRig.position.z
     const flags = rapier.QueryFilterFlags.EXCLUDE_DYNAMIC | rapier.QueryFilterFlags.EXCLUDE_SENSORS
 
+    /** People fight where the player is: on the street, or up on the same bridge. */
+    const base = (x: number, z: number): number => bridgeFloor(x, z, playerRig.position.y)
     const floorAt = (x: number, z: number): number => {
-      const hit = world.castRay(new rapier.Ray({ x, y: 3, z }, { x: 0, y: -1, z: 0 }), 6, true, flags | rapier.QueryFilterFlags.EXCLUDE_KINEMATIC)
+      const from = base(x, z) + 3
+      const hit = world.castRay(new rapier.Ray({ x, y: from, z }, { x: 0, y: -1, z: 0 }), from + 3, true, flags | rapier.QueryFilterFlags.EXCLUDE_KINEMATIC)
       // Roads, footways and paint are drawn up to ~8 cm above the ground collider.
-      return Math.max(hit ? 3 - hit.timeOfImpact : 0, SURFACE_Y)
+      return Math.max(hit ? from - hit.timeOfImpact : 0, SURFACE_Y)
     }
     const blocked = (x: number, z: number, dx: number, dz: number, dist: number): boolean => {
       const len = Math.hypot(dx, dz)
       if (len < 1e-4) return false
-      const hit = world.castRay(new rapier.Ray({ x, y: 0.9, z }, { x: dx / len, y: 0, z: dz / len }), dist + 0.3, true, flags)
+      const hit = world.castRay(new rapier.Ray({ x, y: 0.9 + base(x, z), z }, { x: dx / len, y: 0, z: dz / len }), dist + 0.3, true, flags)
       return hit !== null
     }
     const step = (a: Actor, dx: number, dz: number, speed: number): boolean => {
@@ -633,7 +637,7 @@ export function StreetFights() {
             const chest = playerRig.position.y + 1.2
             if (a.shootIn <= 0) {
               const reach = Math.hypot(dx, chest - 1.45, dz)
-              const wall = world.castRay(new rapier.Ray({ x: a.x, y: 1.45, z: a.z }, { x: dx / reach, y: (chest - 1.45) / reach, z: dz / reach }), reach, true, flags, undefined, undefined, playerRig.body ?? undefined)
+              const wall = world.castRay(new rapier.Ray({ x: a.x, y: 1.45 + base(a.x, a.z), z: a.z }, { x: dx / reach, y: (chest - 1.45 - base(a.x, a.z)) / reach, z: dz / reach }), reach, true, flags, undefined, undefined, playerRig.body ?? undefined)
               a.sight = wall === null && dist < range * 1.6
               a.shootIn = 0.25
               if (a.sight && a.t > 0.7) {

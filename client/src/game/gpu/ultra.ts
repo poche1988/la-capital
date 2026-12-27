@@ -43,6 +43,7 @@ import {
   wgslFn,
 } from 'three/tsl'
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js'
+import { flatPosition, groundSlope } from './reliefNodes'
 import { UltraEffects } from './UltraEffects'
 import { nightUniform, sunUniform } from '../timeOfDay'
 import { FACADE_GLSL, MEAN_CONCRETE, MEAN_PLASTER, toWgsl } from '../realWorld/facadeShader'
@@ -75,8 +76,10 @@ const reflectivity = gBuffer
 
 function triplanar(o: Parameters<GpuKit['triplanar']>[0], t: TriplanarTextures): MeshStandardMaterial {
   const m = new MeshStandardNodeMaterial({ roughness: o.roughness, metalness: 0, vertexColors: o.vertexColors })
-  const p = positionWorld
+  const p = flatPosition
   const n = normalWorldGeometry
+  const isGround = (): boolean => 'RELIEF_GROUND' in ((m as unknown as MeshStandardMaterial).defines ?? {})
+  const tilt = groundSlope(o.level, isGround)
   const scale = float(1 / o.tileSize)
   const w = Fn(() => {
     const a = pow(abs(n), vec3(6))
@@ -86,14 +89,18 @@ function triplanar(o: Parameters<GpuKit['triplanar']>[0], t: TriplanarTextures):
     texture(map, p.zy.mul(scale)).mul(w.x).add(texture(map, p.xz.mul(scale)).mul(w.y)).add(texture(map, p.xy.mul(scale)).mul(w.z))
   // Reflective ground (asphalt) darkens and turns glossy when the street is wet.
   const soak = o.reflect > 0 ? wet : float(0)
-  m.colorNode = vec4(tri(t.diff).rgb.mul(o.brightness).mul(soak.mul(0.35).oneMinus()), 1)
+  m.colorNode = Fn(() => {
+    const c = tri(t.diff).rgb.mul(o.brightness).mul(soak.mul(0.35).oneMinus())
+    // Nobody paves a ravine: bare ground greens over where it gets steep.
+    return vec4(isGround() ? mix(c, vec3(0.16, 0.21, 0.075).mul(dot(c, vec3(0.33)).mul(2.2).add(0.7)), smoothstep(0.09, 0.22, tilt.length())) : c, 1)
+  })()
   // Floodlit monuments: the same wash as in triplanar.ts.
   if (o.flood > 0) {
     const paint: N = o.vertexColors ? attribute('color', 'vec3') : vec3(1)
     const rise = exp(p.y.max(0).div(-14)).mul(0.75).add(0.25)
     m.emissiveNode = tri(t.diff).rgb.mul(o.brightness).mul(paint).mul(materialColor).mul(vec3(1, 0.78, 0.5)).mul(night.mul(o.flood)).mul(rise).mul(abs(n.y).mul(0.7).oneMinus())
   }
-  m.roughnessNode = mix(clamp(float(o.roughness).mul(tri(t.rough).g), 0.32, 1), 0.1, soak.mul(0.85))
+  m.roughnessNode = o.matte ? float(0.97) : mix(clamp(float(o.roughness).mul(tri(t.rough).g), 0.32, 1), 0.1, soak.mul(0.85))
   m.normalNode = Fn(() => {
     const wn = normalize(n)
     const k = vec2(o.normalStrength, o.normalStrength)
@@ -104,7 +111,7 @@ function triplanar(o: Parameters<GpuKit['triplanar']>[0], t: TriplanarTextures):
     const by = vec3(ty.xy.mul(k).add(wn.xz), abs(ty.z).mul(wn.y))
     const bz = vec3(tz.xy.mul(k).add(wn.xy), abs(tz.z).mul(wn.z))
     const pn = normalize(bx.zyx.mul(w.x).add(by.xzy.mul(w.y)).add(bz.xyz.mul(w.z)))
-    return toView(pn)
+    return toView(normalize(pn.sub(vec3(tilt.x, 0, tilt.y).mul(pn.y))))
   })()
   // Dry asphalt barely glints; wet asphalt mirrors shop windows, lamps and tail lights.
   if (o.reflect > 0) m.mrtNode = reflectivity(float(o.reflect).mul(wet.mul(2.4).add(0.18)), mix(0.32, 0.08, wet))
@@ -155,7 +162,7 @@ function facade(base: MeshStandardMaterial, f: FacadeInputs): MeshStandardMateri
   const level = step(0.5, abs(facN.y)).toVar()
   const facT = normalize(mix(vec3(facN.z, 0, facN.x.negate()), vec3(1, 0, 0), level)).toVar()
   const facB = mix(vec3(0, 1, 0), vec3(0, 0, -1), level).toVar()
-  const facUv = vec2(dot(positionWorld, facT), dot(positionWorld, facB)).toVar()
+  const facUv = vec2(dot(flatPosition, facT), dot(flatPosition, facB)).toVar()
   const eye = positionWorld.sub(cameraPosition).toVar()
   const deep = max(dot(eye, facN).negate(), 0.02)
   const ray = vec3(clamp(vec2(dot(eye, facT), eye.y).div(deep), vec2(-9, -9), vec2(9, 9)), 1)
@@ -181,7 +188,7 @@ function facade(base: MeshStandardMaterial, f: FacadeInputs): MeshStandardMateri
   }
   const blot = noise(facUv.mul(vec2(0.34, 0.27))).mul(0.65).add(noise(facUv.mul(vec2(1.3, 0.9))).mul(0.35)).toVar()
   const bare = texture(fin.fBrD, facUv.div(2.2)).rgb.toVar()
-  const height = positionWorld.y
+  const height = flatPosition.y
   const plinth = step(0.5, finish).oneMinus().mul(level.oneMinus()).mul(party.oneMinus()).mul(smoothstep(0.86, 0.9, height).oneMinus()).toVar()
   const plaster = tintSrc.mul(0.78).mul(clamp(lum(texture(fin.fPlD, facUv.div(3)).rgb).div(MEAN_PLASTER), 0.78, 1.2)).mul(mix(float(1), clamp(dirt, 0.7, 1.06), party.mul(0.35).add(0.3)))
   const brick = bare.mul(mix(vec3(1), tint, 0.18)).mul(shade.mul(1.35))
@@ -250,6 +257,7 @@ function sky(): GpuSky {
   const mesh = new SkyMesh()
   mesh.scale.setScalar(450)
   mesh.renderOrder = -1100
+  mesh.material.userData.noRelief = true
   mesh.frustumCulled = false
   mesh.turbidity.value = 10
   mesh.mieCoefficient.value = 0.01

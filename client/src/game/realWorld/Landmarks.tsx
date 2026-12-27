@@ -2,10 +2,11 @@ import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { RigidBody, TrimeshCollider } from '@react-three/rapier'
 import { useMemo } from 'react'
-import { Group, Mesh } from 'three'
+import { Group, Mesh, type BufferGeometry } from 'three'
 import { playerRig } from '../player/rig'
 import { useQualitySettings } from '../quality/quality'
 import { landmarkMaterial } from './landmarkMaterials'
+import { drapeGeometry } from './drape'
 import type { LandmarkInfo } from './landmarkRules'
 
 /** Mouldings, balusters and glazing bars are drawn up to this distance from the landmark's edge (m). */
@@ -33,13 +34,13 @@ export function Landmark({ info }: { info: LandmarkInfo }) {
       }
       const [, lod, material] = /^([AD])_([a-z]+)/.exec(named) ?? []
       if (!lod || !material) return
-      const mesh = new Mesh(o.geometry, landmarkMaterial(material))
+      const mesh = new Mesh(drapeGeometry(o.geometry as BufferGeometry, info.x, info.z), landmarkMaterial(material))
       mesh.castShadow = shadows && lod === 'A' && !NO_SHADOW.has(material)
       mesh.receiveShadow = true
       ;(lod === 'A' ? all : near).add(mesh)
     })
     return { all, near, hit: hit as { vertices: Float32Array; indices: Uint32Array } | null }
-  }, [scene, shadows])
+  }, [scene, shadows, info])
   useFrame(() => {
     const p = playerRig.position
     built.near.visible = Math.hypot(p.x - info.x, p.z - info.z) < info.radius + DETAIL

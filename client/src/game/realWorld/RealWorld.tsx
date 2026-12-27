@@ -18,6 +18,9 @@ import { nightGlows } from '../timeOfDay'
 import { requestChunkBuild } from './chunkBuilder'
 import { toBufferGeometry, type BuiltChunk, type Exclusion } from './chunkBuild'
 import { installCityGround } from './cityGround'
+import { Bridges } from './Bridges'
+import { underBridge } from './bridgeData'
+import { levelDepth } from './levelDepth'
 import { glowTexture, waterMaterial } from './water'
 import { playerRig } from '../player/rig'
 import { useQualitySettings } from '../quality/quality'
@@ -25,6 +28,9 @@ import { Instances } from '../world/Instances'
 import { makeTriplanarMaterial } from './triplanar'
 import { fetchChunk, loadedChunks } from './chunkStore'
 import { buildAreas } from './areas'
+import { drape } from './drape'
+import { CityFloor } from './CityFloor'
+import { relief, reliefStep } from '../../world/relief'
 import { buildTrees } from './trees'
 import { type MeshData } from './mesh'
 import { facadeMaterial } from './facades'
@@ -37,14 +43,15 @@ const CHECK_INTERVAL_MS = 500
 /** Sector the city on screen is centred on; the loading screen waits for it to be the player's. */
 export const streamed = { cx: NaN, cz: NaN }
 
-function toGeometry(data: MeshData): BufferGeometry {
+function toGeometry(data: MeshData, onGround = true): BufferGeometry {
   const g = new BufferGeometry()
-  g.setAttribute('position', new BufferAttribute(data.positions, 3))
-  g.setAttribute('color', new BufferAttribute(data.colors, 3))
+  const [positions, colors] = onGround && relief() ? drape({ arrays: [data.positions, data.colors], sizes: [3, 3] }, reliefStep) : [data.positions, data.colors]
+  g.setAttribute('position', new BufferAttribute(positions!, 3))
+  g.setAttribute('color', new BufferAttribute(colors!, 3))
+  if (data.lifts) g.setAttribute('aLift', new BufferAttribute(data.lifts, 1))
   g.computeVertexNormals()
   return g
 }
-
 
 /** Shared PBR materials for the chunk meshes (created once, reused by every chunk). */
 const materials = {
@@ -53,16 +60,18 @@ const materials = {
   get facade() {
     return facadeMaterial()
   },
-  roof: makeTriplanarMaterial({ name: 'brick_wall_001', tileSize: 1.6, brightness: 3.4, vertexColors: true }),
-  deck: makeTriplanarMaterial({ name: 'rough_concrete', tileSize: 3.4, brightness: 1.1, normalStrength: 0.35, vertexColors: true }),
+  roof: makeTriplanarMaterial({ name: 'brick_wall_001', tileSize: 1.6, brightness: 3.4, vertexColors: true, level: true }),
+  deck: makeTriplanarMaterial({ name: 'rough_concrete', tileSize: 3.4, brightness: 1.1, normalStrength: 0.35, vertexColors: true, level: true }),
   asphalt: makeTriplanarMaterial({ name: 'asphalt_02', tileSize: 4.4, brightness: 1.17, roughness: 0.76, normalStrength: 0.42, vertexColors: true, reflect: 0.22 }),
   sidewalk: makeTriplanarMaterial({ name: 'rough_concrete', tileSize: 2.5, brightness: 1.6, normalStrength: 0.65, vertexColors: true }),
 }
 
 /** Lamp heads brighten and light pools appear as night falls (driven by the time-of-day clock, no React state). */
-// The city-wide fallback can span tens of kilometres. Never allow its
-// interpolated depth to occlude detailed local surfaces.
-materials.ground.depthWrite = false
+// The bare ground hides what is beyond a crest, and gives way to every surface laid on it.
+materials.ground.polygonOffset = true
+materials.ground.defines = { ...materials.ground.defines, RELIEF_GROUND: '' }
+materials.ground.polygonOffsetFactor = 1.5
+materials.ground.polygonOffsetUnits = 60
 const lampHead = new MeshStandardMaterial({ emissive: '#ffd08a', emissiveIntensity: 0.6, roughness: 0.4 })
 const lampPool = new MeshBasicMaterial({ map: glowTexture(), color: '#ffc477', transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 })
 nightGlows.push({ target: lampHead as unknown as Record<string, unknown>, prop: 'emissiveIntensity', base: 0.5, gain: 6 }, { target: lampPool as unknown as Record<string, unknown>, prop: 'opacity', base: 0, gain: 0.5 })
@@ -103,9 +112,9 @@ const ChunkMesh = memo(function ChunkMesh({ chunk, exclusions, chunkSize, bounda
       {hasBuildings && (
         <>
           <Frontages details={built.details} balconies={built.balconies} shops={built.shops} />
-          <mesh geometry={built.facades} material={materials.facade} castShadow receiveShadow />
-          <mesh geometry={built.roofs} material={materials.roof} castShadow receiveShadow />
-          <mesh geometry={built.decks} material={materials.deck} castShadow receiveShadow />
+          <mesh geometry={built.facades} material={materials.facade} customDepthMaterial={levelDepth} castShadow receiveShadow />
+          <mesh geometry={built.roofs} material={materials.roof} customDepthMaterial={levelDepth} castShadow receiveShadow />
+          <mesh geometry={built.decks} material={materials.deck} customDepthMaterial={levelDepth} castShadow receiveShadow />
         </>
       )}
       <mesh geometry={built.sidewalk} material={materials.sidewalk} receiveShadow />
@@ -150,14 +159,14 @@ function Terrain({ chunks, chunkSize }: { chunks: readonly ChunkData[]; chunkSiz
     const trees = buildTrees(chunks, chunkSize)
     const furniture = { ...buildFurniture(chunks) }
     // Landmarks bring their own trees, lamps and benches: nothing generated stands on their grounds.
-    const open = (i: { position: readonly number[] }) => !cleared(i.position[0]!, i.position[2]!)
+    const open = (i: { position: readonly number[] }) => !cleared(i.position[0]!, i.position[2]!) && !underBridge(i.position[0]!, i.position[2]!)
     for (const kind of ['poles', 'arms', 'heads', 'pools', 'benches', 'trunks'] as const) furniture[kind] = furniture[kind].filter(open)
     const planted = landmarkTrees(chunks)
     const posts = [...trees.trunks.filter(open),...furniture.trunks,...furniture.poles].map(({position,scale}): Post=>
       [position[0],position[2],Math.max(.11,scale[0]/2),scale[1]])
     for (const t of planted) posts.push([t.x, t.z, t.species === SPECIES.palm ? 0.3 : 0.24, 3.2])
-    const forest = [...[...trees.forest, ...furniture.forest].filter((t) => !cleared(t.x, t.z)), ...planted]
-    return { land: toGeometry(buildAreas(list, false)), water: toGeometry(buildAreas(list, true)), forest, furniture, posts }
+    const forest = [...[...trees.forest, ...furniture.forest].filter((t) => !cleared(t.x, t.z) && !underBridge(t.x, t.z)), ...planted]
+    return { land: toGeometry(buildAreas(list, false)), water: toGeometry(buildAreas(list, true), false), forest, furniture, posts }
   }, [chunks, chunkSize])
   useDisposeOnUnmount(built, (b) => [b.land, b.water].forEach((g) => g.dispose()))
   return (
@@ -165,7 +174,7 @@ function Terrain({ chunks, chunkSize }: { chunks: readonly ChunkData[]; chunkSiz
       <mesh geometry={built.land} receiveShadow>
         <primitive object={materials.grass} attach="material" />
       </mesh>
-      <mesh geometry={built.water} material={waterMaterial()} receiveShadow />
+      <mesh geometry={built.water} material={waterMaterial(false, true)} receiveShadow />
       <StreetSolids posts={built.posts} />
       <Forest trees={built.forest} />
       <Instances items={built.furniture.poles} castShadow>
@@ -290,16 +299,6 @@ export function RealWorld({ index, onChunks }: { index: WorldIndex; onChunks?: (
   const { chunkRadius } = useQualitySettings()
   const exclusions = useMemo(() => stadiumExclusions(index.stadiums), [index])
 
-  /** Visual grass plane covering the whole chunk grid plus a margin. */
-  const ground = useMemo(() => {
-    const xs = index.chunks.map((c) => c.cx)
-    const zs = index.chunks.map((c) => c.cz)
-    const [x0, x1] = [Math.min(...xs) * index.chunkSize, (Math.max(...xs) + 1) * index.chunkSize]
-    const [z0, z1] = [Math.min(...zs) * index.chunkSize, (Math.max(...zs) + 1) * index.chunkSize]
-    const size = Math.max(x1 - x0, z1 - z0) + 4000
-    return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, size }
-  }, [index])
-
   useEffect(() => {
     let current: string | null = null
     const refresh = () => {
@@ -336,10 +335,7 @@ export function RealWorld({ index, onChunks }: { index: WorldIndex; onChunks?: (
   const near = (s: { x: number; z: number }): boolean => chunks.some((c) => c.cx === Math.floor(s.x / index.chunkSize) && c.cz === Math.floor(s.z / index.chunkSize))
   return (
     <>
-      <mesh renderOrder={-1000} rotation-x={-Math.PI / 2} position={[ground.cx, -0.02, ground.cz]} receiveShadow>
-        <planeGeometry args={[ground.size, ground.size, 48, 48]} />
-        <primitive object={materials.ground} attach="material" />
-      </mesh>
+      <CityFloor chunks={chunks} material={materials.ground} />
       <Stadiums index={index} />
       {gigante && near(gigante) && <Gigante info={gigante} />}
       {coloso && near(coloso) && <Coloso info={coloso} />}
@@ -352,6 +348,7 @@ export function RealWorld({ index, onChunks }: { index: WorldIndex; onChunks?: (
           <Landmark info={l} />
         </Suspense>
       ))}
+      <Bridges chunks={chunks} />
       <Terrain chunks={chunks} chunkSize={index.chunkSize} />
       {chunks.map((c) => (
         <ChunkMesh key={c.id} chunk={c} exclusions={exclusions} chunkSize={index.chunkSize} {...(index.boundary ? { boundary: index.boundary } : {})} />

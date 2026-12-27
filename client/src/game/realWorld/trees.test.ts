@@ -20,6 +20,14 @@ describe('trees', () => {
       expect(pointInRing(park.ring, t.position[0], t.position[2])).toBe(true)
     }
   })
+  it('plants the famous parks much thicker than a nameless green', () => {
+    const named = (name: string): ChunkData => ({ ...chunk([]), areas: [{ ...park, name }] })
+    const plain = buildTrees([chunk([])], 250).trunks.length
+    const urquiza = buildTrees([named('Parque Urquiza')], 250).trunks
+    expect(urquiza.length).toBeGreaterThan(plain * 1.5)
+    // Trunks still stand apart.
+    for (const [i, a] of urquiza.entries()) for (const b of urquiza.slice(i + 1)) expect(Math.hypot(a.position[0] - b.position[0], a.position[2] - b.position[2])).toBeGreaterThan(1.5)
+  })
   it('keeps trees off roads', () => {
     const road = { id: 'r', kind: 'residential' as const, width: 8, points: [0, 60, 200, 60] }
     const t = buildTrees([chunk([road])], 250)

@@ -1,3 +1,4 @@
+import { fillLifts, levelOf, raiseRows, slackAt } from './buildingLevel'
 import { Color, ShapeUtils, Vector2 } from 'three'
 import { Bay, BAY_WIDTH, Era, facadeEra, facadeFinish, Finish, packCode, STOREY_HEIGHT, type BayType, type FinishType } from './facadeAtlas'
 import { FACADES, HOUSES, hashString, pitchedRoof, RIDGE_HEIGHT, ridgeAcross } from './mesh'
@@ -13,6 +14,8 @@ export interface FacadeMesh {
   /** Per vertex: panel id (which rooms are lit, blinds…), packed bay/finish/style code, panel width, panel height. */
   readonly bays: Float32Array
   readonly index: Uint32Array
+  /** Height each vertex is drawn at (buildingLevel.ts). */
+  readonly lifts: Float32Array
 }
 
 /** Instanced modules near the player, as rows of [x, y, z, yaw, scale x, scale y]. */
@@ -65,6 +68,7 @@ class Panels {
   readonly uvs: number[] = []
   readonly bays: number[] = []
   readonly index: number[] = []
+  readonly lifts: number[] = []
   readonly tint = new Color()
 
   /** Corners counter-clockwise seen from the side the normal points at, starting at the lower left. */
@@ -119,6 +123,7 @@ class Panels {
       uvs: new Float32Array(this.uvs),
       bays: new Float32Array(this.bays),
       index: new Uint32Array(this.index),
+      lifts: new Float32Array(this.lifts),
     }
   }
 }
@@ -136,7 +141,11 @@ export function buildFacades(buildings: readonly ChunkBuilding[], roads?: readon
   /** Ids stay small: the shader hashes them in single precision. */
   const nextId = () => (serial = (serial + 1) % 4096)
 
-  buildings.forEach((b, owner) => {
+  const raise = (b: ChunkBuilding, from: readonly number[]): void => {
+    fillLifts(out.lifts, out.positions.length / 3, b)
+    if (modules) [modules.balconies, modules.shops, modules.condensers, modules.tanks].forEach((rows, k) => raiseRows(rows, from[k]!, b))
+  }
+  const build = (b: ChunkBuilding, owner: number): void => {
     let pts: Pt[] = []
     for (let i = 0; i + 1 < b.footprint.length; i += 2) pts.push([b.footprint[i]!, b.footprint[i + 1]!])
     if (pts.length < 3) return
@@ -158,6 +167,8 @@ export function buildFacades(buildings: readonly ChunkBuilding[], roads?: readon
     const rhythm = (seed >>> 9) % 4
     const parapet = flat ? (era === Era.Old && !tower ? 1.05 : 0.85) : 0
 
+    const { drop } = levelOf(b)
+    const slack = slackAt(pts[0]![0], pts[0]![1])
     const edges = pts.map((a, i) => {
       const c = pts[(i + 1) % pts.length]!
       const length = Math.hypot(c[0] - a[0], c[1] - a[1])
@@ -176,6 +187,7 @@ export function buildFacades(buildings: readonly ChunkBuilding[], roads?: readon
     edges.forEach(({ a, c, n, length, front, room }, e) => {
       let blind = true
       if (length < 0.05) return
+      if (drop > 0.04) out.wall(a, c, -drop, 0, nextId(), code(Bay.Blank), 0.7, 0.8)
       const count = Math.max(1, Math.round(length / BAY_WIDTH))
       const width = length / count
       const at = (t: number): Pt => [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t]
@@ -198,7 +210,7 @@ export function buildFacades(buildings: readonly ChunkBuilding[], roads?: readon
           return around.heightAt(owner, x + n[0] * d, z + n[1] * d)
         }
         const hidden = Math.min(probe(0.1, 0.3), probe(0.5, 0.3), probe(0.9, 0.3))
-        const from = hidden >= b.height ? b.height : hidden
+        const from = hidden >= b.height + slack ? b.height : hidden > slack ? Math.min(hidden, b.height) - slack : 0
         const party = !front && (hidden > 0 || probe(0.5, 3) > 0 || probe(0.5, 1.2) > 0)
         const id = nextId()
         if (from >= b.height - 0.05) continue
@@ -313,6 +325,11 @@ export function buildFacades(buildings: readonly ChunkBuilding[], roads?: readon
       modules.tanks.push(cx, b.height + (head ? 2.86 : 0.16), cz, 0, 1, 1)
       if (head && storeys >= 8) modules.tanks.push(cx + tx * 1.45, b.height + 2.86, cz + tz * 1.45, 0, 1, 1)
     }
+  }
+  buildings.forEach((b, owner) => {
+    const from = modules ? [modules.balconies.length, modules.shops.length, modules.condensers.length, modules.tanks.length] : []
+    build(b, owner)
+    raise(b, from)
   })
   return out.done()
 }
@@ -330,7 +347,8 @@ function gable(out: Panels, pts: readonly Pt[], h: number, id: number, code: num
 }
 
 /** Flat roof slabs, facing up. */
-export function buildDecks(buildings: readonly ChunkBuilding[]): { positions: Float32Array; colors: Float32Array } {
+export function buildDecks(buildings: readonly ChunkBuilding[]): { positions: Float32Array; colors: Float32Array; lifts: Float32Array } {
+  const lifts: number[] = []
   const positions: number[] = []
   const colors: number[] = []
   const tint = new Color()
@@ -348,8 +366,9 @@ export function buildDecks(buildings: readonly ChunkBuilding[]): { positions: Fl
         colors.push(tint.r, tint.g, tint.b)
       }
     }
+    fillLifts(lifts, positions.length / 3, b)
   }
-  return { positions: new Float32Array(positions), colors: new Float32Array(colors) }
+  return { positions: new Float32Array(positions), colors: new Float32Array(colors), lifts: new Float32Array(lifts) }
 }
 
 /** Aluminised membrane, bare screed, old red paving tiles, tar. */

@@ -6,6 +6,18 @@ export interface Path {
   /** Cumulative length at each vertex. */
   readonly cum: readonly number[]
   readonly length: number
+  /** Height over the ground at each vertex; absent on level streets. */
+  readonly ys?: readonly number[]
+}
+
+/** Height over the ground `distance` metres into a path. */
+export function heightAt(path: Path, distance: number): number {
+  const { ys, cum } = path
+  if (!ys) return 0
+  let i = 1
+  while (i < cum.length - 1 && cum[i]! < distance) i++
+  const t = Math.min(1, Math.max(0, (distance - cum[i - 1]!) / (cum[i]! - cum[i - 1]! || 1)))
+  return ys[i - 1]! + (ys[i]! - ys[i - 1]!) * t
 }
 
 export function buildPath(points: readonly number[]): Path {

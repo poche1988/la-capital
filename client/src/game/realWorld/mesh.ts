@@ -1,4 +1,5 @@
 import { Color, ShapeUtils, Vector2 } from 'three'
+import { fillLifts } from './buildingLevel'
 import type { Crossing } from './footways'
 import { ribbon, roadEnds, type Wedge } from './ribbon'
 import type { ChunkBuilding, ChunkRoad, RoadKind } from './types'
@@ -7,6 +8,8 @@ import type { ChunkBuilding, ChunkRoad, RoadKind } from './types'
 export interface MeshData {
   readonly positions: Float32Array
   readonly colors: Float32Array
+  /** Buildings: height each vertex is drawn at. */
+  readonly lifts?: Float32Array
 }
 
 /** Rosario paint: mostly off-whites, creams and greys, with a few faded colours. */
@@ -120,8 +123,12 @@ function addBuilding(soup: Soup, b: ChunkBuilding, walls: boolean): void {
 /** Extrudes building footprints into walls plus a roof (gable for small rectangles, flat otherwise). */
 export function buildBuildings(buildings: readonly ChunkBuilding[], parts: 'all' | 'roofs' = 'all'): MeshData {
   const soup = new Soup()
-  for (const b of buildings) addBuilding(soup, b, parts === 'all')
-  return soup.done()
+  const lifts: number[] = []
+  for (const b of buildings) {
+    addBuilding(soup, b, parts === 'all')
+    if (parts === 'roofs') fillLifts(lifts, soup.positions.length / 3, b)
+  }
+  return { ...soup.done(), lifts: new Float32Array(lifts) }
 }
 
 /** Ring sector between two lateral offsets, closing the outside of a tight bend. */

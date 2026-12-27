@@ -16,7 +16,7 @@ Ten surveyed monuments stand at their OSM node positions and face the nearest pa
 
 The run also writes the park outline to cache/park/zone.json. The Overture merge ([OVERTURE.md](OVERTURE.md)) uses it, together with the park's lawns, lake, paths and tracks, to keep machine-detected buildings out of the park. A check of the merged chunks found 0 Overture buildings inside the outline.
 
-Tree positions combine OSM-surveyed trees with seeded fill trees on eligible lawn only. The fill trees are plausible positions, not survey points.
+Tree positions combine OSM-surveyed trees with seeded fill trees on eligible lawn only. The fill trees are plausible positions, not survey points. The park has 6,074 trees: a second pass in `park.py` closes the groves and leaves clearings (see [RELIEF.md](RELIEF.md)).
 
 Facade detailing, heights, track widths, lane widths, extra vegetation, garden beds, boats, furniture and fountain arcs are interpretations. Four tower bases are checked with a 1.15 m buffer. Assertions apply to the cached geometry and rounded planting positions in this window only. Unverified generic buildings inside the racing club are omitted. The scene has exterior shells and simplified wall colliders. The cafe sign is fictional. The city's generic infill is disabled in the 64-chunk window. This is not an as-built survey.
 

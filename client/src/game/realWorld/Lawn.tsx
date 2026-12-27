@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, MeshLambertMaterial, Object3D } from 'three'
 import { useQualityStore, type QualityLevel } from '../quality/quality'
 import { timeUniform } from '../timeOfDay'
+import { reliefAt } from '../../world/relief'
 import { createRng } from '../world/rng'
 import { loadedChunks } from './chunkStore'
 import { offStreet, type Mask } from './lawnMask'
@@ -155,7 +156,8 @@ export function Lawn({ mask }: { mask: Mask }) {
   const pivot = useMemo(() => new Object3D(), [])
   useFrame(({ camera, clock }) => {
     if (!field) return
-    const { x: cx, y: cy, z: cz } = camera.position
+    const { x: cx, z: cz } = camera.position
+    const cy = camera.position.y - reliefAt(cx, cz)
     const last = seen.current
     const same = last.field === field && last.mask === mask
     // Refresh on movement, or while the streets of a sector in reach had not arrived yet.

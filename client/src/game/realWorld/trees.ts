@@ -17,6 +17,30 @@ export interface TreeSet {
 
 /** Average spacing between trees (m) per area kind; 0 = none. */
 const SPACING: Record<string, number> = { park: 12, wood: 7, grass: 34 }
+
+/**
+ * The named parks and squares, whose old trees close over the walks: metres between trees in the groves, how much of the
+ * ground stays open (0 none, 1 half), and heights. No survey of park trees is published (docs/RELIEF.md), so these are
+ * estimates by the character of each park.
+ */
+interface Grove {
+  readonly gap: number
+  readonly open: number
+  readonly low: number
+  readonly tall: number
+}
+const GROVES: readonly (readonly [RegExp, Grove])[] = [
+  [/^Parque Urquiza/, { gap: 6.2, open: 0.3, low: 9, tall: 19 }],
+  [/^Parque (Hipólito Yrigoyen|Regional Sur|Alem|Leandro)/, { gap: 6.4, open: 0.35, low: 9, tall: 19 }],
+  // Wide lawns towards the river, with trees in masses.
+  [/^(Parque Nacional de la Bandera|Anexo Parque|Paseo 20 de Junio|Parque de España|Parque de las Colectividades|Parque Sunchales|Parque Scalabrini Ortiz|Parque de la Arenera)/, { gap: 7, open: 0.65, low: 7, tall: 16 }],
+  [/^(Parque|Bosque)/, { gap: 7.5, open: 0.5, low: 7, tall: 17 }],
+  [/^(Plaza|Plazoleta|Jardín|Paseo)/, { gap: 7.5, open: 0.25, low: 8, tall: 18 }],
+]
+export const groveOf = (a: Pick<ChunkArea, 'kind' | 'name'>): Grove | undefined => (a.kind === 'park' && a.name ? GROVES.find(([name]) => name.test(a.name!))?.[1] : undefined)
+/** Slow undulation from about -1 to 1: trees gather where it is high, and clearings open where it is low. */
+const mass = (x: number, z: number): number => 0.5 * Math.sin(x * 0.047 + 1.7 * Math.sin(z * 0.026)) + 0.5 * Math.sin(z * 0.055 + 1.3 * Math.sin(x * 0.031))
+
 const LEAVES = ['#4f7f3a', '#5c8c40', '#6a9a48', '#46703a', '#7da24f', '#8a9a3c'] as const
 const CONIFER = ['#2f5a3a', '#3a6a40', '#2b4f35'] as const
 const BARK = '#5a4330'
@@ -38,10 +62,10 @@ export function nearRoad(chunk: ChunkData, x: number, z: number, margin = 1.5): 
   return false
 }
 
-export function addTree(set: TreeSet, x: number, z: number, rng: () => number): void {
+export function addTree(set: TreeSet, x: number, z: number, rng: () => number, low = 6, tall = 13): void {
   if (inPark(x, z)) return
-  const height = range(rng, 6, 13)
-  const conifer = rng() < 0.2
+  const height = range(rng, low, tall)
+  const conifer = rng() < (tall > 13 ? 0.09 : 0.2)
   const trunkH = height * (conifer ? 0.25 : 0.42)
   // Species and turn come from the position, so the random sequence of the layout stays unchanged.
   const hash = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1
@@ -77,7 +101,8 @@ export function buildTrees(chunks: readonly ChunkData[], chunkSize: number): Tre
     for (const a of c.areas) areas.set(a.id, a)
   }
   for (const a of areas.values()) {
-    const spacing = SPACING[a.kind] ?? 0
+    const grove = groveOf(a)
+    const spacing = grove?.gap ?? SPACING[a.kind] ?? 0
     if (spacing === 0) continue
     let [x0, z0, x1, z1] = [Infinity, Infinity, -Infinity, -Infinity]
     for (let i = 0; i + 1 < a.ring.length; i += 2) {
@@ -88,12 +113,24 @@ export function buildTrees(chunks: readonly ChunkData[], chunkSize: number): Tre
     for (let gx = Math.floor(x0 / spacing); gx <= Math.ceil(x1 / spacing); gx++)
       for (let gz = Math.floor(z0 / spacing); gz <= Math.ceil(z1 / spacing); gz++) {
         const rng = createRng(deriveSeed(seed, gx * 73856093 + gz * 19349663))
-        const x = (gx + rng()) * spacing
-        const z = (gz + rng()) * spacing
-        if (rng() < 0.15 || !pointInRing(a.ring, x, z)) continue
+        // In a grove the places are nearly regular: any closer and trunks would touch.
+        const x = (gx + (grove ? 0.2 + 0.6 * rng() : rng())) * spacing
+        const z = (gz + (grove ? 0.2 + 0.6 * rng() : rng())) * spacing
+        if ((grove ? mass(x, z) < grove.open * 1.3 - 1 || rng() < 0.06 : rng() < 0.15) || !pointInRing(a.ring, x, z)) continue
         const chunk = byId.get(`${Math.floor(x / chunkSize)}_${Math.floor(z / chunkSize)}`)
         if (!chunk || nearRoad(chunk, x, z)) continue
-        addTree(set, x, z, rng)
+        if (!grove) {
+          addTree(set, x, z, rng)
+          continue
+        }
+        if (chunk.buildings.some((b) => Math.abs(b.footprint[0]! - x) < 120 && Math.abs(b.footprint[1]! - z) < 120 && pointInRing(b.footprint, x, z))) continue
+        const before = set.forest.length
+        addTree(set, x, z, rng, grove.low, grove.tall)
+        if (set.forest.length > before && rng() < 0.4) {
+          const turn = rng() * Math.PI * 2
+          const [bx, bz] = [x + Math.cos(turn) * 1.9, z + Math.sin(turn) * 1.9]
+          if (!nearRoad(chunk, bx, bz, 0.6)) set.forest.push({ x: bx, z: bz, species: SPECIES.bush, height: 0.7 + rng() * 0.7, yaw: turn })
+        }
       }
   }
   return set

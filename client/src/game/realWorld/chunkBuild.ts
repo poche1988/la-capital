@@ -1,5 +1,7 @@
 import { clearStreets } from './streetClearance'
 import { splitFootways } from './footways'
+import { relief, reliefStep } from '../../world/relief'
+import { drape } from './drape'
 import { parkChunk } from './parkRules'
 import { BufferAttribute, BufferGeometry } from 'three'
 import { buildDecks, buildFacades, type FacadeMesh } from './facadeMesh'
@@ -22,6 +24,8 @@ export interface GeometryArrays {
   /** Four values per vertex, see `FacadeMesh.bays`. */
   readonly bay?: Float32Array
   readonly index?: Uint32Array
+  /** Buildings: the height each vertex is drawn at, in place of the ground under it. */
+  readonly lift?: Float32Array
 }
 
 export interface BuiltChunk {
@@ -69,7 +73,7 @@ function faceUp({ positions: p, colors: c }: MeshData): void {
 }
 
 function facadeArrays(f: FacadeMesh): GeometryArrays {
-  return { position: f.positions, normal: f.normals, color: f.colors, uv: f.uvs, bay: f.bays, index: f.index }
+  return { position: f.positions, normal: f.normals, color: f.colors, uv: f.uvs, bay: f.bays, index: f.index, lift: f.lifts }
 }
 
 function arrays(data: MeshData, groundUp = false): GeometryArrays {
@@ -86,10 +90,16 @@ function arrays(data: MeshData, groundUp = false): GeometryArrays {
     g.computeVertexNormals()
     normal = g.getAttribute('normal').array as Float32Array
   }
-  return { position: data.positions, normal, color: data.colors }
+  return { position: data.positions, normal, color: data.colors, ...(data.lifts ? { lift: data.lifts } : {}) }
 }
 
 export function buildChunk(chunk: ChunkData, opts: BuildOptions): BuiltChunk {
+  /** Streets follow the hill. */
+  const onGround = (g: GeometryArrays): GeometryArrays => {
+    if (!relief()) return g
+    const [position, normal, color] = drape({ arrays: [g.position, g.normal, g.color], sizes: [3, 3, 3] }, reliefStep)
+    return { position: position!, normal: normal!, color: color! }
+  }
   const mapped = chunk.buildings.filter((b) => !SKIPPED_BUILDINGS.has(b.kind) && !centroidExcluded(b.footprint, opts.exclusions))
   const infill = parkChunk(chunk) || chunk.overture ? [] : infillBuildings(chunk, opts.chunkSize, {
     ...(opts.boundary ? { boundary: opts.boundary } : {}),
@@ -97,8 +107,10 @@ export function buildChunk(chunk: ChunkData, opts: BuildOptions): BuiltChunk {
   })
   const kept = clearStreets([...mapped, ...infill],opts.adjacentRoads ?? chunk.roads)
   const solid = buildBuildings(kept)
-  const { paths, crossings } = splitFootways(chunk.roads, opts.adjacentRoads ?? chunk.roads)
-  const details = buildRoadDetails(chunk.roads, crossings, opts.adjacentRoads ?? chunk.roads)
+  // Bridges and their ramps are models of their own.
+  const streets = chunk.roads.filter((r) => !r.heights)
+  const { paths, crossings } = splitFootways(streets, opts.adjacentRoads ?? chunk.roads)
+  const details = buildRoadDetails(streets, crossings, opts.adjacentRoads ?? chunk.roads)
   const indices = new Uint32Array(solid.positions.length / 3)
   for (let i = 0; i < indices.length; i++) indices[i] = i
   const modules = { balconies: [] as number[], shops: [] as number[], condensers: [] as number[], tanks: [] as number[] }
@@ -110,9 +122,9 @@ export function buildChunk(chunk: ChunkData, opts: BuildOptions): BuiltChunk {
     shops: new Float32Array(modules.shops),
     roofs: arrays(buildBuildings(kept, 'roofs')),
     decks: arrays(buildDecks(kept), true),
-    roads: arrays(buildRoads([...chunk.roads.filter((r) => r.kind !== 'footway'), ...paths], opts.adjacentRoads ?? chunk.roads), true),
-    paint: arrays(details.paint, true),
-    sidewalk: arrays(details.sidewalk, true),
+    roads: onGround(arrays(buildRoads([...streets.filter((r) => r.kind !== 'footway'), ...paths], opts.adjacentRoads ?? chunk.roads), true)),
+    paint: onGround(arrays(details.paint, true)),
+    sidewalk: onGround(arrays(details.sidewalk, true)),
     collider: { vertices: solid.positions, indices },
     buildingCount: kept.length,
   }
@@ -122,7 +134,7 @@ export function buildChunk(chunk: ChunkData, opts: BuildOptions): BuiltChunk {
 export function transferables(b: BuiltChunk): ArrayBuffer[] {
   const out = new Set<ArrayBuffer>()
   for (const g of [b.facades, b.roofs, b.decks, b.roads, b.paint, b.sidewalk])
-    for (const a of [g.position, g.normal, g.color, g.uv, g.bay, g.index]) if (a) out.add(a.buffer as ArrayBuffer)
+    for (const a of [g.position, g.normal, g.color, g.uv, g.bay, g.index, g.lift]) if (a) out.add(a.buffer as ArrayBuffer)
   out.add(b.balconies.buffer as ArrayBuffer)
   for (const rows of Object.values(b.details)) out.add(rows.buffer as ArrayBuffer)
   out.add(b.shops.buffer as ArrayBuffer)
@@ -138,6 +150,7 @@ export function toBufferGeometry(a: GeometryArrays): BufferGeometry {
   g.setAttribute('color', new BufferAttribute(a.color, 3))
   if (a.uv) g.setAttribute('uv', new BufferAttribute(a.uv, 2))
   if (a.bay) g.setAttribute('aBay', new BufferAttribute(a.bay, 4))
+  if (a.lift) g.setAttribute('aLift', new BufferAttribute(a.lift, 1))
   if (a.index) g.setIndex(new BufferAttribute(a.index, 1))
   g.computeBoundingSphere()
   return g

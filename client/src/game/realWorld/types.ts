@@ -28,6 +28,10 @@ export interface ChunkRoad {
   readonly mall?: boolean
   /** One-way carriageway: dashed lanes, no double centre line. */
   readonly oneWay?: boolean
+  /** Traffic goes the way the points are listed (motorways and their ramps). */
+  readonly forward?: boolean
+  /** On a bridge or its ramps: height over the ground of each point. Drawn by Bridges.tsx. */
+  readonly heights?: readonly number[]
 }
 
 export type AreaKind = 'park' | 'grass' | 'wood' | 'water' | 'pitch'

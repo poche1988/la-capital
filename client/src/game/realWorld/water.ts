@@ -15,17 +15,21 @@ export const reflection = {
 }
 
 let lake: MeshStandardMaterial | null = null
+let pool: MeshStandardMaterial | null = null
 
-export function waterMaterial(park = false): MeshStandardMaterial {
-  const cached = park ? lake : material
+/** `park`: the lake of Parque Independencia; `level`: chunk water, whose vertices carry the height of the sheet. */
+export function waterMaterial(park = false, level = false): MeshStandardMaterial {
+  const cached = park ? lake : level ? material : pool
   if (cached) return cached
   const m = new MeshStandardMaterial({ color: new Color(park ? '#174a5e' : '#3b6f7c'), roughness: park ? 0.135 : 0.08, metalness: park ? 0.23 : 0.15, side: 2, transparent: !park, opacity: park ? 1 : 0.94 })
   if (gpu.kit) {
-    const node = gpu.kit.water(park, m)
+    const node = gpu.kit.water(park, m, level)
     if (park) lake = node
-    else material = node
+    else if (level) material = node
+    else pool = node
     return node
   }
+  if (level) m.defines = { ...m.defines, RELIEF_LEVEL: '' }
   m.customProgramCacheKey = () => park ? 'shore' : 'river'
   m.onBeforeCompile = (shader) => {
     if (park) {
@@ -33,7 +37,7 @@ export function waterMaterial(park = false): MeshStandardMaterial {
       shader.fragmentShader = 'uniform sampler2D shore; uniform mat4 shoreVP; uniform bool hasShore;\n' + shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `if (hasShore) {
-          vec4 q = shoreVP * vec4(vWaterXZ.x, .042, vWaterXZ.y, 1.);
+          vec4 q = shoreVP * vec4(vWaterXZ.x, .042 + vWaterLift, vWaterXZ.y, 1.);
           vec3 n = inverseTransformDirection(normal, viewMatrix);
           vec2 uv = .5 + .5*q.xy/max(.001,q.w) + n.xz*vec2(.065,.135);
           vec2 edge = min(uv, 1.-uv);
@@ -46,10 +50,10 @@ export function waterMaterial(park = false): MeshStandardMaterial {
     }
     shader.uniforms.uTime = timeUniform
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vWaterXZ;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWaterXZ = (modelMatrix * vec4(transformed, 1.0)).xz;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vWaterXZ;\nvarying float vWaterLift;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWaterXZ = (modelMatrix * vec4(transformed, 1.0)).xz;\nvWaterLift = reliefLift(vWaterXZ);')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying vec2 vWaterXZ;')
+      .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying vec2 vWaterXZ;\nvarying float vWaterLift;')
       .replace(
         '#include <normal_fragment_begin>',
         `#include <normal_fragment_begin>
@@ -75,7 +79,8 @@ export function waterMaterial(park = false): MeshStandardMaterial {
       )
   }
   if (park) lake = m
-  else material = m
+  else if (level) material = m
+  else pool = m
   return m
 }
 

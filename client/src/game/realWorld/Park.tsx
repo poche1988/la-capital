@@ -24,6 +24,7 @@ import {
   PlaneGeometry,
   type Material,
 } from 'three'
+import { drapeGeometry } from './drape'
 import { playerRig } from '../player/rig'
 import { useQualitySettings } from '../quality/quality'
 import { shoreReflection } from './shoreReflection'
@@ -78,7 +79,7 @@ function terrain(layout: Layout) {
           ? makeTriplanarMaterial({ name: texture, tileSize, brightness: texture === 'lawn' ? 1.45 : 1.71 })
           : new MeshStandardMaterial()
     if (color) mat.color.set(color)
-    return new Mesh(geo, mat)
+    return new Mesh(drapeGeometry(geo, 0, 0), mat)
   })
 }
 

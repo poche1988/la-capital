@@ -1,10 +1,13 @@
 import { Color, ShapeUtils, Vector2 } from 'three'
+import { relief, reliefAt } from '../../world/relief'
 import type { AreaKind, ChunkArea } from './types'
 
 export interface AreaMesh {
   readonly positions: Float32Array
   readonly colors: Float32Array
   readonly uvs: Float32Array
+  /** Water: height each vertex is drawn at. */
+  readonly lifts?: Float32Array
 }
 
 const COLORS: Record<AreaKind, readonly string[]> = {
@@ -24,11 +27,22 @@ function hash(s: string): number {
   return h >>> 0
 }
 
+/** The Paraná and the mouths of its creeks: 4 m above sea level, with y = 0 at 25 m (tools/worldgen/relief.py). */
+const RIVER = -21
+
+/** Water is level: the river everywhere at its own height, a pond at the lowest point of its shore. */
+function waterLevel(ring: readonly number[]): number {
+  let low = Infinity
+  for (let i = 0; i + 1 < ring.length; i += 2) low = Math.min(low, reliefAt(ring[i]!, ring[i + 1]!))
+  return relief() && low < -15.5 ? RIVER : Math.min(low, 1e3)
+}
+
 /** Triangulated flat polygons for land areas or water. Holes (multipolygons) are not supported yet. */
 export function buildAreas(areas: readonly ChunkArea[], water: boolean): AreaMesh {
   const positions: number[] = []
   const colors: number[] = []
   const uvs: number[] = []
+  const lifts: number[] = []
   const color = new Color()
   for (const a of areas) {
     if ((a.kind === 'water') !== water) continue
@@ -38,18 +52,20 @@ export function buildAreas(areas: readonly ChunkArea[], water: boolean): AreaMes
     const palette = COLORS[a.kind]
     color.set(palette[hash(a.id) % palette.length] ?? '#888888')
     const y = HEIGHT[a.kind]
+    const lift = water ? waterLevel(a.ring) : 0
     for (const face of ShapeUtils.triangulateShape(pts, [])) {
       const [a, b, c] = face.map((i) => pts[i]!) as [Vector2, Vector2, Vector2]
       // Rings arrive in either orientation. A face that points down is lit from below and renders almost black.
       const down = (b.y - a.y) * (c.x - a.x) - (b.x - a.x) * (c.y - a.y) < 0
       for (const p of down ? [a, c, b] : [a, b, c]) {
         positions.push(p.x, y, p.y)
+        if (water) lifts.push(lift)
         colors.push(color.r, color.g, color.b)
         uvs.push(p.x / GRASS_TILE, p.y / GRASS_TILE)
       }
     }
   }
-  return { positions: new Float32Array(positions), colors: new Float32Array(colors), uvs: new Float32Array(uvs) }
+  return { positions: new Float32Array(positions), colors: new Float32Array(colors), uvs: new Float32Array(uvs), ...(water ? { lifts: new Float32Array(lifts) } : {}) }
 }
 
 /** Even-odd point-in-polygon test on a flat ring. */

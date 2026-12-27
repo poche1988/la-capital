@@ -104,13 +104,14 @@ export function patchFacade(shader: { uniforms: Record<string, { value: unknown 
   shader.uniforms.fSigns = { value: signs }
   Object.assign(shader.uniforms, finishUniforms())
   shader.vertexShader = shader.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute vec4 aBay;\nflat varying vec4 vBay;\nvarying vec2 vPanel;\nvarying vec3 vFacW;\nflat varying vec3 vFacN;')
+    .replace('#include <common>', '#include <common>\nattribute vec4 aBay;\nflat varying vec4 vBay;\nvarying vec2 vPanel;\nvarying vec3 vFacW;\nvarying float vFacLift;\nflat varying vec3 vFacN;')
     .replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
       vBay = aBay;
       vPanel = uv;
       vFacW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      vFacLift = reliefLift(vFacW.xz);
       vFacN = normalize(mat3(modelMatrix) * objectNormal);`,
     )
   shader.fragmentShader = shader.fragmentShader
@@ -122,6 +123,7 @@ export function patchFacade(shader: { uniforms: Record<string, { value: unknown 
       uniform sampler2D fSigns;
       uniform sampler2D fPlD; uniform sampler2D fPlN; uniform sampler2D fBrD; uniform sampler2D fBrN; uniform sampler2D fCoD; uniform sampler2D fCoN;
       flat varying vec4 vBay;
+      varying float vFacLift;
       varying vec2 vPanel;
       varying vec3 vFacW;
       flat varying vec3 vFacN;
@@ -139,7 +141,7 @@ export function patchFacade(shader: { uniforms: Record<string, { value: unknown 
       float facCode = floor(vBay.y + 0.5);
       float facFinish = mod(floor(facCode / 16.0), 4.0);
       float facParty = step(abs(mod(facCode, 16.0) - 7.0), 0.5);
-      vec3 facEye = vFacW - cameraPosition;
+      vec3 facEye = vFacW + vec3(0.0, vFacLift, 0.0) - cameraPosition;
       float facDeep = max(-dot(facEye, facN), 0.02);
       vec3 facRay = vec3(clamp(vec2(dot(facEye, facT), facEye.y) / facDeep, -9.0, 9.0), 1.0);
       vec2 facPx = max(fwidth(vPanel), vec2(0.0015));
@@ -209,6 +211,7 @@ export function facadeMaterial(): MeshStandardMaterial {
   if (material) return material
   signs = signBoards()
   material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 })
+  material.defines = { ...material.defines, RELIEF_LEVEL: '' }
   if (gpu.kit) material = gpu.kit.facade(material, { signs, signTexels: SIGN_TEXELS, finishes: Object.fromEntries(Object.entries(finishUniforms()).map(([k, u]) => [k, u.value])) as never })
   else {
     material.onBeforeCompile = patchFacade

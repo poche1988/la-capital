@@ -86,8 +86,9 @@ export function PlayerController({ spawn }: Props) {
     const dt = Math.min(delta, 0.05)
     const m = motion.current
     const groundUnder = (x: number, z: number): number => {
-      const hit = world.castRay(new rapier.Ray({ x, y: 1.6, z }, { x: 0, y: -1, z: 0 }), 4, true, rapier.QueryFilterFlags.EXCLUDE_DYNAMIC | rapier.QueryFilterFlags.EXCLUDE_KINEMATIC)
-      return hit ? 1.6 - hit.timeOfImpact : 0
+      const from = Math.max(0, playerRig.position.y) + 1.6
+      const hit = world.castRay(new rapier.Ray({ x, y: from, z }, { x: 0, y: -1, z: 0 }), from + 2.4, true, rapier.QueryFilterFlags.EXCLUDE_DYNAMIC | rapier.QueryFilterFlags.EXCLUDE_KINEMATIC)
+      return hit ? from - hit.timeOfImpact : 0
     }
 
     const wakeUp = (): void => {

@@ -5,9 +5,11 @@ import { FogExp2, Frustum, Matrix4, Object3D, Sphere, type Camera, type PointLig
 import { consumeInteract } from '../input/input'
 import { useQualitySettings } from '../quality/quality'
 import { playerRig } from '../player/rig'
+import { reliefAt } from '../../world/relief'
 import { combat } from '../combat/combat'
 import { nightUniform } from '../timeOfDay'
 import { loadedChunks, type RoadSpot } from '../realWorld/chunkStore'
+import { floorAt } from '../realWorld/bridgeData'
 import { applyRules } from '../realWorld/landmarkRules'
 import type { WorldIndex } from '../realWorld/types'
 import { clearWanted, coolDown, starsFor, unitsFor, wanted } from '../police/wanted'
@@ -78,8 +80,8 @@ function PlayerHeadlights() {
     const yaw = v.car.yaw
     const [lx, lz] = toWorld(0, v.spec.nose, { x: v.x, z: v.z, yaw })
     const [tx, tz] = toWorld(0, v.spec.nose + 10, { x: v.x, z: v.z, yaw })
-    l.position.set(lx, v.y + v.spec.lampY, lz)
-    target.position.set(tx, v.y, tz)
+    l.position.set(lx, v.y + v.spec.lampY + reliefAt(lx, lz), lz)
+    target.position.set(tx, v.y + reliefAt(tx, tz), tz)
     target.updateMatrixWorld()
     l.intensity = 155 * nightUniform.value ** 2
   })
@@ -116,7 +118,7 @@ function SirenLights() {
         continue
       }
       const [x, z] = toWorld(side, -0.2, { x: best.x, z: best.z, yaw: best.car.yaw })
-      l.position.set(x, best.y + 1.9, z)
+      l.position.set(x, best.y + 1.9 + reliefAt(x, z), z)
       l.intensity = on ? k : 0
     }
   })
@@ -166,12 +168,13 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
     const still = rapier.QueryFilterFlags.EXCLUDE_DYNAMIC | rapier.QueryFilterFlags.EXCLUDE_KINEMATIC | rapier.QueryFilterFlags.EXCLUDE_SENSORS
     return {
       floor(x, z) {
-        const hit = world.castRay(new rapier.Ray({ x, y: 1.4, z }, { x: 0, y: -1, z: 0 }), 3, true, still)
-        return hit ? 1.4 - hit.timeOfImpact : 0
+        const from = floorAt(x, z, playerRig.position.y) + 1.4
+        const hit = world.castRay(new rapier.Ray({ x, y: from, z }, { x: 0, y: -1, z: 0 }), from + 1.6, true, still)
+        return hit ? from - hit.timeOfImpact : 0
       },
       blocked(ax, az, bx, bz) {
         const d = Math.hypot(bx - ax, bz - az)
-        return d > 0.01 && world.castRay(new rapier.Ray({ x: ax, y: 0.8, z: az }, { x: (bx - ax) / d, y: 0, z: (bz - az) / d }), d, true, still) !== null
+        return d > 0.01 && world.castRay(new rapier.Ray({ x: ax, y: 0.8 + floorAt(ax, az, playerRig.position.y), z: az }, { x: (bx - ax) / d, y: 0, z: (bz - az) / d }), d, true, still) !== null
       },
     }
   }, [world, rapier])
@@ -179,20 +182,21 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
   /** Can the player not see somebody appear at (x, z)? Too far, out of the picture, or behind a building. */
   const view = useMemo(() => ({ frustum: new Frustum(), matrix: new Matrix4(), ball: new Sphere() }), [])
   const hazy = useRef(fogFar)
-  const unseen = (camera: Camera, x: number, z: number): boolean => {
+  const unseen = (camera: Camera, x: number, z: number, y = 0): boolean => {
     const d = Math.hypot(x - camera.position.x, z - camera.position.z)
     if (d > hazy.current) return true
-    view.ball.center.set(x, 1, z)
+    view.ball.center.set(x, 1 + y + reliefAt(x, z), z)
     view.ball.radius = 5
     view.frustum.setFromProjectionMatrix(view.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     if (!view.frustum.intersectsSphere(view.ball)) return true
-    const { x: cx, y: cy, z: cz } = camera.position
+    const { x: cx, z: cz } = camera.position
+    const cy = camera.position.y - reliefAt(cx, cz)
     const still = rapier.QueryFilterFlags.EXCLUDE_DYNAMIC | rapier.QueryFilterFlags.EXCLUDE_KINEMATIC | rapier.QueryFilterFlags.EXCLUDE_SENSORS
     // The roof and both ends of the car have to be covered.
     return [[0, 0], [2.5, 2.5], [-2.5, -2.5], [2.5, -2.5], [-2.5, 2.5]].every(([ox = 0, oz = 0]) => {
-      const [dx, dy, dz] = [x + ox - cx, 1.7 - cy, z + oz - cz]
+      const [dx, dy, dz] = [x + ox - cx, 1.7 + y - cy, z + oz - cz]
       const l = Math.hypot(dx, dy, dz)
-      return world.castRay(new rapier.Ray(camera.position, { x: dx / l, y: dy / l, z: dz / l }), l - 1, true, still) !== null
+      return world.castRay(new rapier.Ray({ x: cx, y: cy, z: cz }, { x: dx / l, y: dy / l, z: dz / l }), l - 1, true, still) !== null
     })
   }
 
@@ -237,7 +241,7 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
         const d = Math.hypot(p.x - px, p.z - pz)
         const towards = (Math.sin(p.yaw) * (px - p.x) + Math.cos(p.yaw) * (pz - p.z)) / d
         const score = d - towards * 50
-        if (score < bestScore && clearOf(p.x, p.z, 12) && (starting || unseen(camera, p.x, p.z))) [best, bestScore] = [p, score]
+        if (score < bestScore && clearOf(p.x, p.z, 12) && (starting || unseen(camera, p.x, p.z, p.y))) [best, bestScore] = [p, score]
       }
       return best
     }
@@ -247,9 +251,9 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
       let traffic = 0
       for (const v of fleet.live.values()) {
         const d = Math.hypot(v.x - px, v.z - pz)
-        const far = d > hazy.current + KEEP_BEYOND || (d > (v.role === 'police' ? POLICE_GONE : fogFar + KEEP_BEYOND) && unseen(camera, v.x, v.z))
+        const far = d > hazy.current + KEEP_BEYOND || (d > (v.role === 'police' ? POLICE_GONE : fogFar + KEEP_BEYOND) && unseen(camera, v.x, v.z, v.y))
         // At the end of a dead-end street a car stays until nobody looks.
-        const over = v.role === 'traffic' && v.path?.ended && v.path.length - v.travelled < 4 && d > NEAREST && unseen(camera, v.x, v.z)
+        const over = v.role === 'traffic' && v.path?.ended && v.path.length - v.travelled < 4 && d > NEAREST && unseen(camera, v.x, v.z, v.y)
         if ((far || over) && v.occupant !== 'player' && boarding.carId !== v.id) remove(v.id)
         else if (v.role === 'traffic') traffic++
       }
@@ -260,7 +264,7 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
         const trip = startTrip(fleet.streets, at.exit, at.distance)
         extendTrip(fleet.streets, trip, 80)
         taken.push(at)
-        add({ kind, paint: pickPaint(VEHICLES[kind], Math.random()), x: at.x, z: at.z, yaw: at.yaw, role: 'traffic', route: { trip, speed: 7 + Math.random() * 4 } })
+        add({ kind, paint: pickPaint(VEHICLES[kind], Math.random()), x: at.x, y: at.y, z: at.z, yaw: at.yaw, role: 'traffic', route: { trip, speed: 7 + Math.random() * 4 } })
       }
       taken.length = 0
     }
@@ -273,10 +277,10 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
       if (at) {
         const trip = startTrip(fleet.streets, at.exit, at.distance)
         extendTrip(fleet.streets, trip, 80, Math.random, playerRig.position)
-        add({ kind: 'moto110', paint: pickPaint(VEHICLES.moto110, Math.random()), x: at.x, z: at.z, yaw: at.yaw, role: 'traffic', gang: true, route: { trip, speed: PROWL } })
+        add({ kind: 'moto110', paint: pickPaint(VEHICLES.moto110, Math.random()), x: at.x, y: at.y, z: at.z, yaw: at.yaw, role: 'traffic', gang: true, route: { trip, speed: PROWL } })
       } else c.gang = GANG_EVERY - 5
     }
-    for (const v of fleet.live.values()) if (v.gang?.fleeing && Math.hypot(v.x - px, v.z - pz) > 95 && unseen(camera, v.x, v.z)) remove(v.id)
+    for (const v of fleet.live.values()) if (v.gang?.fleeing && Math.hypot(v.x - px, v.z - pz) > 95 && unseen(camera, v.x, v.z, v.y)) remove(v.id)
 
     // ---- Police ----
     let copCarNear = false
@@ -305,14 +309,14 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
       }
       if (v.deployed && v.door > 0.9) v.doorTarget = 0
       // No stars: patrols drive off and are recycled out of sight.
-      if (stars === 0 && v.occupant === 'cop' && d > 70 && unseen(camera, v.x, v.z)) remove(v.id)
+      if (stars === 0 && v.occupant === 'cop' && d > 70 && unseen(camera, v.x, v.z, v.y)) remove(v.id)
     }
     clock.current.police += dt
     if (clock.current.police > 2 && patrols < unitsFor(stars)) {
       const at = findPlace(60)
       if (at) {
         clock.current.police = 0
-        add({ kind: 'police', paint: VEHICLES.police.paints[0]!, x: at.x, z: at.z, yaw: at.yaw, role: 'police' })
+        add({ kind: 'police', paint: VEHICLES.police.paints[0]!, x: at.x, y: at.y, z: at.z, yaw: at.yaw, role: 'police' })
       }
     }
     coolDown(dt, copCarNear || combat.copsNear > 0)

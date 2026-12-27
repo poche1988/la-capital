@@ -16,7 +16,7 @@ export function parkForest(trees: readonly ParkTree[]): ForestTree[] {
   const out: ForestTree[] = []
   for (const [x, z, kind, r, a] of trees) {
     const vary = 1 + 0.16 * Math.cos(3.1 * a)
-    const height = kind === 2 ? 9.5 + 1.6 * Math.sin(a) : Math.min(14.5, Math.max(6.5, r * 2.9 * vary))
+    const height = kind === 2 ? 9.5 + 1.6 * Math.sin(a) : Math.min(19, Math.max(6.5, r * 2.9 * vary))
     out.push({ x, z, species: speciesFor(kind, a), height, yaw: a })
     if (kind === 2) continue
     // Keep the understory inside the already cleared planting radius, and leave some trunks bare.

@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Color, FogExp2, Vector3, type DirectionalLight, type HemisphereLight, type Mesh, type ShaderMaterial } from 'three'
 import { playerRig } from './player/rig'
+import { reliefAt } from '../world/relief'
 import { useQualitySettings } from './quality/quality'
 import { applyNight, debugClockOffset, fogDensity, nightUniform, skyAt, sunUniform, timeOfDay, timeUniform } from './timeOfDay'
 import { rosarioHour, skyHourAt, sunDirectionAt } from './sun'
@@ -157,13 +158,14 @@ export function Atmosphere() {
 
     const sun = light.current
     if (sun) {
-      sun.target.position.copy(playerRig.position)
-      sun.position.copy(playerRig.position).addScaledVector(state.sunDir, SUN_DISTANCE)
+      const here = sun.target.position.copy(playerRig.position)
+      here.y += reliefAt(here.x, here.z)
+      sun.position.copy(here).addScaledVector(state.sunDir, SUN_DISTANCE)
       sun.target.updateMatrixWorld()
       sun.color.copy(overcastTint(state.sunColor, overcast * 0.7, 0))
       // below the horizon the "sun" becomes a faint moonlight from the opposite side
       const below = state.sunDir.y < 0
-      if (below) sun.position.copy(playerRig.position).addScaledVector(state.sunDir, -SUN_DISTANCE).setY(playerRig.position.y + 60)
+      if (below) sun.position.copy(here).addScaledVector(state.sunDir, -SUN_DISTANCE).setY(here.y + 60)
       // Under cloud the direct sun (and its shadows) fade; the sky dome carries the light instead.
       sun.intensity = state.sunIntensity * (1 + 0.32 * (1 - state.night)) * (1 - overcast * 0.85)
     }

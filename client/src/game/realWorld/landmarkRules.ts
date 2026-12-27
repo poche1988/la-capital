@@ -1,5 +1,6 @@
 import data from './landmarks.json'
 import { applyPark } from './parkRules'
+import { raise } from './bridgeData'
 import { pointInRing } from './areas'
 import { SPECIES, type ForestTree } from './forestLod'
 import type { ChunkData, ChunkRoad } from './types'
@@ -114,7 +115,7 @@ export function applyRules(chunk: ChunkData): ChunkData {
     out = {
       ...c,
       buildings: c.buildings.filter((b) => !hidden.has(b.id)),
-      roads: c.roads.flatMap((r) => cut(narrow.has(r.id) ? { ...r, width: NARROW, oneWay: true } : widths.has(r.id) ? { ...r, width: widths.get(r.id)! } : r)),
+      roads: c.roads.flatMap((r) => cut(narrow.has(r.id) ? { ...r, width: NARROW, oneWay: true } : widths.has(r.id) ? { ...r, width: widths.get(r.id)! } : r)).flatMap(raise),
       areas: c.areas.filter((a) => !mostly(a.ring)),
       trees: c.trees.filter((t) => !cleared(t.x, t.z)),
     }

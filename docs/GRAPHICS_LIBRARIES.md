@@ -46,7 +46,7 @@ What it adds over High:
 How it is built:
 - R3F 9 creates the renderer through an async `gl` factory ([migration guide](https://r3f.docs.pmnd.rs/tutorials/v9-migration-guide)).
 - `gpu/pipeline.ts` takes the frame from R3F and renders it through a `RenderPipeline` ([manual](https://threejs.org/manual/#en/webgpu-postprocessing)).
-- The `onBeforeCompile` shaders have TSL twins in `gpu/ultra.ts`: facades, triplanar ground, water, walkers, branch dithering and sky. Each factory asks `gpu.kit` first.
+- The `onBeforeCompile` shaders have TSL twins in `gpu/ultra.ts`: facades, triplanar ground, water, walkers, branch dithering, relief (`gpu/reliefNodes.ts`) and sky. Each factory asks `gpu.kit` first.
 
 Lessons from getting it to work:
 - **G-buffer size.** WebGPU caps colour attachments at 32 bytes per pixel. A separate reflectivity target made the pipeline fail, so the SSR strength and roughness ride in the alpha of the normal and albedo targets.
@@ -55,6 +55,8 @@ Lessons from getting it to work:
 - **GI bounce.** SSGI counts sky pixels as light, which washed out the dusk. Only 10% of the colour bounce is added.
 - **Disposing memoised resources.** React's StrictMode (development only) unmounts and remounts while keeping memoised values. WebGL recompiled the disposed materials silently; WebGPU dropped them, and the walkers vanished. `useDisposeOnUnmount` waits a tick before disposing.
 - **One material for all walker rigs.** In WebGPU every material is its own pipeline, so the rigs share one material and read the shirt colour from `userData`.
+
+- **Culling the screen quad.** The relief changes `Frustum.intersectsObject`; applied to the full-screen quad of the pipeline it culled the whole picture. Quads are left out.
 
 Known limits:
 - The first time a material appears, its pipeline compiles and the frame hitches (for example, when the first traffic car comes into view).

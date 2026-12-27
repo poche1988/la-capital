@@ -14,6 +14,10 @@ Register third-party art assets here and in `assets/manifest.json`.
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database Licence](https://opendatacommons.org/licenses/odbl/1-0/). The [published database](https://github.com/poche1988/la-capital/tree/gh-pages/world) includes the chunk files, overview, index and `ATTRIBUTION.txt`. The full map displays the credit in Spanish.
 
+## Ground heights
+
+`client/public/relief/relief.bin` is derived from the Copernicus DEM GLO-30: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The bridges next to it and `bridges.json` are derived from OpenStreetMap (ODbL). Keep `relief/ATTRIBUTION.txt` and the credit on the full map with every release. See [RELIEF.md](RELIEF.md).
+
 ## Textures (CC0, Poly Haven, 1k JPG: diffuse, GL normal, roughness)
 Stored in `client/public/textures/`. Source: https://polyhaven.com (license: CC0 1.0, no attribution required).
 | Asset | Used for |

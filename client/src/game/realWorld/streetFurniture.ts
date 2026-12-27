@@ -76,7 +76,7 @@ export function buildFurniture(chunks: readonly ChunkData[]): Furniture {
   const blocked = (x: number, z: number): boolean => onRoad(x, z) || occupied(x,z)
 
   for (const road of roads.values()) {
-    if (!KINDS.has(road.kind)) continue
+    if (!KINDS.has(road.kind) || road.heights) continue
     const seed = hashString(road.id)
     const offset = road.width / 2 + SIDEWALK_OFFSET
     let travelled = 0

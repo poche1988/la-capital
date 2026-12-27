@@ -31,8 +31,8 @@ export interface GpuKit {
   /** SSGI + SSR + TRAA + bloom pipeline; it takes over the frame. */
   Effects: ComponentType
   sky(): GpuSky
-  triplanar(o: { tileSize: number; brightness: number; normalStrength: number; roughness: number; vertexColors: boolean; reflect: number; flood: number }, t: TriplanarTextures): MeshStandardMaterial
-  water(park: boolean, base: MeshStandardMaterial): MeshStandardMaterial
+  triplanar(o: { tileSize: number; brightness: number; normalStrength: number; roughness: number; vertexColors: boolean; reflect: number; flood: number; level: boolean; matte: boolean }, t: TriplanarTextures): MeshStandardMaterial
+  water(park: boolean, base: MeshStandardMaterial, level: boolean): MeshStandardMaterial
   facade(base: MeshStandardMaterial, inputs: FacadeInputs): MeshStandardMaterial
   walker(base: MeshStandardMaterial, shirt?: Color): MeshStandardMaterial
 }

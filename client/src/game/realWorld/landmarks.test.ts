@@ -53,7 +53,8 @@ describe('Landmarks', () => {
       const { x, z } = place(id)
       const raw = chunkAt(x, z)
       const streets = (c: ChunkData) => c.roads.filter((r) => ['primary', 'secondary', 'residential'].includes(r.kind))
-      expect(streets(applyRules(raw)).map((r) => r.id)).toEqual(streets(raw).map((r) => r.id))
+      // A bridge splits its street in pieces: same street, same id before the ^.
+      expect([...new Set(streets(applyRules(raw)).map((r) => r.id.split('^')[0]))]).toEqual(streets(raw).map((r) => r.id))
       expect(streets(applyRules(raw)).some((r) => r.hidden)).toBe(false)
     }
   })

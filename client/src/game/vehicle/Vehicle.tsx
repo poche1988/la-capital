@@ -11,7 +11,8 @@ import { sfx } from '../audio/sfx'
 import { applyCar, useCarParts } from './carParts'
 import { forward, leanFor, stepCar, travelYaw } from './dynamics'
 import { boarding, createLive, fleet, type FleetEntry, type LiveVehicle } from './fleet'
-import { passOffset } from './pathFollow'
+import { floorAt, floorHandles } from '../realWorld/bridgeData'
+import { heightAt, passOffset } from './pathFollow'
 import { extendTrip, forget, laneOf } from './roadGraph'
 import { bendSpeed, crossingOf, gapTo, lookAhead, pathPose, yields } from './traffic'
 import { drive } from './vehicleStore'
@@ -20,6 +21,10 @@ import { CRASH_SPEED, KNOCK_SPEED, spill, startWreck, type Wreck } from './moto'
 import { VehicleModel } from './VehicleModel'
 
 const GRAVITY = 26
+/** Things this far above or below are on another level of a junction (m). */
+const STOREY = 2.5
+const AXLE = 1.3
+const offFloor = (c: RapierCollider): boolean => !floorHandles.has(c.handle)
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
 /** Rear wheel contact points in the car frame, for skid marks and smoke. */
 const REAR_X = 0.74
@@ -59,6 +64,7 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
   const live = useMemo(() => createLive(entry), [entry])
   const controller = useRef<ReturnType<typeof createPlayerController<ReturnType<typeof world.createCharacterController>>> | null>(null)
   const vy = useRef(0)
+  const onFloor = useRef(false)
   const wreck = useRef<{ body: Wreck; roll: number; y: number; standing: boolean } | null>(null)
   const spec = live.spec
 
@@ -108,18 +114,18 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
         }
         // Upright again, little by little.
         const h = s.yaw / 2
-        const y = w.y + (0.05 - w.y) * live.lift
+        const y = w.y + (floorAt(p.x, p.z, w.y) + 0.05 - w.y) * live.lift
         body.setNextKinematicTranslation({ x: p.x, y, z: p.z })
         body.setNextKinematicRotation({ x: 0, y: Math.sin(h), z: 0, w: Math.cos(h) })
         s.roll = w.roll * (1 - live.lift)
-        live.y = 0.05
+        live.y = floorAt(p.x, p.z, w.y) + 0.05
         if (live.lift >= 1) {
           live.down = false
           vy.current = 0
           wreck.current = null
         }
       } else {
-        live.y = 0.05
+        live.y = floorAt(p.x, p.z, p.y) + 0.05
         s.yaw = w.body.pose().yaw
       }
       live.x = p.x
@@ -169,7 +175,8 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
         }
       }
     }
-    const groups = [streetPeople, combat.actors, combat.downed]
+    // People are down on the street; a car up on a bridge does not wait for them.
+    const groups = live.y > 2 ? [] : [streetPeople, combat.actors, combat.downed]
     const [width,,length] = spec.collider.halfExtents
     // ---- Traffic: follow the street, unless something is in the way or somebody is getting in ----
     if (live.role === 'traffic' && live.path && live.occupant === 'npc') {
@@ -183,11 +190,12 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
       // Gap to whatever is ahead along the way, bumper to bumper: the player, or another vehicle.
       const myHalf = spec.collider.halfExtents[2]
       const ahead = lookAhead(live.ahead, p, live.travelled)
-      let gap = gapTo(ahead, live.travelled, playerRig.position, 1.6) - myHalf - 0.5
+      const playerHere = Math.abs(playerRig.position.y - live.y) < STOREY
+      let gap = playerHere ? gapTo(ahead, live.travelled, playerRig.position, 1.6) - myHalf - 0.5 : Infinity
       let stoppedAhead = false
       let givesWay = false
       for (const o of fleet.live.values()) {
-        if (o === live || Math.hypot(o.x - live.x, o.z - live.z) > 45) continue
+        if (o === live || Math.abs(o.y - live.y) > STOREY || Math.hypot(o.x - live.x, o.z - live.z) > 45) continue
         const g = gapTo(ahead, live.travelled, o, 1.9) - myHalf - o.spec.collider.halfExtents[2]
         if (g < gap) [gap, stoppedAhead] = [g, Math.abs(o.car.speed) < 0.5 && o.role !== 'traffic']
         // Paths that cross at a corner: one of the two waits before it.
@@ -213,7 +221,7 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
       if (passing) live.reversing -= dt
       if (passing && stoppedAhead) gap = Infinity
       gap = Math.min(gap, pedestrianGap(live, s.yaw, width, length, groups),
-        gapTo(ahead, live.travelled, playerRig.position, 1.6) - myHalf - .5)
+        playerHere ? gapTo(ahead, live.travelled, playerRig.position, 1.6) - myHalf - .5 : Infinity)
       const speedLimit = live.cruise*(1-live.damage.severity*.84)
       const target = live.hold ? 0 : Math.max(0, Math.min(bendSpeed(ahead, speedLimit), Math.max(0, remaining - 1) * .85, (gap - 2) * 1.3))
       if (target < 1 && s.speed > 4 && Math.random() < dt * 0.8) sfx.horn(Math.hypot(live.x - playerRig.position.x, live.z - playerRig.position.z))
@@ -239,7 +247,7 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
       } else {
         const mx=pos.x-live.x,mz=pos.z-live.z
         const step=Math.hypot(mx,mz)
-        cc.computeColliderMovement(collider,{x:mx,y:0,z:mz},rapier.QueryFilterFlags.EXCLUDE_DYNAMIC)
+        cc.computeColliderMovement(collider,{x:mx,y:0,z:mz},rapier.QueryFilterFlags.EXCLUDE_DYNAMIC,undefined,offFloor)
         const moved=cc.computedMovement()
         // Route correction is not kinetic energy. Use the pre-contact speed along the
         // direction of travel even when a slow frame leaves the route ahead of the car.
@@ -254,7 +262,8 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
       s.wheelSpin += (s.speed * dt) / spec.wheelRadius
       live.x = pos.x
       live.z = pos.z
-      live.y = 0.05
+      live.y = 0.05 + heightAt(p, live.travelled)
+      live.slope = (heightAt(p, live.travelled + AXLE) - heightAt(p, live.travelled - AXLE)) / (2 * AXLE)
       body.setNextKinematicTranslation({ x: pos.x, y: live.y, z: pos.z })
     } else {
       // ---- Driven (player or patrol) or nobody: dynamics + collisions ----
@@ -284,7 +293,7 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
         desired.x = desired.z = s.speed = 0
       }
       vy.current -= GRAVITY * dt
-      cc.computeColliderMovement(collider, desired, rapier.QueryFilterFlags.EXCLUDE_DYNAMIC)
+      cc.computeColliderMovement(collider, desired, rapier.QueryFilterFlags.EXCLUDE_DYNAMIC, undefined, offFloor)
       if(dt>0)resolveImpact(desired.x/dt,desired.z/dt)
       const move = cc.computedMovement()
       const planned = Math.hypot(desired.x, desired.z)
@@ -299,10 +308,31 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
       live.x = p.x + move.x
       live.y = p.y + move.y
       live.z = p.z + move.z
+      // Banks, ramps and decks: the wheels follow the surface; past an edge the car falls.
+      const floor = floorAt(live.x, live.z, p.y)
+      const rest = floor > 0.01 ? floor + 0.05 : 0
+      if (rest > p.y + 0.6) {
+        live.x = p.x
+        live.y = p.y
+        live.z = p.z
+        s.speed *= 0.3
+        vy.current = 0
+      } else if (rest && (live.y < rest || (onFloor.current && live.y - rest < 0.45))) {
+        live.y = rest
+        vy.current = 0
+        onFloor.current = true
+      } else onFloor.current = false
+      let slope = 0
+      if (onFloor.current) {
+        const [ax, az] = [Math.sin(s.yaw) * AXLE, Math.cos(s.yaw) * AXLE]
+        slope = Math.max(-0.6, Math.min(0.6, (floorAt(live.x + ax, live.z + az, live.y) - floorAt(live.x - ax, live.z - az, live.y)) / (2 * AXLE)))
+      }
+      live.slope += (slope - live.slope) * (1 - Math.exp(-14 * dt))
       body.setNextKinematicTranslation({ x: live.x, y: live.y, z: live.z })
     }
     const h = s.yaw / 2
-    body.setNextKinematicRotation({ x: 0, y: Math.sin(h), z: 0, w: Math.cos(h) })
+    const tilt = -Math.atan(live.slope) / 2
+    body.setNextKinematicRotation({ x: Math.sin(tilt) * Math.cos(h), y: Math.cos(tilt) * Math.sin(h), z: -Math.sin(tilt) * Math.sin(h), w: Math.cos(tilt) * Math.cos(h) })
     // Parked, a motorbike rests on its stand.
     if (spec.moto && live.occupant === 'none' && Math.abs(s.speed) < 0.4) s.roll += (STAND_LEAN - s.roll) * (1 - Math.exp(-6 * dt))
     applyCar(parts, s)
@@ -336,7 +366,7 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
 
   const [hx, hy, hz] = spec.collider.halfExtents
   return (
-    <RigidBody ref={bodyRef} type="kinematicPosition" position={[entry.x, entry.role === 'parked' ? 0.6 : 0.12, entry.z]} rotation={[0, entry.yaw, 0]} colliders={false}>
+    <RigidBody ref={bodyRef} type="kinematicPosition" position={[entry.x, (entry.y ?? 0) + (entry.role === 'parked' ? 0.6 : 0.12), entry.z]} rotation={[0, entry.yaw, 0]} colliders={false}>
       <CuboidCollider ref={colliderRef} args={[hx, hy, hz]} position={[0, spec.collider.centreY, 0]} />
       <VehicleModel spec={spec} paint={entry.paint} parts={parts} live={live} />
     </RigidBody>

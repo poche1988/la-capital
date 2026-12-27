@@ -1,5 +1,6 @@
 import { chunkTimings } from '../stats/chunkTimings'
 import { buildChunk, type BuildOptions, type BuiltChunk } from './chunkBuild'
+import { relief } from '../../world/relief'
 import type { ChunkData } from './types'
 
 /**
@@ -30,6 +31,7 @@ function pool(): Worker[] | null {
       if (e.data.built) p.resolve(e.data.built)
       else p.reject(new Error(e.data.error ?? 'chunk build failed'))
     }
+    if (relief()) w.postMessage({ relief: relief() })
     return w
   })
   return workers

@@ -1,3 +1,4 @@
+import './game/realWorld/reliefWarp'
 import { Canvas, useThree } from '@react-three/fiber'
 import { Physics } from '@react-three/rapier'
 import { useEffect, useMemo, useState } from 'react'
@@ -24,6 +25,7 @@ import { RealCrowd } from './game/realWorld/RealCrowd'
 import { HeroSelect } from './ui/HeroSelect'
 import { useCast } from './game/player/cast'
 import { usePlace } from './game/place'
+import { reliefAt } from './world/relief'
 import { gun } from './game/combat/gun'
 import { Gunfire } from './game/combat/Gunfire'
 import { LoadingScreen } from './ui/LoadingScreen'
@@ -45,7 +47,7 @@ const WORLD_SEED = 1810
 const DEMO_MAP = new URLSearchParams(window.location.search).get('map') === 'demo'
 
 // Dev-only hook so automated screenshots can teleport the player.
-if (import.meta.env.DEV) (window as unknown as { __lc: unknown }).__lc = { playerRig, cameraRig, locomotionDebug, timeOfDay, combat, input, drive, fleet, boarding, wanted, gun, cast: useCast }
+if (import.meta.env.DEV) (window as unknown as { __lc: unknown }).__lc = { playerRig, cameraRig, locomotionDebug, timeOfDay, combat, input, drive, fleet, boarding, wanted, gun, cast: useCast, reliefAt }
 
 function InputBinding() {
   const gl = useThree((s) => s.gl)

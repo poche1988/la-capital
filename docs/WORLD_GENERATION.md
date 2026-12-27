@@ -63,6 +63,10 @@ The start screen (`ui/PlacePicker.tsx`) finds a street and number, a corner ("C�
 
 OSM maps only part of Rosario's buildings. The missing footprints now come from Overture Maps (see [OVERTURE.md](OVERTURE.md)); chunks carrying an `overture` release get no procedural infill. Only chunks without Overture data (none in the current release) fall back to infill: each such chunk fills empty street frontage with lots of 1–3 × 8.66 m ("10 varas"), 14–30 m deep, flush with the sidewalk, skipping roads/sidewalks, mapped buildings, parks, water, stadium surroundings and anything outside the boundary. Deterministic (seeded by road id); a lot belongs to the chunk holding its centre. They use the same facade atlas, roofs and trimesh colliders as mapped buildings (kind `infill`).
 
+## Ground heights and bridges
+
+`relief.py` and `bridges.py` run after the map is built and write `client/public/relief/`. See [RELIEF.md](RELIEF.md).
+
 ## Streaming and memory
 
 `RealWorld.tsx` checks the player's chunk every 500 ms. Low quality streams a 3×3 window, medium and high a 5×5 window. A worker pool builds meshes and building collider buffers per chunk. The client disposes of geometry on unload and shares materials. Map requests use `cache: 'no-store'`. The in-memory LRU retains up to 120 chunks and drops failed requests so a later visit can retry.

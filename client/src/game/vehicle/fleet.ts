@@ -19,6 +19,8 @@ export interface FleetEntry {
   readonly kind: VehicleKind
   readonly paint: string
   readonly x: number
+  /** Height over the ground (on a bridge). */
+  readonly y?: number
   readonly z: number
   readonly yaw: number
   readonly role: Role
@@ -36,6 +38,8 @@ export interface LiveVehicle {
   driverShirt: string
   x: number
   y: number
+  /** Rise per metre of the ramp it is on. */
+  slope: number
   z: number
   readonly car: CarState
   readonly damage: ReturnType<typeof newDamage>
@@ -124,7 +128,8 @@ export function createLive(e: FleetEntry, roll = Math.random()): LiveVehicle {
     occupant: e.role === 'traffic' ? 'npc' : e.role === 'police' ? 'cop' : 'none',
     driverShirt: e.role === 'police' ? COP_SHIRT : NPC_SHIRTS[Math.floor(roll * NPC_SHIRTS.length)]!,
     x: e.x,
-    y: 0.05,
+    y: 0.05 + (e.y ?? 0),
+    slope: 0,
     z: e.z,
     car: createCar(e.yaw),
     damage: newDamage(),
