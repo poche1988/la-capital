@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react'
 import { HEROES, useCast, type HeroId } from '../game/player/cast'
 import { preloadCast } from '../game/player/humans'
 import { isTouchDevice } from '../game/input/input'
+import { usePlace } from '../game/place'
+import { PlacePicker } from './PlacePicker'
 
 const portrait = (id: HeroId, bare: boolean): string => `${import.meta.env.BASE_URL}people/${id}${bare ? '-bare' : ''}.webp`
 
@@ -46,6 +48,13 @@ export function HeroSelect() {
           </button>
         ))}
       </div>
+      <PlacePicker
+        onChoose={(place) => {
+          usePlace.getState().choose(place)
+          // Halfway through a game (at the wheel, chased...) starting over is the clean way to travel.
+          if (chosen) window.location.reload()
+        }}
+      />
       <footer>
         <button type="button" className="cast-shirt" aria-pressed={bare} onClick={toggleShirt}>
           {bare ? '👕 Ponerse la camiseta' : '💪 En cuero'}

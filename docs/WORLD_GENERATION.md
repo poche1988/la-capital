@@ -35,6 +35,12 @@ The default output is `client/public/world/`. Use `node src/build.ts monumento -
 
 The generator deduplicates features per layer and checks for a nonempty grid, El Coloso, Arroyito, motorways and Paraná water near the Monumento before writing the full extract. It writes `chunks/<cx>_<cz>.json` and `overview.json` before `index.json`, then removes obsolete chunk files. Publish the files from the same run together.
 
+## Street directory and starting address
+
+`cd tools/worldgen; node src/streets.ts` writes `client/public/world/streets.json` (about 1 MB, 400 kB compressed) from the built chunks plus OpenStreetMap street names and house numbers. Run it after rebuilding the map and **publish it with the rest of `world/`**: without it, the start screen cannot look up addresses. Each entry has the name (`n`), other names (`a`), roadway width (`w`), centrelines (`l`) and house numbers on the sidewalk (`h`, flat `[number, x, z]`, thinned to what interpolation cannot recover within 3 m). "Bis" numbers are left out.
+
+The start screen (`ui/PlacePicker.tsx`) finds a street and number, a corner ("Córdoba y San Martín") or a street with `client/src/world/streets.ts`, and remembers the choice (`game/place.ts`). `clearOfBuildings` in `chunkStore.ts` moves the point towards the street if a footprint covers it. Choosing a place during a game reloads the page there. `cd tools/screens; node place.mjs` plays through it.
+
 ## Parks, water, trees and stadium pitches
 - The generator also fetches `leisure=park|garden|pitch|recreation_ground`, `natural=water|wood`, `landuse=grass|forest|meadow` and tagged `natural=tree` nodes.
 - Areas are clipped to each intersecting chunk. Trees belong to the chunk containing their coordinates.

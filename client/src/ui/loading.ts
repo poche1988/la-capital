@@ -2,6 +2,8 @@
 export interface LoadSample {
   readonly hasMap: boolean
   readonly hasSpawn: boolean
+  /** The sectors around the starting place have been downloaded and sent to build. */
+  readonly arrived: boolean
   /** Files requested through three's loading manager. */
   readonly filesLoaded: number
   readonly filesTotal: number
@@ -18,7 +20,7 @@ export const SETTLED_FRAMES = 8
 const share = (done: number, total: number): number => (total > 0 ? Math.min(1, done / total) : 0)
 
 export function assetsReady(s: LoadSample): boolean {
-  return s.hasMap && s.hasSpawn && s.sectorsAsked > 0 && s.sectorsBuilt >= s.sectorsAsked && s.filesLoaded >= s.filesTotal
+  return s.hasMap && s.hasSpawn && s.arrived && s.sectorsAsked > 0 && s.sectorsBuilt >= s.sectorsAsked && s.filesLoaded >= s.filesTotal
 }
 
 export function loadProgress(s: LoadSample): { value: number; label: string; done: boolean } {

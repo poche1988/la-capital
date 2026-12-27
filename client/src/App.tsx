@@ -23,6 +23,7 @@ import { Hud } from './ui/Hud'
 import { RealCrowd } from './game/realWorld/RealCrowd'
 import { HeroSelect } from './ui/HeroSelect'
 import { useCast } from './game/player/cast'
+import { usePlace } from './game/place'
 import { gun } from './game/combat/gun'
 import { Gunfire } from './game/combat/Gunfire'
 import { LoadingScreen } from './ui/LoadingScreen'
@@ -31,7 +32,7 @@ import { TouchControls } from './ui/TouchControls'
 import { StreetFights } from './game/combat/StreetFights'
 import { Blood } from './game/combat/Blood'
 import { Soundscape } from './game/audio/Soundscape'
-import { findRoadNear, findStreetSpawn, type RoadSpot } from './game/realWorld/chunkStore'
+import { findClearSpot, findRoadNear, findStreetSpawn, type RoadSpot } from './game/realWorld/chunkStore'
 import { VehicleFleet } from './game/vehicle/VehicleFleet'
 import { TyreFx } from './game/vehicle/TyreFx'
 import type { WorldIndex } from './game/realWorld/types'
@@ -72,12 +73,17 @@ function DemoScene() {
   )
 }
 
-/** Spawn on the street just south of the first stadium that has a club, so the ground is in view. */
 function RosarioScene({ index, spawn }: { index: WorldIndex; spawn: [number, number, number] }) {
   const [chunks, setChunks] = useState<ChunkData[]>([])
   const [road, setRoad] = useState<RoadSpot | null>(null)
   useEffect(() => {
-    void findRoadNear(index, spawn[0], spawn[2]).then(setRoad)
+    let current = true
+    void findRoadNear(index, spawn[0], spawn[2]).then((r) => {
+      if (current) setRoad(r)
+    })
+    return () => {
+      current = false
+    }
   }, [index, spawn])
   return (
     <>
@@ -100,11 +106,20 @@ export function App() {
   const quality = useQualitySettings()
   const { index, failed } = useWorldIndex(!DEMO_MAP)
   const [spawn, setSpawn] = useState<[number, number, number] | null>(null)
+  const place = usePlace((s) => s.place)
   useEffect(() => {
     if (!index || DEMO_MAP) return
+    let current = true
+    // By default, on the street just south of the first stadium that has a club, so the ground is in view.
     const home = index.stadiums.find((s) => s.id === 'w462624889') ?? index.stadiums[0]
-    void findStreetSpawn(index, home?.x ?? 0, (home?.z ?? 0) + 90).then((p) => setSpawn([p.x, 3, p.z]))
-  }, [index])
+    const spot = place ? findClearSpot(index, place.x, place.z) : findStreetSpawn(index, home?.x ?? 0, (home?.z ?? 0) + 90)
+    void spot.then((p) => {
+      if (current) setSpawn([p.x, 3, p.z])
+    })
+    return () => {
+      current = false
+    }
+  }, [index, place])
   const dpr = Math.min(quality.maxDpr, window.devicePixelRatio)
 
   if (failed && !DEMO_MAP) {
@@ -123,7 +138,7 @@ export function App() {
   return (
     <>
       <HeroSelect />
-      {!DEMO_MAP && <LoadingScreen hasMap={index !== null} hasSpawn={spawn !== null} />}
+      {!DEMO_MAP && <LoadingScreen key={place?.label ?? ''} hasMap={index !== null} hasSpawn={spawn !== null} />}
       {ready && <Canvas shadows dpr={dpr} camera={{ fov: 60, near: 0.1, far: 600 }} gl={gpu.kit ? (gpu.kit.createRenderer as never) : undefined}>
         <Atmosphere />
         <Rain />

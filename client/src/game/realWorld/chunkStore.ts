@@ -1,5 +1,6 @@
 import type { ChunkData, WorldIndex } from './types'
 import { worldJson } from './worldSource'
+import { footprintIndex } from './streetFurniture'
 
 const promises = new Map<string, Promise<ChunkData | null>>()
 /** Chunks that have finished loading; read by the minimap. */
@@ -78,6 +79,43 @@ export async function findStreetSpawn(index: WorldIndex, x: number, z: number): 
       }
     }
   return best
+}
+
+/** Room the player needs on every side, metres. */
+const ELBOW = 0.6
+
+/** A point moved towards the nearest street until it is clear of every building. */
+export function clearOfBuildings(chunks: readonly ChunkData[], x: number, z: number): { x: number; z: number } {
+  const inside = footprintIndex(chunks.flatMap((c) => c.buildings))
+  const blocked = (px: number, pz: number): boolean => [[0, 0], [ELBOW, 0], [-ELBOW, 0], [0, ELBOW], [0, -ELBOW]].some(([dx = 0, dz = 0]) => inside(px + dx, pz + dz))
+  if (!blocked(x, z)) return { x, z }
+  let street = { x, z }
+  let least = Infinity
+  for (const c of chunks)
+    for (const { kind, points: p } of c.roads) {
+      if (kind === 'footway' || kind === 'service') continue
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const [ax, az, bx, bz] = [p[i]!, p[i + 1]!, p[i + 2]!, p[i + 3]!]
+        const l = (bx - ax) ** 2 + (bz - az) ** 2
+        const t = l ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / l)) : 0
+        const q = { x: ax + (bx - ax) * t, z: az + (bz - az) * t }
+        const d = Math.hypot(q.x - x, q.z - z)
+        if (d < least) [least, street] = [d, q]
+      }
+    }
+  for (let d = 0.4; d < least; d += 0.4) {
+    const [px, pz] = [x + ((street.x - x) * d) / least, z + ((street.z - z) * d) / least]
+    if (!blocked(px, pz)) return { x: px, z: pz }
+  }
+  return street
+}
+
+export async function findClearSpot(index: WorldIndex, x: number, z: number): Promise<{ x: number; z: number }> {
+  const cx = Math.floor(x / index.chunkSize)
+  const cz = Math.floor(z / index.chunkSize)
+  const ids: string[] = []
+  for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) ids.push(`${cx + dx}_${cz + dz}`)
+  return clearOfBuildings((await Promise.all(ids.map(fetchChunk))).filter((c): c is ChunkData => c !== null), x, z)
 }
 
 export interface RoadSpot {

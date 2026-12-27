@@ -54,6 +54,7 @@ export function PlayerController({ spawn }: Props) {
   const motion = useRef({ vx: 0, vy: 0, vz: 0, facing: 0, grounded: false })
   const locomotion = useRef(createLocomotion())
   const aim = useRef(0)
+  const placedAt = useRef(spawn)
 
   // Streaming reads the rig before the first frame of the character controller.
   useLayoutEffect(() => {
@@ -96,6 +97,11 @@ export function PlayerController({ spawn }: Props) {
       m.vx = m.vy = m.vz = 0
     }
 
+    // Another starting place was chosen while the city was already running behind the selector.
+    if (placedAt.current !== spawn) {
+      placedAt.current = spawn
+      wakeUp()
+    }
     if (drive.exitTo) {
       const e = drive.exitTo
       drive.exitTo = null

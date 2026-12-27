@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { DefaultLoadingManager } from 'three'
 import { sectorBuilds } from '../game/realWorld/chunkBuilder'
+import { streamed } from '../game/realWorld/RealWorld'
+import { playerRig } from '../game/player/rig'
+import { worldToChunk } from '../world/geoProjection'
 import { assetsReady, loadProgress } from './loading'
 
 /** Never lock the player out: whatever is still missing keeps arriving behind the game after this long. */
@@ -31,8 +34,9 @@ export function LoadingScreen({ hasMap, hasSpawn }: { hasMap: boolean; hasSpawn:
     let last = performance.now()
     let shown = 0
     const tick = (now: number) => {
+      const here = worldToChunk(playerRig.position.x, playerRig.position.z)
       const sample = {
-        hasMap, hasSpawn, filesLoaded: files.loaded, filesTotal: files.total,
+        hasMap, hasSpawn, arrived: streamed.cx === here.cx && streamed.cz === here.cz, filesLoaded: files.loaded, filesTotal: files.total,
         sectorsBuilt: sectorBuilds.done, sectorsAsked: sectorBuilds.asked, frames: p.frames,
       }
       p.frames = assetsReady(sample) && now - last < SLOW_FRAME_MS ? p.frames + 1 : 0

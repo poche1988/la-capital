@@ -27,6 +27,9 @@ import type { ChunkData, WorldIndex } from './types'
 
 const CHECK_INTERVAL_MS = 500
 
+/** Sector the city on screen is centred on; the loading screen waits for it to be the player's. */
+export const streamed = { cx: NaN, cz: NaN }
+
 function toGeometry(data: MeshData): BufferGeometry {
   const g = new BufferGeometry()
   g.setAttribute('position', new BufferAttribute(data.positions, 3))
@@ -283,6 +286,11 @@ export function RealWorld({ index, onChunks }: { index: WorldIndex; onChunks?: (
   useLayoutEffect(() => installCityGround(world, rapier), [world, rapier])
   const available = useMemo(() => new Set(index.chunks.map((c) => c.id)), [index])
   const [chunks, setChunks] = useState<ChunkData[]>([])
+  const [centre, setCentre] = useState(streamed)
+  // After the sectors' own effects, so their builds have been asked for by now.
+  useEffect(() => {
+    Object.assign(streamed, centre)
+  }, [centre])
   const { chunkRadius } = useQualitySettings()
   const exclusions = useMemo(() => stadiumExclusions(index.stadiums), [index])
 
@@ -316,6 +324,7 @@ export function RealWorld({ index, onChunks }: { index: WorldIndex; onChunks?: (
         const mapped = next.map(applyPark)
         setChunks(mapped)
         onChunks?.(mapped)
+        setCentre({ cx, cz })
       })
     }
     refresh()

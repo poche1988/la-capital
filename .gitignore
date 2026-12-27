@@ -12,6 +12,7 @@
 /client/public/world/chunks/
 /client/public/world/index.json
 /client/public/world/overview.json
+/client/public/world/streets.json
 
 # User-specific files
 *.rsuser
