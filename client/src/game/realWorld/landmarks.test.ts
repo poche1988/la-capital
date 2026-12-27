@@ -10,6 +10,8 @@ import type { ChunkData } from './types'
 const WORLD = 'public/world/chunks/'
 const chunkAt = (x: number, z: number): ChunkData => JSON.parse(readFileSync(`${WORLD}${Math.floor(x / 250)}_${Math.floor(z / 250)}.json`, 'utf8')) as ChunkData
 const byId = (id: string) => LANDMARKS.find((l) => l.id === id)!
+/** The map lives on gh-pages; a fresh checkout (CI) has none, so the cases that read it are skipped there. */
+const mapped = it.skipIf(!existsSync(WORLD))
 const place = (id: string) => ({ x: byId(id).x, z: byId(id).z })
 
 describe('Landmarks', () => {
@@ -24,7 +26,7 @@ describe('Landmarks', () => {
     expect(LANDMARKS.some((l) => /gigante|coloso|estadio/i.test(l.id + l.name))).toBe(false)
   })
 
-  it('hides the generated buildings each model replaces, and only those', () => {
+  mapped('hides the generated buildings each model replaces, and only those', () => {
     const { x, z } = place('leones')
     const raw = chunkAt(x, z)
     const hidden = new Set(LANDMARKS.flatMap((l) => l.hide))
@@ -34,7 +36,7 @@ describe('Landmarks', () => {
     expect(out.buildings.length).toBeGreaterThan(raw.buildings.length / 2)
   })
 
-  it('takes generated lawns and trees off a square but keeps its paths for walkers', () => {
+  mapped('takes generated lawns and trees off a square but keeps its paths for walkers', () => {
     const { x, z } = place('plaza25')
     const raw = chunkAt(x, z)
     const out = applyRules(raw)
@@ -46,7 +48,7 @@ describe('Landmarks', () => {
     for (const r of kept) expect(r.points).toEqual(raw.roads.find((o) => o.id === r.id)!.points)
   })
 
-  it('never cuts or hides a street', () => {
+  mapped('never cuts or hides a street', () => {
     for (const id of ['plaza25', 'orono3', 'espana', 'terminal']) {
       const { x, z } = place(id)
       const raw = chunkAt(x, z)
@@ -56,14 +58,14 @@ describe('Landmarks', () => {
     }
   })
 
-  it('gives Bv. Oroño two one-way carriageways of 10 m', () => {
+  mapped('gives Bv. Oroño two one-way carriageways of 10 m', () => {
     const { x, z } = place('orono3')
     const lanes = applyRules(chunkAt(x, z)).roads.filter((r) => data.narrow.includes(r.id))
     expect(lanes.length).toBeGreaterThan(0)
     for (const r of lanes) expect(r).toMatchObject({ width: 10, oneWay: true })
   })
 
-  it('lines the pedestrian streets with shops', () => {
+  mapped('lines the pedestrian streets with shops', () => {
     const { x, z } = place('cordoba1')
     const chunk = applyRules(chunkAt(x, z))
     expect(chunk.roads.some((r) => r.mall && r.hidden)).toBe(true)
@@ -72,7 +74,7 @@ describe('Landmarks', () => {
     expect(shops(chunk.roads.filter((r) => !r.hidden || r.mall))).toBeGreaterThan(shops(drawn.roads) * 1.2)
   })
 
-  it('plants no tree inside a building or on the asphalt', () => {
+  mapped('plants no tree inside a building or on the asphalt', () => {
     const sample = LANDMARKS.filter((l) => l.trees.length > 0)
     for (const l of sample)
       for (let i = 0; i < l.trees.length; i += 4) {
