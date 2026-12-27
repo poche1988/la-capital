@@ -5,10 +5,15 @@ import { findPlaces, type Place, type Street } from '../world/streets'
 const HOME = 'Parque Independencia'
 /** Known spots, as addresses to look up. */
 const SPOTS: readonly { name: string; address: string }[] = [
+  { name: 'Monumento', address: 'Córdoba y Primero de Mayo' },
+  { name: 'Plaza 25 de Mayo', address: 'Santa Fe y Buenos Aires' },
+  { name: 'Peatonal Córdoba', address: 'Córdoba y San Martín' },
   { name: 'Centro', address: 'Santa Fe y Corrientes' },
   { name: 'Pellegrini', address: 'Pellegrini y Moreno' },
   { name: 'Bv. Oroño', address: 'Oroño y Córdoba' },
   { name: 'Pichincha', address: 'Salta y Oroño' },
+  { name: 'Terminal', address: 'Santa Fe y Cafferata' },
+  { name: 'Museo MACRO', address: 'Estanislao López y Oroño' },
   { name: 'Arroyito', address: 'Génova y Cordiviola' },
 ]
 

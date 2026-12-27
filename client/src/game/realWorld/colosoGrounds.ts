@@ -111,4 +111,4 @@ export function clubLayout<T extends ParkLayout>(layout: T): T {
   return { ...layout, footprints: layout.footprints.filter((r) => !inClub(r)), layers, models, tree }
 }
 /** Meshes of the baked park that the club's own model replaces. */
-export const replaced = (name: string): boolean => name.startsWith('Arena') || name.startsWith('Natatorium') || name === 'Tower'
+export const replaced = (name: string): boolean => name.startsWith('Arena') || name.startsWith('Natatorium') || name === 'Tower' || name.startsWith('Castagnino') || name.startsWith('Marc')

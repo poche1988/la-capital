@@ -181,7 +181,7 @@ export function buildFacades(buildings: readonly ChunkBuilding[], roads?: readon
       const at = (t: number): Pt => [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t]
       const yaw = Math.atan2(n[0], n[1])
       const entrance = e === door ? Math.floor(count / 2) : -1
-      const trade = front > 0 && !plant && (TRADE.has(b.kind) || (seed >>> 5) % 100 < (front === 2 ? 46 : tower ? 22 : 7))
+      const trade = front > 0 && !plant && (TRADE.has(b.kind) || (seed >>> 5) % 100 < (front === 3 ? 94 : front === 2 ? 46 : tower ? 22 : 7))
       const balcony = (k: number): boolean => {
         if (!front || !room || plant || width < 2.6 || storeys < 2 || (seed >>> 7) % 5 === 0) return false
         if (rhythm === 0) return true

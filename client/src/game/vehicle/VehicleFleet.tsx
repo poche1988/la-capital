@@ -8,7 +8,7 @@ import { playerRig } from '../player/rig'
 import { combat } from '../combat/combat'
 import { nightUniform } from '../timeOfDay'
 import { loadedChunks, type RoadSpot } from '../realWorld/chunkStore'
-import { applyPark } from '../realWorld/parkRules'
+import { applyRules } from '../realWorld/landmarkRules'
 import type { WorldIndex } from '../realWorld/types'
 import { clearWanted, coolDown, starsFor, unitsFor, wanted } from '../police/wanted'
 import { patrolControls } from '../police/patrol'
@@ -219,7 +219,7 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
       if (near.length && key !== c.key) {
         c.key = key
         // As drawn: around the park the map is corrected.
-        fleet.streets = buildGraph(near.flatMap((k) => applyPark(k).roads))
+        fleet.streets = buildGraph(near.flatMap((k) => applyRules(k).roads))
       }
     }
 

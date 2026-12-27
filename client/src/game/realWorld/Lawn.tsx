@@ -6,7 +6,7 @@ import { timeUniform } from '../timeOfDay'
 import { createRng } from '../world/rng'
 import { loadedChunks } from './chunkStore'
 import { offStreet, type Mask } from './lawnMask'
-import { applyPark } from './parkRules'
+import { applyRules, cleared } from './landmarkRules'
 import type { ChunkData, ChunkRoad } from './types'
 
 /** Reach of the field, spacing of its clumps, and how far the detailed clumps go, per preset. */
@@ -114,7 +114,7 @@ function roadsAt(x: number, z: number): readonly ChunkRoad[] | null {
   const chunk = loadedChunks.get(Math.floor(x / 250) + '_' + Math.floor(z / 250))
   if (!chunk) return null
   let roads = roadCache.get(chunk)
-  if (!roads) roadCache.set(chunk, (roads = applyPark(chunk).roads))
+  if (!roads) roadCache.set(chunk, (roads = applyRules(chunk).roads))
   return roads
 }
 
@@ -182,7 +182,7 @@ export function Lawn({ mask }: { mask: Mask }) {
             waiting = true
             continue
           }
-          grows = mask.has(x, z) && offStreet(roads, x, z)
+          grows = mask.has(x, z) && offStreet(roads, x, z) && !cleared(x, z)
           grown.set(key, grows)
         }
         const mesh = d < detail ? near : far

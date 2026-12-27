@@ -10,6 +10,7 @@ import {
   cos,
   dot,
   exp,
+  materialColor,
   float,
   floor,
   fract,
@@ -86,6 +87,12 @@ function triplanar(o: Parameters<GpuKit['triplanar']>[0], t: TriplanarTextures):
   // Reflective ground (asphalt) darkens and turns glossy when the street is wet.
   const soak = o.reflect > 0 ? wet : float(0)
   m.colorNode = vec4(tri(t.diff).rgb.mul(o.brightness).mul(soak.mul(0.35).oneMinus()), 1)
+  // Floodlit monuments: the same wash as in triplanar.ts.
+  if (o.flood > 0) {
+    const paint: N = o.vertexColors ? attribute('color', 'vec3') : vec3(1)
+    const rise = exp(p.y.max(0).div(-14)).mul(0.75).add(0.25)
+    m.emissiveNode = tri(t.diff).rgb.mul(o.brightness).mul(paint).mul(materialColor).mul(vec3(1, 0.78, 0.5)).mul(night.mul(o.flood)).mul(rise).mul(abs(n.y).mul(0.7).oneMinus())
+  }
   m.roughnessNode = mix(clamp(float(o.roughness).mul(tri(t.rough).g), 0.32, 1), 0.1, soak.mul(0.85))
   m.normalNode = Fn(() => {
     const wn = normalize(n)

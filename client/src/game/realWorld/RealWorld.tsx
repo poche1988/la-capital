@@ -1,7 +1,10 @@
 import { StreetSolids, type Post } from './StreetSolids'
-import { applyPark, parkChunk } from './parkRules'
+import { parkChunk } from './parkRules'
+import { applyRules, cleared, landmarksIn, landmarkTrees } from './landmarkRules'
+import { Landmark } from './Landmarks'
 import { Park } from './Park'
 import { Forest } from './Forest'
+import { SPECIES } from './forestLod'
 import { Gigante } from './GiganteStadium'
 import { GIGANTE_ID, GIGANTE_PITCH } from './gigante'
 import { COLOSO_ID } from './coloso'
@@ -80,9 +83,10 @@ const ChunkMesh = memo(function ChunkMesh({ chunk, exclusions, chunkSize, bounda
     const roads = new Map(chunk.roads.map(r=>[r.id,r]))
     for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) {
       const other = loadedChunks.get((chunk.cx+i)+'_'+(chunk.cz+j))
-      if(other) for(const road of applyPark(other).roads) if(!roads.has(road.id)) roads.set(road.id,road)
+      if(other) for(const road of applyRules(other).roads) if(!roads.has(road.id)) roads.set(road.id,road)
     }
-    void requestChunkBuild(chunk, { chunkSize, exclusions, adjacentRoads:[...roads.values()], ...(boundary ? { boundary } : {}) }).then((b) => {
+    const drawn = { ...chunk, roads: chunk.roads.filter((r) => !r.hidden) }
+    void requestChunkBuild(drawn, { chunkSize, exclusions, adjacentRoads:[...roads.values()].filter((r) => !r.hidden || r.mall), ...(boundary ? { boundary } : {}) }).then((b) => {
       if (!alive) return
       made = wrap(b)
       setBuilt(made)
@@ -144,10 +148,15 @@ function Terrain({ chunks, chunkSize }: { chunks: readonly ChunkData[]; chunkSiz
     // The Gigante brings its own turf; the surveyed pitch would cover its lines when seen from the stands.
     const list = [...areas.values()].filter((a) => !a.id.startsWith(GIGANTE_PITCH))
     const trees = buildTrees(chunks, chunkSize)
-    const furniture = buildFurniture(chunks)
-    const posts = [...trees.trunks,...furniture.trunks,...furniture.poles].map(({position,scale}): Post=>
+    const furniture = { ...buildFurniture(chunks) }
+    // Landmarks bring their own trees, lamps and benches: nothing generated stands on their grounds.
+    const open = (i: { position: readonly number[] }) => !cleared(i.position[0]!, i.position[2]!)
+    for (const kind of ['poles', 'arms', 'heads', 'pools', 'benches', 'trunks'] as const) furniture[kind] = furniture[kind].filter(open)
+    const planted = landmarkTrees(chunks)
+    const posts = [...trees.trunks.filter(open),...furniture.trunks,...furniture.poles].map(({position,scale}): Post=>
       [position[0],position[2],Math.max(.11,scale[0]/2),scale[1]])
-    const forest = [...trees.forest, ...furniture.forest]
+    for (const t of planted) posts.push([t.x, t.z, t.species === SPECIES.palm ? 0.3 : 0.24, 3.2])
+    const forest = [...[...trees.forest, ...furniture.forest].filter((t) => !cleared(t.x, t.z)), ...planted]
     return { land: toGeometry(buildAreas(list, false)), water: toGeometry(buildAreas(list, true)), forest, furniture, posts }
   }, [chunks, chunkSize])
   useDisposeOnUnmount(built, (b) => [b.land, b.water].forEach((g) => g.dispose()))
@@ -308,7 +317,7 @@ export function RealWorld({ index, onChunks }: { index: WorldIndex; onChunks?: (
       void Promise.all(ids.map(fetchChunk)).then((loaded) => {
         if (current !== key) return
         const next = loaded.filter((c): c is ChunkData => c !== null)
-        const mapped = next.map(applyPark)
+        const mapped = next.map(applyRules)
         setChunks(mapped)
         onChunks?.(mapped)
         setCentre({ cx, cz })
@@ -338,6 +347,11 @@ export function RealWorld({ index, onChunks }: { index: WorldIndex; onChunks?: (
         <Park />
         <SignBoard sign={{position:[-2619.04,4.05,881.12],yaw:.766,tilt:0,width:10,height:.85,text:'CAFÉ  DEL  MUELLE',spread:false,color:'#ffe9bd'}}/>
       </Suspense>}
+      {landmarksIn(chunks).map((l) => (
+        <Suspense key={l.id} fallback={null}>
+          <Landmark info={l} />
+        </Suspense>
+      ))}
       <Terrain chunks={chunks} chunkSize={index.chunkSize} />
       {chunks.map((c) => (
         <ChunkMesh key={c.id} chunk={c} exclusions={exclusions} chunkSize={index.chunkSize} {...(index.boundary ? { boundary: index.boundary } : {})} />

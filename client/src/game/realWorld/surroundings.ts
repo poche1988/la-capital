@@ -21,7 +21,7 @@ interface Street {
   readonly dx: number
   readonly dz: number
   readonly half: number
-  readonly busy: boolean
+  readonly kind: 1 | 2 | 3
 }
 
 function inside(ring: readonly number[], x: number, z: number): boolean {
@@ -55,10 +55,10 @@ export class Surroundings {
         }
     })
     for (const r of roads) {
-      if (!STREETS.has(r.kind) || r.motorway) continue
+      if (!r.mall && (!STREETS.has(r.kind) || r.motorway)) continue
       for (let i = 2; i + 1 < r.points.length; i += 2) {
         const [x, z] = [r.points[i - 2]!, r.points[i - 1]!]
-        this.streets.push({ x, z, dx: r.points[i]! - x, dz: r.points[i + 1]! - z, half: r.width / 2, busy: r.kind !== 'residential' })
+        this.streets.push({ x, z, dx: r.points[i]! - x, dz: r.points[i + 1]! - z, half: r.width / 2, kind: r.mall ? 3 : r.kind === 'residential' ? 1 : 2 })
       }
     }
   }
@@ -70,11 +70,11 @@ export class Surroundings {
     return top
   }
 
-  /** The street a wall looks at (0 none, 1 a quiet one, 2 an avenue) and how far its kerb is. `(nx, nz)` points out of the wall. */
-  facing(owner: number, x: number, z: number, nx: number, nz: number): { readonly kind: 0 | 1 | 2; readonly gap: number } {
+  /** The street a wall looks at (0 none, 1 a quiet one, 2 an avenue, 3 a pedestrian shopping street) and how far its kerb is. `(nx, nz)` points out of the wall. */
+  facing(owner: number, x: number, z: number, nx: number, nz: number): { readonly kind: 0 | 1 | 2 | 3; readonly gap: number } {
     let best = Infinity
     let gap = Infinity
-    let kind: 0 | 1 | 2 = 0
+    let kind: 0 | 1 | 2 | 3 = 0
     for (const s of this.streets) {
       const len2 = s.dx * s.dx + s.dz * s.dz
       const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - s.x) * s.dx + (z - s.z) * s.dz) / len2)) : 0
@@ -83,7 +83,7 @@ export class Surroundings {
       if (d - s.half > FRONT_DEPTH || d >= best || ox * nx + oz * nz < 0.6 * d) continue
       best = d
       gap = d - s.half
-      kind = s.busy ? 2 : 1
+      kind = s.kind
     }
     // Another building in between: it is the back of the lot, not the front.
     const open = kind && !this.heightAt(owner, x + nx * 3.5, z + nz * 3.5) && !this.heightAt(owner, x + nx * 8, z + nz * 8)

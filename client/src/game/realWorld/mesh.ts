@@ -199,7 +199,7 @@ export function buildRoadDetails(roads: readonly ChunkRoad[], crossings: readonl
         lane(paint, segment, side * (half - 0.45), side * (half - 0.3), y, '#e9e6dc')
       }
       if (twoWay) {
-        if (road.motorway || road.kind === 'residential') {
+        if (road.motorway || road.oneWay || road.kind === 'residential') {
           // White lane dividers. One quad per dash, keeping phase across polyline vertices.
           const dash = road.motorway ? 5 : 3
           const period = road.motorway ? 12 : 7

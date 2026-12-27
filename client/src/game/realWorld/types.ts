@@ -22,6 +22,12 @@ export interface ChunkRoad {
   readonly points: readonly number[]
   /** Motorway/trunk (e.g. the Circunvalación): no sidewalks and no building frontage. */
   readonly motorway?: boolean
+  /** Walked but not drawn: a landmark brings its own paving there. */
+  readonly hidden?: boolean
+  /** Pedestrian shopping street: the buildings along it have shops, as on an avenue. */
+  readonly mall?: boolean
+  /** One-way carriageway: dashed lanes, no double centre line. */
+  readonly oneWay?: boolean
 }
 
 export type AreaKind = 'park' | 'grass' | 'wood' | 'water' | 'pitch'

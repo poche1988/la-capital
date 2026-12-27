@@ -246,6 +246,238 @@
       ],
       "lods": [],
       "notes": "Playable characters, the armed thug, the police officer and the robbers on motorbikes: MakeHuman bodies, hair, skins and clothes, refitted by tools/assets/people. Tattoos, shirts and beards are original procedural art; no club crests or brands"
+    },
+    {
+      "id": "travertine_blocks",
+      "sourceUrl": "https://ambientcg.com/view?id=Travertine009",
+      "author": "ambientCG (Lennart Demes)",
+      "license": "CC0-1.0",
+      "category": "texture",
+      "files": [
+        "textures/travertine_blocks_diff.jpg",
+        "textures/travertine_blocks_nor.jpg"
+      ],
+      "dimensions": {
+        "width": 1024,
+        "height": 1024
+      },
+      "lods": [],
+      "notes": "Monumento a la Bandera, block joints added. Landmarks: albedo brought to a neutral mean by tools/assets/landmarks/textures.py"
+    },
+    {
+      "id": "travertine_blocks_roughness",
+      "sourceUrl": "https://ambientcg.com/view?id=Travertine009",
+      "author": "ambientCG (Lennart Demes)",
+      "license": "CC0-1.0",
+      "category": "texture",
+      "files": [
+        "textures/travertine_blocks_rough.jpg"
+      ],
+      "dimensions": {
+        "width": 512,
+        "height": 512
+      },
+      "lods": [],
+      "notes": "Monumento a la Bandera, block joints added. Landmarks: albedo brought to a neutral mean by tools/assets/landmarks/textures.py"
+    },
+    {
+      "id": "roof_slates_02",
+      "sourceUrl": "https://polyhaven.com/a/roof_slates_02",
+      "author": "Rob Tuytel (Poly Haven)",
+      "license": "CC0-1.0",
+      "category": "texture",
+      "files": [
+        "textures/roof_slates_02_diff.jpg",
+        "textures/roof_slates_02_nor.jpg"
+      ],
+      "dimensions": {
+        "width": 1024,
+        "height": 1024
+      },
+      "lods": [],
+      "notes": "Mansard roofs. Landmarks: albedo brought to a neutral mean by tools/assets/landmarks/textures.py"
+    },
+    {
+      "id": "roof_slates_02_roughness",
+      "sourceUrl": "https://polyhaven.com/a/roof_slates_02",
+      "author": "Rob Tuytel (Poly Haven)",
+      "license": "CC0-1.0",
+      "category": "texture",
+      "files": [
+        "textures/roof_slates_02_rough.jpg"
+      ],
+      "dimensions": {
+        "width": 512,
+        "height": 512
+      },
+      "lods": [],
+      "notes": "Mansard roofs. Landmarks: albedo brought to a neutral mean by tools/assets/landmarks/textures.py"
+    },
+    {
+      "id": "clay_roof_tiles_02",
+      "sourceUrl": "https://polyhaven.com/a/clay_roof_tiles_02",
+      "author": "Amal Kumar (Poly Haven)",
+      "license": "CC0-1.0",
+      "category": "texture",
+      "files": [
+        "textures/clay_roof_tiles_02_diff.jpg",
+        "textures/clay_roof_tiles_02_nor.jpg"
+      ],
+      "dimensions": {
+        "width": 1024,
+        "height": 1024
+      },
+      "lods": [],
+      "notes": "Tiled roofs. Landmarks: albedo brought to a neutral mean by tools/assets/landmarks/textures.py"
+    },
+    {
+      "id": "clay_roof_tiles_02_roughness",
+      "sourceUrl": "https://polyhaven.com/a/clay_roof_tiles_02",
+      "author": "Amal Kumar (Poly Haven)",
+      "license": "CC0-1.0",
+      "category": "texture",
+      "files": [
+        "textures/clay_roof_tiles_02_rough.jpg"
+      ],
+      "dimensions": {
+        "width": 512,
+        "height": 512
+      },
+      "lods": [],
+      "notes": "Tiled roofs. Landmarks: albedo brought to a neutral mean by tools/assets/landmarks/textures.py"
+    },
+    {
+      "id": "corrugated_iron_02",
+      "sourceUrl": "https://polyhaven.com/a/corrugated_iron_02",
+      "author": "Jenelle van Heerden, Sergej Majboroda (Poly Haven)",
+      "license": "CC0-1.0",
+      "category": "texture",
+      "files": [
+        "textures/corrugated_iron_02_diff.jpg",
+        "textures/corrugated_iron_02_nor.jpg"
+      ],
+      "dimensions": {
+        "width": 1024,
+        "height": 1024
+      },
+      "lods": [],
+      "notes": "Station and market sheds. Landmarks: albedo brought to a neutral mean by tools/assets/landmarks/textures.py"
+    },
+    {
+      "id": "corrugated_iron_02_roughness",
+      "sourceUrl": "https://polyhaven.com/a/corrugated_iron_02",
+      "author": "Jenelle van Heerden, Sergej Majboroda (Poly Haven)",
+      "license": "CC0-1.0",
+      "category": "texture",
+      "files": [
+        "textures/corrugated_iron_02_rough.jpg"
+      ],
+      "dimensions": {
+        "width": 512,
+        "height": 512
+      },
+      "lods": [],
+      "notes": "Station and market sheds. Landmarks: albedo brought to a neutral mean by tools/assets/landmarks/textures.py"
+    },
+    {
+      "id": "large_grey_tiles",
+      "sourceUrl": "https://polyhaven.com/a/large_grey_tiles",
+      "author": "Rob Tuytel (Poly Haven)",
+      "license": "CC0-1.0",
+      "category": "texture",
+      "files": [
+        "textures/large_grey_tiles_diff.jpg",
+        "textures/large_grey_tiles_nor.jpg"
+      ],
+      "dimensions": {
+        "width": 1024,
+        "height": 1024
+      },
+      "lods": [],
+      "notes": "Squares and pedestrian streets. Landmarks: albedo brought to a neutral mean by tools/assets/landmarks/textures.py"
+    },
+    {
+      "id": "large_grey_tiles_roughness",
+      "sourceUrl": "https://polyhaven.com/a/large_grey_tiles",
+      "author": "Rob Tuytel (Poly Haven)",
+      "license": "CC0-1.0",
+      "category": "texture",
+      "files": [
+        "textures/large_grey_tiles_rough.jpg"
+      ],
+      "dimensions": {
+        "width": 512,
+        "height": 512
+      },
+      "lods": [],
+      "notes": "Squares and pedestrian streets. Landmarks: albedo brought to a neutral mean by tools/assets/landmarks/textures.py"
+    },
+    {
+      "id": "landmarks",
+      "sourceUrl": "https://www.openstreetmap.org/copyright",
+      "author": "La Capital (original models; footprints from OpenStreetMap contributors, ODbL)",
+      "license": "CC0-1.0",
+      "category": "model",
+      "files": [
+        "landmarks/aduana.glb",
+        "landmarks/anfiteatro.glb",
+        "landmarks/aqualina.glb",
+        "landmarks/boladenieve.glb",
+        "landmarks/bolsa.glb",
+        "landmarks/cabanellas.glb",
+        "landmarks/castagnino.glb",
+        "landmarks/catedral.glb",
+        "landmarks/central.glb",
+        "landmarks/circulo.glb",
+        "landmarks/clubespanol.glb",
+        "landmarks/comedia.glb",
+        "landmarks/cordoba0.glb",
+        "landmarks/cordoba1.glb",
+        "landmarks/cordoba2.glb",
+        "landmarks/cordoba3.glb",
+        "landmarks/cordoba4.glb",
+        "landmarks/correo.glb",
+        "landmarks/derecho.glb",
+        "landmarks/espana.glb",
+        "landmarks/estevez.glb",
+        "landmarks/favorita.glb",
+        "landmarks/fluvial.glb",
+        "landmarks/fracassi.glb",
+        "landmarks/fuentes.glb",
+        "landmarks/gobernacion.glb",
+        "landmarks/jockey.glb",
+        "landmarks/leones.glb",
+        "landmarks/macro.glb",
+        "landmarks/marc.glb",
+        "landmarks/memoria.glb",
+        "landmarks/minetti.glb",
+        "landmarks/monumento.glb",
+        "landmarks/norte.glb",
+        "landmarks/orono0.glb",
+        "landmarks/orono1.glb",
+        "landmarks/orono2.glb",
+        "landmarks/orono3.glb",
+        "landmarks/orono4.glb",
+        "landmarks/orono5.glb",
+        "landmarks/orono6.glb",
+        "landmarks/orono7.glb",
+        "landmarks/orono8.glb",
+        "landmarks/orono9.glb",
+        "landmarks/patio.glb",
+        "landmarks/planetario.glb",
+        "landmarks/plaza25.glb",
+        "landmarks/plazasanmartin.glb",
+        "landmarks/pringles.glb",
+        "landmarks/puertonorte.glb",
+        "landmarks/sanmartinpeatonal0.glb",
+        "landmarks/sanmartinpeatonal1.glb",
+        "landmarks/sanmartinpeatonal2.glb",
+        "landmarks/sanmartinpeatonal3.glb",
+        "landmarks/terminal.glb",
+        "landmarks/vasallo.glb"
+      ],
+      "lods": [],
+      "notes": "Rosario landmarks modelled by tools/assets/landmarks with Blender, meshopt compressed. No scans, photographs or third-party meshes. See docs/LANDMARKS.md"
     }
   ]
 }

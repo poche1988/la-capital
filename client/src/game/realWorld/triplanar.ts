@@ -1,4 +1,5 @@
 import { gpu } from '../gpu/registry'
+import { nightUniform } from '../timeOfDay'
 import { wetUniform } from '../weather/weather'
 import { LinearMipmapLinearFilter, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, type Texture } from 'three'
 
@@ -18,6 +19,8 @@ export interface TriplanarOptions {
   readonly roughness?: number
   /** Asphalt: darkens and turns glossy with the live street wetness; in Ultra it also enters the reflection pass. */
   readonly reflect?: number
+  /** Monument floodlighting: share of the surface colour given back at night, fading with height. */
+  readonly flood?: number
 }
 
 const loader = new TextureLoader()
@@ -42,7 +45,7 @@ export function makeTriplanarMaterial(o: TriplanarOptions): MeshStandardMaterial
   const rough = load(`${prefix}_rough.jpg`, false)
   if (gpu.kit) {
     const node = gpu.kit.triplanar(
-      { tileSize: o.tileSize, brightness: o.brightness ?? 1.6, normalStrength: o.normalStrength ?? 1, roughness: o.roughness ?? 1, vertexColors: o.vertexColors ?? false, reflect: o.reflect ?? 0 },
+      { tileSize: o.tileSize, brightness: o.brightness ?? 1.6, normalStrength: o.normalStrength ?? 1, roughness: o.roughness ?? 1, vertexColors: o.vertexColors ?? false, reflect: o.reflect ?? 0, flood: o.flood ?? 0 },
       { diff, nor, rough },
     )
     if (o.name === 'lawn') node.envMapIntensity = 0.3
@@ -59,6 +62,8 @@ export function makeTriplanarMaterial(o: TriplanarOptions): MeshStandardMaterial
     shader.uniforms.tpScale = { value: inv }
     shader.uniforms.tpBright = { value: o.brightness ?? 1.6 }
     shader.uniforms.tpNormal = { value: o.normalStrength ?? 1 }
+    shader.uniforms.tpNight = nightUniform
+    shader.uniforms.tpFlood = { value: o.flood ?? 0 }
     shader.uniforms.tpWet = o.reflect ? wetUniform : { value: 0 }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTpPos;\nvarying vec3 vTpNrm;')
@@ -87,6 +92,8 @@ export function makeTriplanarMaterial(o: TriplanarOptions): MeshStandardMaterial
         uniform float tpBright;
         uniform float tpNormal;
         uniform float tpWet;
+        uniform float tpNight;
+        uniform float tpFlood;
         float tpHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float tpNoise(vec2 p) {
           vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -113,6 +120,8 @@ export function makeTriplanarMaterial(o: TriplanarOptions): MeshStandardMaterial
          diffuseColor.rgb *= mix(fine,broad,.32+.13*variation)*tpBright*(1.-.35*tpWet)
            *mix(vec3(.63,.86,.76),vec3(.96,1.,.97),.5+.5*variation);`
         : 'diffuseColor.rgb *= tpSample(tpDiff, vTpPos, tpWeights(vTpNrm)).rgb * tpBright * (1.0 - 0.35 * tpWet);')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.78, 0.5) * tpFlood * tpNight * (0.25 + 0.75 * exp(-max(vTpPos.y, 0.0) / 14.0)) * (1.0 - 0.7 * abs(normalize(vTpNrm).y));`)
       .replace('#include <roughnessmap_fragment>', o.name === 'lawn' ? 'float roughnessFactor = mix(.97, .35, tpWet);' : 'float roughnessFactor = mix(clamp(roughness * tpSample(tpRough, vTpPos, tpWeights(vTpNrm)).g, 0.32, 1.0), 0.12, tpWet * 0.85);')
       .replace(
         '#include <normal_fragment_maps>',

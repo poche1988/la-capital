@@ -1,5 +1,7 @@
 # Parque Independencia
 
+> The Museo Castagnino and Museo Histórico Provincial are now drawn from the models in [LANDMARKS.md](LANDMARKS.md); their older versions in `park.glb` are skipped.
+
 The browser loads a local overlay when the active chunk window reaches the park. The Rosario map still streams from Pages. No server, economy or movement rules change.
 
 ## Evidence and limits
