@@ -36,7 +36,7 @@ export function triangleMask(layers: readonly (readonly number[])[]): Mask {
 }
 
 const GROWS = ['grass', 'garden', 'infield']
-const BARE = ['paths', 'walk', 'water', 'shore', 'apron', 'tiles', 'sand', 'track', 'lanes', 'field', 'calendarLawn']
+const BARE = ['paths', 'walk', 'water', 'shore', 'apron', 'parking', 'tiles', 'sand', 'track', 'lanes', 'field', 'calendarLawn']
 
 /** Where blades may grow: on surveyed lawn and not under anything paved, wet or played on. */
 export function lawnMask(layers: Readonly<Record<string, readonly number[]>>): Mask {

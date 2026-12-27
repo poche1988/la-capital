@@ -31,4 +31,4 @@ Read [GRAPHICS_OVERHAUL.md](GRAPHICS_OVERHAUL.md) first. This page lists what is
 - `polygonOffset` order on the ground: land -1, sidewalk -2, asphalt -3, paint -5, lamp pools -6.
 - Ultra uses node materials and ignores `onBeforeCompile`. Shader changes need a version in `client/src/game/gpu`.
 - The owner's reference image was mentioned in the brief but never received.
-- El Coloso must not be restyled without asking.
+- El Coloso and the Gigante de Arroyito must not be restyled without asking.

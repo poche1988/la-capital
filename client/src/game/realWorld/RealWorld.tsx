@@ -1,7 +1,11 @@
 import { StreetSolids, type Post } from './StreetSolids'
-import { applyPark, parkChunk, inPark } from './parkRules'
+import { applyPark, parkChunk } from './parkRules'
 import { Park } from './Park'
 import { Forest } from './Forest'
+import { Gigante } from './GiganteStadium'
+import { GIGANTE_ID, GIGANTE_PITCH } from './gigante'
+import { COLOSO_ID } from './coloso'
+import { Coloso } from './ColosoStadium'
 import { Frontages } from './Frontages'
 import { CuboidCollider, RigidBody, TrimeshCollider, useRapier } from '@react-three/rapier'
 import { Suspense, memo, useEffect, useLayoutEffect, useMemo, useState } from 'react'
@@ -18,7 +22,7 @@ import { Instances } from '../world/Instances'
 import { makeTriplanarMaterial } from './triplanar'
 import { fetchChunk, loadedChunks } from './chunkStore'
 import { buildAreas } from './areas'
-import { buildTrees, nearRoad } from './trees'
+import { buildTrees } from './trees'
 import { type MeshData } from './mesh'
 import { facadeMaterial } from './facades'
 import { buildFurniture } from './streetFurniture'
@@ -137,7 +141,8 @@ function Terrain({ chunks, chunkSize }: { chunks: readonly ChunkData[]; chunkSiz
   const built = useMemo(() => {
     const areas = new Map<string, ChunkData['areas'][number]>()
     for (const c of chunks) for (const a of c.areas) areas.set(a.id, a)
-    const list = [...areas.values()]
+    // The Gigante brings its own turf; the surveyed pitch would cover its lines when seen from the stands.
+    const list = [...areas.values()].filter((a) => !a.id.startsWith(GIGANTE_PITCH))
     const trees = buildTrees(chunks, chunkSize)
     const furniture = buildFurniture(chunks)
     const posts = [...trees.trunks,...furniture.trunks,...furniture.poles].map(({position,scale}): Post=>
@@ -230,7 +235,7 @@ function SignBoard({ sign }: { sign: Sign }) {
   )
 }
 
-function Stadiums({ index, chunks }: { index: WorldIndex; chunks: readonly ChunkData[] }) {
+function Stadiums({ index }: { index: WorldIndex }) {
   const models = useMemo(() => index.stadiums.filter(s => s.id !== 'w80117689').map(stadiumModel), [index])
   const solids = useMemo(() => models.flatMap((m) => m.solids), [models])
   const flats = useMemo(() => models.flatMap((m) => m.flats), [models])
@@ -239,26 +244,8 @@ function Stadiums({ index, chunks }: { index: WorldIndex; chunks: readonly Chunk
   const grassMat = useMemo(() => makeTriplanarMaterial({ name: 'aerial_grass_rock', tileSize: 2.2, brightness: 2.9, normalStrength: 1.4 }), [])
   const paving = useMemo(() => makeTriplanarMaterial({ name: 'rough_concrete', tileSize: 4, brightness: 1.8 }), [])
   const colliders = useMemo(() => models.flatMap((m) => m.colliders), [models])
-  const signs = useMemo(() => models.flatMap((m) => m.signs), [models])
-  const green = useMemo(() => {
-    const grid = new Map(chunks.map((c) => [c.cx + ',' + c.cz, c]))
-    const blocked = (x: number, z: number) => {
-      const c = grid.get(Math.floor(x / index.chunkSize) + ',' + Math.floor(z / index.chunkSize))
-      return inPark(x, z) || !c || nearRoad(c, x, z, 1)
-    }
-    const all = models.flatMap((m) => (m.surround ? [m.surround(blocked)] : []))
-    return {
-      forest: all.flatMap((v) => v.forest),
-      posts: all.flatMap(v=>[...v.trunks,...v.palmTrunks].map(({position,scale}):Post=>[position[0],position[2],scale[0]*.5,scale[1]])),
-    }
-  }, [models, chunks, index.chunkSize])
   return (
     <>
-      <StreetSolids posts={green.posts} />
-      <Forest trees={green.forest} />
-      {signs.map((s, i) => (
-        <SignBoard key={i} sign={s} />
-      ))}
       <Instances items={flats} receiveShadow>
         <boxGeometry />
         <primitive object={paving} attach="material" />
@@ -335,13 +322,18 @@ export function RealWorld({ index, onChunks }: { index: WorldIndex; onChunks?: (
     }
   }, [available, chunkRadius, index.chunkSize, onChunks])
 
+  const gigante = index.stadiums.find((s) => s.id === GIGANTE_ID)
+  const coloso = index.stadiums.find((s) => s.id === COLOSO_ID)
+  const near = (s: { x: number; z: number }): boolean => chunks.some((c) => c.cx === Math.floor(s.x / index.chunkSize) && c.cz === Math.floor(s.z / index.chunkSize))
   return (
     <>
       <mesh renderOrder={-1000} rotation-x={-Math.PI / 2} position={[ground.cx, -0.02, ground.cz]} receiveShadow>
         <planeGeometry args={[ground.size, ground.size, 48, 48]} />
         <primitive object={materials.ground} attach="material" />
       </mesh>
-      <Stadiums index={index} chunks={chunks} />
+      <Stadiums index={index} />
+      {gigante && near(gigante) && <Gigante info={gigante} />}
+      {coloso && near(coloso) && <Coloso info={coloso} />}
       {chunks.some(parkChunk) && <Suspense fallback={null}>
         <Park />
         <SignBoard sign={{position:[-2619.04,4.05,881.12],yaw:.766,tilt:0,width:10,height:.85,text:'CAFÉ  DEL  MUELLE',spread:false,color:'#ffe9bd'}}/>

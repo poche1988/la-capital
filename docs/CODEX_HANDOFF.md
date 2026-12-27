@@ -24,7 +24,7 @@ Repository: `c:\Dev\La Capital` (git, branch `main`, remote `origin`). Read `AGE
 - **Branding.**
   - No real club crests or logos.
   - The factions are fictional: **La Fiebre** (red/black, inspired by Newell's Old Boys) and **Los Guerreros** (blue/yellow, inspired by Rosario Central).
-  - Two exceptions were explicitly requested by the user and are already in the game, both on El Coloso: the fascia text `CLUB LA LEPRA · ESTADIO EL COLOSO` on La Visera, and `1974 / 10 / LIONEL MESSI` on the north stand.
+  - Exceptions explicitly requested by the user and already in the game: the texts on El Coloso, including the initials NOB on its shield and the names of its stands (Lionel Messi, Diego A. Maradona, Maxi Rodríguez), and on the Gigante de Arroyito. See `COLOSO.md` and `GIGANTE.md`.
   - Ask before adding any other real name or brand. Shop and brand signs must be invented.
 - **Server authority.** The server is authoritative for economy, movement, paint and missions. Never trust the client for damage, money or teleports.
 - **Verify before you claim.**
@@ -83,8 +83,8 @@ Repository: `c:\Dev\La Capital` (git, branch `main`, remote `origin`). Read `AGE
   - Forward = (sin yaw, cos yaw); models face +z; increasing yaw turns left.
   - The orbit camera sits at focus + (sin yaw·cos p, sin p, cos yaw·cos p)·dist.
 - **Stadiums** come from `index.json`:
-  - El Coloso = Estadio Marcelo Bielsa (`w462624889`, Newell's-inspired, La Fiebre).
-  - Gigante de Arroyito (`w73878564`, Los Guerreros).
+  - El Coloso = Estadio Marcelo Bielsa (`w462624889`, Newell's-inspired, La Fiebre), a model of its own: see `COLOSO.md`.
+  - Gigante de Arroyito (`w73878564`, Los Guerreros), a model of its own: see `GIGANTE.md`.
   - Jorge Newbery (`w80117689`).
   - On-screen names come from `displayName` in `stadiums.ts`.
 
@@ -132,20 +132,11 @@ Repository: `c:\Dev\La Capital` (git, branch `main`, remote `origin`). Read `AGE
   - Instance repeated props.
   - Run heavy generation in workers.
 
-## 5. El Coloso: protect it
+## 5. The stadiums: protect them
 
-El Coloso is a hand-built model of Newell's stadium that the user reviewed in detail and with many explicit requirements. It lives in `coloso.ts`, `cornerDoor.ts`, `stadiums.ts` and `surround.ts`, and is pinned by `coloso.test.ts` and `exits.test.ts`. Its features:
+El Coloso and the Gigante de Arroyito are hand-built models of the real grounds as of December 2026, made from the user's request for a faithful result. Read [COLOSO.md](COLOSO.md) and [GIGANTE.md](GIGANTE.md) first: they say what is published, measured or interpreted. Both build on `stadiumKit.ts`.
 
-- the pitch runs north–south;
-- the lower ring has progressive, connected corners;
-- four corner doors with open leaves and walkable exits (wedge-following 2 m slice colliders);
-- black/red colour split per stand;
-- three tall tiers, with stepped upper silhouettes and a step count set per stand;
-- La Visera roof over the west stand, with the "LA LEPRA" fascia and a line of VIP boxes at pitch level;
-- `1974 / 10 / LIONEL MESSI` lettering on the north stand;
-- a ring of trees and palms around the stadium.
-
-OSM buildings and infill are excluded around it (`stadiumExclusions`). Do not restyle or "simplify" it without asking. Any change must keep its tests green and be checked with screenshots. Every dimension is an estimate, and the user offered photos of each stand if needed.
+OSM buildings and infill are excluded around them (`stadiumExclusions`). Do not restyle or "simplify" them without asking. Any change must keep `coloso.test.ts` and `gigante.test.ts` green and be checked with screenshots and with the walks in `tools/screens/` (`coloso.mjs`, `gigante.mjs`).
 
 ## 6. Verified vs not verified
 
@@ -175,7 +166,7 @@ OSM buildings and infill are excluded around it (`stadiumExclusions`). Do not re
 - Keep the generated world on `gh-pages` and out of the source branch. Preserve the existing map and attribution when refreshing just the client.
 - Vehicles are kinematic: no suspension, no drift, no car-vs-car collisions. Traffic is a single car.
 - The avatar is built from primitives, and NPCs are simple.
-- `docs/COLOSO.md` is missing. Some docs may lag behind; fix them whenever you notice.
+- Some docs may lag behind; fix them whenever you notice.
 
 ## 8. Backlog toward "Vice City de Rosario" on a low budget
 
@@ -200,7 +191,6 @@ Work in this order. Each step should be small, tested, checked with screenshots,
    - Parque de España and the costanera;
    - palms along Bv. Oroño;
    - Parque Independencia lake;
-   - Gigante de Arroyito for Los Guerreros;
    - the Rosario–Victoria bridge on the horizon.
 8. Neon nights: procedural fictional shop signs (emissive atlas), wet-looking asphalt at night, bloom tuning.
 9. Radio stub: royalty-free/CC music only, with a licence flag, off by default.

@@ -1,8 +1,8 @@
-import park from './parkData.json'
 import type { Faction } from '../npc/population'
-import { stadiumSurround, type Surround } from './surround'
 import type { Box, Vec3 } from '../world/types'
-import { colosoStands, type ColosoContext } from './coloso'
+import { COLOSO_ID } from './coloso'
+import { GIGANTE_ID } from './gigante'
+import { pitchMarks, stadiumFrame } from './stadiumKit'
 import type { StadiumInfo } from './types'
 
 /** Which fictional club plays at which real stadium (by OSM way id). Names/colours are fictional; no crests. */
@@ -10,8 +10,6 @@ export const STADIUM_CLUB: Readonly<Record<string, Exclude<Faction, 'neutral'>>>
   w462624889: 'fiebre', // Marcelo Bielsa ground
   w73878564: 'guerreros', // Gigante de Arroyito ground
 }
-
-const COLOSO_ID = 'w462624889'
 
 /** In-game names (the ground's popular nickname where one exists). */
 const DISPLAY_NAMES: Readonly<Record<string, string>> = { w462624889: 'El Coloso' }
@@ -44,9 +42,6 @@ export interface Sign {
 }
 
 export interface StadiumModel {
-  readonly signs: Sign[]
-  /** Trees and palms ringing the ground, if any. */
-  readonly surround?: (blocked: (x: number, z: number) => boolean) => Surround
   readonly solids: Box[]
   readonly flats: Box[]
   /** Mown pitch surface (base + stripes): rendered with a real grass texture. */
@@ -95,7 +90,6 @@ export function stadiumModel(info: StadiumInfo): StadiumModel {
   const flats: Box[] = []
   const turf: Box[] = []
   const colliders: Collider[] = []
-  const signs: Sign[] = []
 
   const add = (list: Box[], x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, color: string): void => {
     list.push({ position: toWorld((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), scale: [x1 - x0, y1 - y0, z1 - z0], color, rot: [0, f.yaw, 0] })
@@ -104,23 +98,47 @@ export function stadiumModel(info: StadiumInfo): StadiumModel {
     colliders.push({ position: toWorld((x0 + x1) / 2, y1 / 2, (z0 + z1) / 2), halfExtents: [(x1 - x0) / 2, y1 / 2, (z1 - z0) / 2], yaw: f.yaw })
   }
 
-  const addRot = (list: Box[], x: number, z: number, y0: number, y1: number, sx: number, sz: number, localYaw: number, color: string): void => {
-    list.push({ position: toWorld(x, (y0 + y1) / 2, z), scale: [sx, y1 - y0, sz], color, rot: [0, f.yaw + localYaw, 0] })
-  }
-  const collideRot = (x: number, z: number, y0: number, y1: number, hx: number, hz: number, localYaw: number): void => {
-    colliders.push({ position: toWorld(x, (y0 + y1) / 2, z), halfExtents: [hx, (y1 - y0) / 2, hz], yaw: f.yaw + localYaw })
-  }
-
+  const modelled = info.id === GIGANTE_ID || info.id === COLOSO_ID
   const hl = f.length / 2
   const hw = f.width / 2
   // Concourse paving and pitch with mowing stripes and markings.
-  // The Coloso uses the surveyed polygon in Park, clipped to the adjacent avenues.
-  if (info.id !== COLOSO_ID) add(flats, -hl - 45, hl + 45, 0.02, 0.05, -hw - 45, hw + 45, '#a9aaa8')
-  add(turf, -hl - 4, hl + 4, 0.05, 0.08, -hw - 4, hw + 4, '#5fae3c')
+  // The Coloso uses the surveyed polygon in Park, clipped to the adjacent avenues (colosoGrounds.ts).
+  if (info.id === GIGANTE_ID) {
+    // Paving up to the kerbs of Cordiviola and Génova, and out to the river building.
+    const { toWorld: local, heading } = stadiumFrame(info)
+    const paving = (e0: number, e1: number, n0: number, n1: number, color = '#a9aaa8', y = 0.035): void => {
+      flats.push({ position: local((e0 + e1) / 2, y, (n0 + n1) / 2), scale: [e1 - e0, 0.03, n1 - n0], color, rot: [0, heading(0, -1), 0] })
+    }
+    // Around the pitch, not under it: from the top of the stands a few centimetres are not enough to tell them apart.
+    paving(-69, -hw - 3.9, -93.5, 76)
+    paving(hw + 3.9, 104, -93.5, 76)
+    paving(-hw - 3.9, hw + 3.9, -93.5, -hl - 3.9)
+    paving(-hw - 3.9, hw + 3.9, hl + 3.9, 76)
+    paving(-56, 57, 76, 86)
+    // Car park between the new building and the gate on the river avenue.
+    paving(104, 139, -28, 70, '#4b4e51')
+    for (let n = -24; n <= 68; n += 2.6) if (Math.abs(n - 1.6) > 6) for (const e of [109, 129]) paving(e, e + 5, n - 0.06, n + 0.06, '#e8e8e4', 0.045)
+  } else if (info.id !== COLOSO_ID) add(flats, -hl - 45, hl + 45, 0.02, 0.05, -hw - 45, hw + 45, '#a9aaa8')
   const bands = 14
+  if (modelled) {
+    // Same reason: the darker stripes lie beside the lighter ones, not below them.
+    const step = f.length / bands
+    for (let i = 1; i < bands; i += 2) add(turf, -hl + step * i, -hl + step * (i + 1), 0.05, 0.1, -hw, hw, '#5fae3c')
+    // On the Coloso the grass runs up to the walls around the pitch.
+    const [past, beside] = info.id === COLOSO_ID ? [3, 7.7] : [4, 4]
+    for (const s of [-1, 1]) {
+      add(turf, Math.min(s * hl, s * (hl + past)), Math.max(s * hl, s * (hl + past)), 0.05, 0.1, -hw - beside, hw + beside, '#5fae3c')
+      add(turf, -hl, hl, 0.05, 0.1, Math.min(s * hw, s * (hw + beside)), Math.max(s * hw, s * (hw + beside)), '#5fae3c')
+    }
+  } else add(turf, -hl - 4, hl + 4, 0.05, 0.08, -hw - 4, hw + 4, '#5fae3c')
   for (let i = 0; i < bands; i += 2) add(turf, -hl + (f.length / bands) * i, -hl + (f.length / bands) * (i + 1), 0.08, 0.1, -hw, hw, '#78c64a')
   const line = '#e9eee2'
   const lw = 0.14
+  if (modelled) {
+    const { toWorld: local, heading } = stadiumFrame(info)
+    for (const [e0, n0, e1, n1] of pitchMarks(f.length, f.width))
+      flats.push({ position: local((e0 + e1) / 2, 0.105, (n0 + n1) / 2), scale: [lw, 0.01, Math.hypot(e1 - e0, n1 - n0) + 0.04], color: line, rot: [0, heading(e1 - e0, n1 - n0), 0] })
+  }
   add(flats, -hl, hl, 0.1, 0.11, -hw, -hw + lw, line)
   add(flats, -hl, hl, 0.1, 0.11, hw - lw, hw, line)
   add(flats, -hl, -hl + lw, 0.1, 0.11, -hw, hw, line)
@@ -138,18 +156,8 @@ export function stadiumModel(info: StadiumInfo): StadiumModel {
     add(solids, gx - 0.06, gx + 0.06, 2.38, 2.5, -3.72, 3.72, '#f2f2f2')
   }
 
-  if (info.id === COLOSO_ID) {
-    const sign: ColosoContext['sign'] = (s) =>
-      signs.push({ position: toWorld(s.x, s.y, s.z), yaw: f.yaw + s.facing, tilt: s.tilt, width: s.width, height: s.height, text: s.text, spread: s.spread, color: s.color })
-    for (let i = 0; i < park.towers.length; i += 4) {
-      colliders.push({ position: [park.towers[i]!, 19, park.towers[i + 1]!], halfExtents: [.75, 19, .75], yaw: park.towers[i + 2]! })
-    }
-    colosoStands({ yaw: f.yaw, halfLength: hl, halfWidth: hw, add, collide, solids, addRot, collideRot, sign })
-    const xs = solids.map((b) => Math.abs((b.position[0] - f.cx) * cos - (b.position[2] - f.cz) * sin) + Math.max(b.scale[0], b.scale[2]) / 2).sort((a, b) => a - b)
-    const zs = solids.map((b) => Math.abs((b.position[0] - f.cx) * sin + (b.position[2] - f.cz) * cos) + Math.max(b.scale[0], b.scale[2]) / 2).sort((a, b) => a - b)
-    const q = (v: number[]): number => v[Math.floor(v.length * 0.97)] ?? 0
-    return { solids, flats, turf, colliders, signs, surround: (blocked) => stadiumSurround(f, [q(xs), q(zs)], blocked) }
-  }
+  // Everything but the pitch is one mesh of its own (GiganteStadium.tsx, ColosoStadium.tsx).
+  if (modelled) return { solids, flats, turf, colliders }
 
   const margin = 7
 
@@ -207,10 +215,16 @@ export function stadiumModel(info: StadiumInfo): StadiumModel {
       add(solids, mx - 3.5, mx + 3.5, 36, 38.5, mz - 1, mz + 1, '#f4efd9')
       collide(mx - 0.5, mx + 0.5, 36, mz - 0.5, mz + 0.5)
     }
-  return { solids, flats, turf, colliders, signs }
+  return { solids, flats, turf, colliders }
 }
 
 /** Circles around hand-modelled stadiums: OSM buildings whose centre falls inside (stand shells, works, sheds) are dropped. */
 export function stadiumExclusions(stadiums: readonly StadiumInfo[]): { cx: number; cz: number; r: number }[] {
-  return stadiums.filter((s) => s.id === COLOSO_ID).map((s) => ({ cx: pitchFrame(s).cx, cz: pitchFrame(s).cz, r: 110 }))
+  return stadiums.flatMap((s) => {
+    if (s.id === COLOSO_ID) return [{ cx: pitchFrame(s).cx, cz: pitchFrame(s).cz, r: 110 }]
+    if (s.id !== GIGANTE_ID) return []
+    // The old ticket offices on Génova, pulled down in 2025, stood where the screen's pylons are.
+    const [cx, , cz] = stadiumFrame(s).toWorld(-12.6, 0, -90.5)
+    return [{ cx, cz, r: 14 }]
+  })
 }

@@ -1,5 +1,6 @@
 import { StreetSolids, type Post } from './StreetSolids'
 import { FlowerCalendar } from './FlowerCalendar'
+import { clubLayout, replaced } from './colosoGrounds'
 import { TrimeshCollider, CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier'
 import { useGLTF } from '@react-three/drei'
 import { useFrame, useLoader } from '@react-three/fiber'
@@ -40,7 +41,8 @@ type Layout = {
 }
 const surfaces: Record<string, [number, string, string?, number?]> = {
   calendarLawn: [0.033, '#b4c49a', 'lawn', 3],
-  apron: [0.038, '#c6c2b9', 'rough_concrete', 4],
+  apron: [0.038, '#bcd3f0', 'beige_wall_001', 6],
+  parking: [0.039, '#b9b9bb', 'asphalt_02', 5],
   tiles: [0.078, '#dcccb7', 'rough_concrete', 2],
   water: [0.042, ''],
   shore: [0.079, '#bdb09d', 'rough_concrete'],
@@ -94,7 +96,6 @@ function populate(layout: Layout, scenes: Group[], far: number) {
   const stone = makeTriplanarMaterial({ name: 'rough_concrete', tileSize: 3, brightness: 1.86, vertexColors: true })
   const glass = new MeshStandardMaterial({ color: '#365762', roughness: .13, metalness: .65, envMapIntensity: 1.45 })
   owned.add(glass)
-  const metal = new MeshStandardMaterial({ vertexColors: true, metalness: 0.53, roughness: 0.37 })
   const paint = new MeshStandardMaterial({ vertexColors: true, roughness: 0.71, side: DoubleSide })
   const spray = new MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.56, depthWrite: false })
   const boulder = new DodecahedronGeometry(.5)
@@ -105,7 +106,7 @@ function populate(layout: Layout, scenes: Group[], far: number) {
   const shade = new MeshBasicMaterial({ map: shadeMap, transparent: true, opacity: .62, depthWrite: false })
   owned.add(footprint)
   owned.add(shade)
-  for (const resource of [stone, metal, paint, spray]) owned.add(resource)
+  for (const resource of [stone, paint, spray]) owned.add(resource)
   const tasks: ((x: number, z: number) => void)[] = []
   const pivot = new Object3D()
   const tint = new Color()
@@ -191,10 +192,10 @@ function populate(layout: Layout, scenes: Group[], far: number) {
       const name = ['', 'Lamp', 'Hedge'][i] || obj.name
       const geo = obj.geometry
       // Trees and palms are drawn by the shared forest.
-      if (name === 'Palm') return
+      if (name === 'Palm' || replaced(name)) return
       const values = layout.models[name]
       if (!values) {
-        const finish = name.startsWith('Arena') || name.startsWith('Natatorium') ? paint : stone
+        const finish = stone
         // The cafe GLB packs the blue-green panes and masonry into a single vertex-colour mesh.
         let shell = geo
         if (name.startsWith('Cafe') && geo.index && geo.attributes.color) {
@@ -224,7 +225,7 @@ function populate(layout: Layout, scenes: Group[], far: number) {
         const [x, z, yaw, s] = values.slice(j, j + 4) as [number, number, number, number]
         items.push([x, 0.05, z, yaw, s, s, s, '#ffffff'])
       }
-      const mat = i ? obj.material : name === 'Tower' ? metal : name === 'Jets' ? spray : paint
+      const mat = i ? obj.material : name === 'Jets' ? spray : paint
       batch(geo, mat, items, name === 'Rose' || name === 'Hedge' ? near : far * 1.2, 0, name !== 'Jets')
       if (name === 'Hedge') {
         const centered=geo.clone()
@@ -281,12 +282,12 @@ export function Park() {
   const { fogFar, renderer, shadows } = useQualitySettings()
   const models = useGLTF(urls, false, true)
   const text = useLoader(FileLoader, root + 'layout.json')
-  const layout = useMemo(() => JSON.parse(text as string) as Layout, [text])
+  const layout = useMemo(() => clubLayout(JSON.parse(text as string) as Layout), [text])
   const posts = useMemo(()=>{
     const list = layout.tree.map(([x,z,kind,r]): Post=>[x,z,kind===2 ? .22 : Math.max(.14,r*.066),3.2])
-    for(const name of ['Lamp','Tower']){
+    for(const name of ['Lamp']){
       const data=layout.models[name] ?? []
-      for(let j=0;j<data.length;j+=4)list.push([data[j]!,data[j+1]!,name==='Lamp'?.14:.95,4])
+      for(let j=0;j<data.length;j+=4)list.push([data[j]!,data[j+1]!,0.14,4])
     }
     return list
   },[layout])

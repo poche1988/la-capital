@@ -6,7 +6,7 @@ Incremental: one subsystem per milestone, each with tests, docs, and the existin
 - Streaming: 250 m OSM chunks, instanced rendering (`Instances`), triplanar PBR materials, quality presets, N8AO. Reuse and extend; do not replace.
 - Player: custom Rapier capsule controller (`player/characterController.ts`, 29 lines, tested), `FollowCamera`, primitive-box `Avatar`.
 - NPCs: `population`, `walkers`, `NpcCrowd`, `RealCrowd`.
-- Handcrafted landmark: El Coloso (`coloso.ts`, `stadiums.ts`, `surround.ts`); excluded from OSM buildings by `stadiumExclusions`, so generation never overwrites it.
+- Handcrafted landmarks: El Coloso (`coloso*.ts`) and the Gigante de Arroyito (`gigante*.ts`); excluded from OSM buildings by `stadiumExclusions`, so generation never overwrites it.
 - Missing: asset pipeline, glTF characters, vehicles, building library, workers, day/night.
 
 ## Licence findings (checked 2026-12 via the GitHub API)
