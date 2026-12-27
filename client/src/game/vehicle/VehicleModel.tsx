@@ -1,18 +1,23 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { DoubleSide, FrontSide, MeshStandardMaterial, type BufferGeometry, type Group, type Side } from 'three'
+import { DoubleSide, FrontSide, MeshStandardMaterial, Vector3, type BufferGeometry, type Group, type Mesh, type Side } from 'three'
 import { GroundShade } from '../StreetKit'
+import type { Human } from '../player/humans'
 import { nightUniform } from '../timeOfDay'
-import { useHero, useHumans } from '../player/humans'
+import { useCastHumans, useHero, useHumans } from '../player/humans'
 import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
 import { useCar } from './cars'
 import { bodyPanels, PANELS } from './damage'
 import { useOffroad } from './offroad'
+import { useMoto } from './motos'
+import { rideAsDriver, rideAsPassenger } from './moto'
+import { driveSeated } from './driving'
+import { doorHandle } from './boardPath'
 import type { CarParts, Ref } from './carParts'
-import { playerCar, type LiveVehicle } from './fleet'
-import type { CarId, VehicleSpec } from './kinds'
+import { boarding, playerCar, type LiveVehicle } from './fleet'
+import type { CarId, MotoId, VehicleSpec } from './kinds'
 
-const GLASS = { color: '#14262f', metalness: 0.35, roughness: 0.06, transparent: true, opacity: 0.72, depthWrite: false } as const
+const GLASS = { color: '#14262f', metalness: 0.35, roughness: 0.06, transparent: true, opacity: 0.5, depthWrite: false } as const
 
 /** `gaps`: the vertex colours darken the panel gaps. */
 function Paint({ paint, side = DoubleSide, gaps = false }: { paint: string; side?: Side; gaps?: boolean }) {
@@ -35,8 +40,13 @@ function Lamps({ front, rear }: { front: BufferGeometry; rear: BufferGeometry })
 }
 
 /** One of the real cars (cars.ts). Everything but the driver's door, which swings on its own. */
-function CarBody({ id, paint }: { id: CarId; paint: string }) {
+function CarBody({ id, paint, live }: { id: CarId; paint: string; live: LiveVehicle | null }) {
   const part = useCar(id)
+  const cabin = useRef<Mesh>(null)
+  // Behind dark glass nobody can tell the interior from further away.
+  useFrame(({ camera }) => {
+    if (cabin.current && live) cabin.current.visible = Math.hypot(live.x - camera.position.x, live.z - camera.position.z) < 28
+  })
   return (
     <>
       <mesh geometry={part.Paint} castShadow receiveShadow>
@@ -49,6 +59,9 @@ function CarBody({ id, paint }: { id: CarId; paint: string }) {
         <meshPhysicalMaterial {...GLASS} />
       </mesh>
       <Lamps front={part.Front} rear={part.Rear} />
+      <mesh ref={cabin} geometry={part.Cabin} receiveShadow>
+        <meshStandardMaterial vertexColors roughness={0.72} metalness={0.05} side={DoubleSide} />
+      </mesh>
     </>
   )
 }
@@ -217,13 +230,18 @@ function Drivers({ spec, live }: { spec: VehicleSpec; live: LiveVehicle | null }
   const shirt = useRef('')
   useFrame(({ camera }, dt) => {
     const who = live?.occupant ?? 'none'
-    if (live) live.seat = seat.current
+    if (live) {
+      live.seat = seat.current
+      live.riders[0] = npc
+    }
     npc.model.visible = !!live && (who === 'npc' || who === 'cop') && Math.hypot(live.x - camera.position.x, live.z - camera.position.z) < 55
     if (npc.model.visible) {
       if (live && shirt.current !== live.driverShirt) {
         shirt.current = live.driverShirt
         npc.dress(live.driverShirt)
       }
+      const near = live && seat.current?.parent && Math.hypot(live.x - camera.position.x, live.z - camera.position.z) < 18
+      if (near) driveSeated(npc, live, seat.current!.parent as Group)
       npc.animate('Driving_Loop', dt)
     }
   })
@@ -233,6 +251,113 @@ function Drivers({ spec, live }: { spec: VehicleSpec; live: LiveVehicle | null }
     </group>
   )
 }
+
+/** Whoever rides the motorbike: somebody from the crowd on their own, or two robbers with their caps on. */
+function Riders({ spec, live }: { spec: VehicleSpec; live: LiveVehicle }) {
+  const m = spec.moto!
+  return (
+    <>
+      <RiderSeat spec={spec} live={live} />
+      {live.gang ? <GangRiders live={live} seat={spec.seat} pillion={m.pillion} /> : <CrowdRider live={live} seat={spec.seat} />}
+    </>
+  )
+}
+
+/** Where the player's own figure is mounted. */
+function RiderSeat({ spec, live }: { spec: VehicleSpec; live: LiveVehicle }) {
+  const seat = useRef<Group>(null)
+  useFrame(() => {
+    live.seat = seat.current
+  })
+  return <group ref={seat} position={spec.seat as [number, number, number]} />
+}
+
+const inView = (live: LiveVehicle, camera: { position: { x: number; z: number } }, range: number): boolean =>
+  live.occupant === 'npc' && Math.hypot(live.x - camera.position.x, live.z - camera.position.z) < range
+
+function CrowdRider({ live, seat }: { live: LiveVehicle; seat: VehicleSpec['seat'] }) {
+  const rider = useHumans(1, true)[0]!
+  useFrame(({ camera }, dt) => {
+    live.riders[0] = rider
+    rider.model.visible = inView(live, camera, 85)
+    if (!rider.model.visible || !live.seat?.parent) return
+    rider.dress(live.driverShirt)
+    rideAsDriver(rider, live, live.seat.parent as Group, dt)
+  })
+  return <primitive object={rider.model} scale={0.91} position={seat as [number, number, number]} />
+}
+
+function GangRiders({ live, seat, pillion }: { live: LiveVehicle; seat: VehicleSpec['seat']; pillion: VehicleSpec['seat'] }) {
+  const [driver, passenger] = useCastHumans('chorro', 2) as [Human, Human]
+  useFrame(({ camera }, dt) => {
+    live.riders[0] = driver
+    live.riders[1] = passenger
+    driver.model.visible = inView(live, camera, 110)
+    passenger.model.visible = driver.model.visible && !!live.gang?.passenger
+    const frame = live.seat?.parent as Group | undefined
+    if (!frame) return
+    if (driver.model.visible) rideAsDriver(driver, live, frame, dt)
+    if (passenger.model.visible) rideAsPassenger(passenger, live, frame, dt)
+  })
+  return (
+    <>
+      <primitive object={driver.model} scale={0.91} position={seat as [number, number, number]} />
+      <primitive object={passenger.model} scale={0.91} position={pillion as [number, number, number]} />
+    </>
+  )
+}
+
+/** A motorbike: everything leans together, and the fork turns about its own raked axis. */
+function MotoModel({ spec, paint, parts, live }: { spec: VehicleSpec; paint: string; parts: CarParts; live: LiveVehicle | null }) {
+  const part = useMoto(spec.kind as MotoId)
+  const m = spec.moto!
+  const [front, , rear] = parts.spin
+  const r = spec.wheelRadius
+  const [hy, hz] = m.head
+  const trim = <meshStandardMaterial vertexColors roughness={0.42} metalness={0.35} side={DoubleSide} />
+  const wheel = (spin: Ref) => (
+    <group ref={spin}>
+      <mesh geometry={part.Wheel} castShadow>
+        <meshStandardMaterial vertexColors roughness={0.5} metalness={0.4} side={DoubleSide} />
+      </mesh>
+    </group>
+  )
+  return (
+    <group ref={parts.body}>
+      <mesh geometry={part.Paint} castShadow receiveShadow>
+        <Paint paint={paint} />
+      </mesh>
+      <mesh geometry={part.Trim} castShadow receiveShadow>
+        {trim}
+      </mesh>
+      <mesh geometry={part.Rear}>
+        <meshStandardMaterial color="#7a0d12" roughness={0.18} emissive="#ff1522" emissiveIntensity={0.55} />
+      </mesh>
+      <group position={[0, hy, hz]} rotation-x={-m.rake}>
+        <group ref={parts.steerFL}>
+          <group rotation-x={m.rake} position={[0, 0, 0]}>
+            <group position={[0, -hy, -hz]}>
+              <mesh geometry={part.ForkPaint} castShadow receiveShadow>
+                <Paint paint={paint} />
+              </mesh>
+              <mesh geometry={part.ForkTrim} castShadow receiveShadow>
+                {trim}
+              </mesh>
+              <mesh geometry={part.Front}>
+                <meshStandardMaterial emissive="#ffedc5" emissiveIntensity={2} />
+              </mesh>
+              <group position={[0, r, spec.axleFront]}>{wheel(front)}</group>
+            </group>
+          </group>
+        </group>
+      </group>
+      <group position={[0, r, spec.axleRear]}>{wheel(rear)}</group>
+      {live && <Riders spec={spec} live={live} />}
+    </group>
+  )
+}
+
+const inner = new Vector3()
 
 /** The chosen character at the wheel of whichever car the player drives: one rig that changes seats. */
 export function PlayerAtWheel() {
@@ -246,6 +371,18 @@ export function PlayerAtWheel() {
     if (self.model.parent !== seat) {
       self.model.scale.setScalar(0.91)
       seat.add(self.model)
+    }
+    if (car!.spec.moto) {
+      car!.riders[0] = self
+      if (seat.parent) rideAsDriver(self, car!, seat.parent as Group, dt)
+      return
+    }
+    if (seat.parent) driveSeated(self, car!, seat.parent as Group)
+    // Left hand on the door while it opens or closes.
+    if (car!.door > 0.04 && !car!.spec.open && seat.parent) {
+      seat.parent.updateWorldMatrix(true, false)
+      inner.set(...doorHandle(car!.spec, car!.door, 0.1)).applyMatrix4(seat.parent.matrixWorld)
+      self.hold('armL', inner, boarding.phase === 'exitOpen' ? Math.min(1, boarding.t / 0.15) : Math.min(1, car!.door * 2))
     }
     self.animate('Driving_Loop', dt)
   })
@@ -262,13 +399,20 @@ export function VehicleModel({ spec, paint, parts, live }: { spec: VehicleSpec; 
   const [fl, fr, rl, rr] = parts.spin
   const r = spec.wheelRadius
   const half = spec.collider.halfExtents
+  if (spec.moto)
+    return (
+      <group>
+        <GroundShade width={half[0] * 3} length={half[2] * 2.4} height={0.034} />
+        <MotoModel spec={spec} paint={paint} parts={parts} live={live} />
+      </group>
+    )
   const id = spec.body === 'car' ? (spec.kind as CarId) : null
   const wheel = (spin: Ref, right: boolean) => (id ? <CarWheel id={id} spin={spin} flip={right} /> : <OffroadWheel spin={spin} flip={right} />)
   return (
     <group>
       <GroundShade width={half[0] * 3.6} length={half[2] * 2.9} height={0.034} />
       <group ref={parts.body}>
-        {id ? <CarBody id={id} paint={paint} /> : <OffroadBody paint={paint} open={!!spec.open} />}
+        {id ? <CarBody id={id} paint={paint} live={live} /> : <OffroadBody paint={paint} open={!!spec.open} />}
         {id ? <CarDoor id={id} spec={spec} paint={paint} live={live} /> : !spec.open && <Door spec={spec} paint={paint} live={live} />}
         <Drivers spec={spec} live={live} />
         {spec.kind === 'police' && spec.roof && <LightBar live={live} roof={spec.roof} />}

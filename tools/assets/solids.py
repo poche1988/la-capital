@@ -7,13 +7,15 @@ from mathutils import Matrix, Vector
 
 BLACK = (0.02, 0.02, 0.022)
 groups = {}
+# Steps of a rounded edge when the caller does not say.
+SEGMENTS = 2
 
 
-def put(mesh, bm, colour=BLACK, bevel=0.0, segments=2):
+def put(mesh, bm, colour=BLACK, bevel=0.0, segments=None):
     bm.normal_update()
     if bevel:
         edges = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > radians(28)]
-        bmesh.ops.bevel(bm, geom=edges, offset=bevel, segments=segments, profile=0.6, affect='EDGES', clamp_overlap=True)
+        bmesh.ops.bevel(bm, geom=edges, offset=bevel, segments=segments or SEGMENTS, profile=0.6, affect='EDGES', clamp_overlap=True)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     me = bpy.data.meshes.new('part')
     bm.to_mesh(me)

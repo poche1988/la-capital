@@ -398,6 +398,14 @@ canvas {
   text-decoration: none;
   pointer-events: auto;
 }
+.touch-camera {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .touch-handbrake {
   width: 76px;
   height: 76px;

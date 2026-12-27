@@ -15,6 +15,9 @@ Players pick a character on the start screen (`ui/HeroSelect.tsx`) while the cit
 ### Aiming
 `Human.animate(name, dt, rate, restart, upper)` plays one clip on the legs and another on the chest and arms (the clips are cut in two by bone name). `Human.aim(yaw, pitch)` then bends two vertebrae, so the player walks sideways or backwards while the revolver follows the camera. The gun hangs from the right hand; its grip is solved once from the aiming pose. Hidden rigs skip their matrix updates, and the seated player is one rig that changes seats instead of one per vehicle.
 
+### Ragdolls and getting up
+`Human.rise` and `rising` blend from the way the body lies to a crouch and then to standing. The packed clips have no track for bones that never move (`DEF-spine.001`), so `Human.straighten` returns every bone to its modelled pose after a ragdoll; without it the figure stays bent. `Human.mimic` copies the pose of another figure when somebody leaves a vehicle.
+
 ## Current (milestone M3a: procedural animation)
 - `client/src/game/player/locomotion.ts`: pure state machine (idle / walk / jog / sprint / air / landing). Speed keyframes are interpolated, the stride phase advances with distance (no foot sliding), hips drop with leg flexion so the stance foot stays planted, landing squash scales with fall speed. Fully unit-tested (`locomotion.test.ts`).
 - `avatarParts.ts` (`applyPose`): writes the pose onto the joints (hips/body, torso twist, head counter-twist, thighs, knees, shoulders, elbows).

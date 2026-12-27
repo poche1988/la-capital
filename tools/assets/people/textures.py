@@ -187,6 +187,14 @@ def paint_shirt(c, body, out, size=1024):
         lane = np.where(sleeve, turn, x / 0.106 + 0.25)
         rgb = np.where(((lane % 1) < 0.5)[..., None], pick('yellow'), pick('blue'))
         rgb = np.where((collar | cuff)[..., None], pick('blue'), rgb)
+    elif c['shirt'] == 'sport':
+        # White sports shirt: dark collar and cuffs, a band over the shoulders and coloured side panels.
+        navy, white = np.array((0.02, 0.035, 0.1)), np.array((0.82, 0.83, 0.84))
+        rgb = np.zeros((size, size, 3)) + white
+        yoke = (z > neck[2] - 0.088 - 0.25 * np.abs(x)) & (z < neck[2] - 0.07 - 0.25 * np.abs(x))
+        rgb = np.where((yoke & ~sleeve)[..., None], navy, rgb)
+        flank = ~sleeve & (np.abs(m[..., 3]) > 0.9)
+        rgb = np.where((collar | cuff | flank)[..., None], navy, rgb)
     elif c['shirt'] == 'uniform':
         # Navy shirt under a black ballistic vest with straps, pockets and a badge.
         navy, black = np.array((0.012, 0.022, 0.065)), np.array((0.012, 0.012, 0.014))
@@ -235,7 +243,15 @@ def paint_legs(c, out, size=1024):
     folder = SYS / 'clothes/male_casualsuit06'
     normal = load(folder / 'male_casualsuit06_normal.png', size)[..., :3]
     ao = (load(folder / 'male_casualsuit06_ao.png', size)[..., :3] @ LUM)[..., None]
-    if c['shorts'] is None:
+    if c.get('jogging'):
+        # Tracksuit trousers with a white line down the outside of each leg.
+        g = Garment(Body(c['shape']), 'clothes/male_casualsuit06')
+        m, _ = raster(g.uv, g.faces, np.concatenate([g.co, normals(g.co, g.faces)], 1), size)
+        weave = 0.92 + 0.14 * ink.fbm(size, size, 200, 4, 2)[..., None]
+        line = np.sign(m[..., 0]) * m[..., 3] > 0.94
+        rgb = np.where(line[..., None], 0.72, np.array(c['jogging'])) * weave * (0.5 + 0.5 * ao)
+        rgb = np.clip(rgb, 0, 1) ** (1 / 2.2)
+    elif c['shorts'] is None:
         rgb = load(folder / 'male_casualsuit06_diffuse.png', size)[..., :3] * [0.5, 0.52, 0.6]
         if c.get('jeans'):
             rgb = (rgb @ LUM)[..., None] * np.array(c['jeans']) * 1.9
@@ -280,7 +296,7 @@ def main(name):
         paint_hair(c, out)
     shoes = load(SYS / 'clothes/shoes02/shoes02_diffuse.png', 512)[..., :3]
     grey = np.clip((shoes @ LUM)[..., None] * 1.1, 0, 1) ** 0.75
-    save(out / 'shoes.jpg', grey * (0.45 if c.get('small') else 1.25) * np.array([1, 0.99, 0.96]), quality=88)
+    save(out / 'shoes.jpg', grey * c.get('shoes', 0.45 if c.get('small') else 1.25) * np.array([1, 0.99, 0.96]), quality=88)
     save(out / 'eyes.jpg', load(next((SYS / 'eyes/materials').glob(c['eyes'] + '_eye.png')), 256)[..., :3], quality=92)
     brow = load(SYS / 'eyebrows/eyebrow001/eyebrow001.png', 256)
     save(out / 'brows.png', np.concatenate([np.zeros((256, 256, 3)) + np.array(c['brows']), brow[..., 3:]], 2), optimize=True)

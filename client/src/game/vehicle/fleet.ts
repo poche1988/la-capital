@@ -1,5 +1,6 @@
 import { newDamage } from './damage'
-import type { Group } from 'three'
+import { Vector3, type Group } from 'three'
+import type { Human, LimbName } from '../player/humans'
 import { create } from 'zustand'
 import { createCar, type CarState } from './dynamics'
 import { VEHICLES, type VehicleKind, type VehicleSpec } from './kinds'
@@ -20,6 +21,7 @@ export interface FleetEntry {
   readonly z: number
   readonly yaw: number
   readonly role: Role
+  readonly gang?: boolean
   /** Traffic: the street it drives along. */
   readonly route?: { readonly points: readonly number[]; readonly start: number; readonly lane: number; readonly speed: number }
 }
@@ -55,6 +57,28 @@ export interface LiveVehicle {
   deployed: boolean
   /** Scene group at the driver's hips, once mounted. */
   seat: Group | null
+  /** The figures riding in it (driver first; a motorbike can carry a passenger), once mounted. */
+  readonly riders: Human[]
+  /** Motorbikes: on its side as a free body after a crash; `fall` asks for it, with the velocity it falls at. */
+  down: boolean
+  fall: { readonly vx: number; readonly vy: number; readonly vz: number; readonly spin: number } | null
+  /** Motorbikes: somebody is standing it up again (0 lying … 1 upright). */
+  lift: number
+  /** Two armed robbers on a motorbike (gang.ts). */
+  gang: Gang | null
+}
+
+export interface Gang {
+  passenger: boolean
+  /** Seconds until they start something, shots left, until the next one, and since the last. */
+  calm: number
+  shots: number
+  shootIn: number
+  recoil: number
+  /** Heading of the gun against the bike, and pitch. */
+  aimYaw: number
+  aimPitch: number
+  fleeing: boolean
 }
 
 let nextId = 1
@@ -113,6 +137,11 @@ export function createLive(e: FleetEntry, roll = Math.random()): LiveVehicle {
     reversing: 0,
     deployed: false,
     seat: null,
+    riders: [],
+    down: false,
+    fall: null,
+    lift: 1,
+    gang: e.gang ? { passenger: true, calm: 1.5, shots: 0, shootIn: 0, recoil: 9, aimYaw: 0, aimPitch: 0, fleeing: false } : null,
   }
 }
 
@@ -122,10 +151,44 @@ export function playerCar(): LiveVehicle | null {
 
 /**
  * Getting in and out, step by step (car frame, driver's door on +x):
- * approach (walk to the door) → open → pull (a driver is yanked out) → enter (sit in) → close → driving;
- * leaving: exitOpen → exit (climb out) → exitClose → none.
+ * approach (walk round the car to the handle) → open → step (into the doorway) → pull (the driver is dragged out by
+ * the arm and thrown on the street) → sit (on the edge of the seat) → swing (legs in) → close → driving;
+ * leaving: exitOpen → swingOut → stand → leave → none. Motorbikes: approach → lift (if it is lying) → pull → mount →
+ * driving, and dismount.
  */
-export type BoardPhase = 'none' | 'approach' | 'open' | 'pull' | 'enter' | 'close' | 'driving' | 'exitOpen' | 'exit' | 'exitClose'
+export type BoardPhase =
+  | 'none'
+  | 'approach'
+  | 'open'
+  | 'step'
+  | 'pull'
+  | 'sit'
+  | 'swing'
+  | 'close'
+  | 'lift'
+  | 'mount'
+  | 'driving'
+  | 'exitOpen'
+  | 'swingOut'
+  | 'stand'
+  | 'leave'
+  | 'dismount'
+
+interface Hold {
+  readonly at: Vector3
+  weight: number
+}
+const newHolds = (): Record<LimbName, Hold> => ({
+  armL: { at: new Vector3(), weight: 0 },
+  armR: { at: new Vector3(), weight: 0 },
+  legL: { at: new Vector3(), weight: 0 },
+  legR: { at: new Vector3(), weight: 0 },
+})
+
+/** Passes the hands and feet of a sequence on to a figure. */
+export function applyHolds(human: Human, holds: Readonly<Record<LimbName, Hold>>): void {
+  for (const name of ['armL', 'armR', 'legL', 'legR'] as const) if (holds[name].weight > 0) human.hold(name, holds[name].at, holds[name].weight)
+}
 
 export const boarding = {
   phase: 'none' as BoardPhase,
@@ -136,12 +199,16 @@ export const boarding = {
   y: 0,
   z: 0,
   facing: 0,
-  /** Clip the avatar plays during the sequence (null: idle/walk by speed). */
+  /** Clip the avatar plays during the sequence (null: idle/walk by speed), and how far the back leans forward. */
   clip: null as string | null,
   clipRate: 1,
   restart: false,
+  lean: 0,
+  holds: newHolds(),
   /** Avatar visible on foot (false while seated: the car shows the seated figure). */
   onFoot: true,
+  /** The driver being dragged out; StreetFights moves one of its figures along. */
+  victim: { active: false, x: 0, y: 0, z: 0, yaw: 0, clip: 'Driving_Loop', rate: 1, holds: newHolds(), throw: null as { x: number; y: number; z: number } | null },
 }
 
 /** True while the sequence owns the player (no walking, punching or camera-relative input). */

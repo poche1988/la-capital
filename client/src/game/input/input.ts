@@ -1,5 +1,6 @@
 import { gun } from '../combat/gun'
 import { useCast } from '../player/cast'
+import { drive } from '../vehicle/vehicleStore'
 
 /** Mutable input/camera state read every frame. Deliberately outside React state to avoid re-renders. */
 export const input = {
@@ -28,6 +29,8 @@ export const cameraRig = {
   yaw: 0,
   pitch: 0.35,
   distance: 6,
+  /** Seen from high above while driving, like the old top-down games. */
+  aerial: false,
   /** performance.now() of the last manual camera input; the chase camera only recentres after a pause. */
   lastLook: 0,
 }
@@ -50,6 +53,11 @@ export function lookBy(dx: number, dy: number, sensitivity: number): void {
   cameraRig.yaw -= dx * sensitivity
   cameraRig.pitch = clamp(cameraRig.pitch + dy * sensitivity, gun.aiming ? AIM_MIN_PITCH : MIN_PITCH, MAX_PITCH)
   cameraRig.lastLook = performance.now()
+}
+
+/** Street view or bird's-eye view while driving; remembered for the next car. */
+export function toggleAerial(): void {
+  if (drive.driving) cameraRig.aerial = !cameraRig.aerial
 }
 
 export interface MoveAxes {
@@ -139,6 +147,7 @@ export function attachInput(canvas: HTMLElement): () => void {
     if (e.code === 'Space' && !e.repeat) input.jumpQueued = true
     if (e.code === 'KeyE' && !e.repeat) input.interactQueued = true
     if (e.code === 'KeyF' && !e.repeat) input.punchQueued = true
+    if (e.code === 'KeyV' && !e.repeat) toggleAerial()
     if (e.code === 'KeyQ' && !e.repeat) input.weaponQueued = true
     if (e.code === 'KeyR' && !e.repeat) input.reloadQueued = true
     if (e.code === 'KeyC' && !e.repeat) useCast.getState().toggleShirt()

@@ -1,4 +1,4 @@
-"""The playable characters, the street thug and the police officer. Add an entry here, then see docs/CHARACTER_SYSTEM.md."""
+"""The playable characters, the street thug, the police officer and the robbers on motorbikes. Add an entry here, then see docs/CHARACTER_SYSTEM.md."""
 
 M = 'macrodetails/'
 U = M + 'universal-male-young-'
@@ -59,5 +59,15 @@ CAST = {
         hair=None, brows=(0.06, 0.045, 0.035), scalp=(0.1, 0.08, 0.065),
         beard=dict(ink=0.3, moustache=1, colour=(0.12, 0.1, 0.09), grey=0), ink=[],
         shirt='uniform', shorts=None, jeans=(0.1, 0.13, 0.24), cap=(0.012, 0.02, 0.055), small=True,
+    ),
+    # Thirty-something, in the usual outfit: peaked cap, sports shirt, tracksuit trousers and white trainers. No brands.
+    'chorro': dict(
+        shape=body(0.25, -0.55, head__head_oval=0.5, head__head_fat_decr=0.7, chin__chin_width_decr=0.4, chin__chin_prominent_incr=0.3,
+                   nose__nose_scale_vert_incr=0.45, nose__nose_width1_decr=0.2, mouth__mouth_angles_down=0.3, ears__l_ear_wing_incr=0.4, ears__r_ear_wing_incr=0.4),
+        skin='middleage_caucasian_male', tone=(0.72, 0.58, 0.47), eyes='brown',
+        hair=None, brows=(0.045, 0.035, 0.03), scalp=(0.09, 0.075, 0.065),
+        beard=dict(ink=0.55, moustache=1.3, colour=(0.09, 0.07, 0.06), grey=0),
+        ink=[('left_arm', 'wave_sleeve', 1.93)],
+        shirt='sport', shorts=None, jogging=(0.012, 0.014, 0.022), shoes=1.2, cap=(0.8, 0.8, 0.79), visor='long', necklace=True, small=True,
     ),
 }

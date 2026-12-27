@@ -84,18 +84,58 @@ export function PlayerController({ spawn }: Props) {
 
     const dt = Math.min(delta, 0.05)
     const m = motion.current
+    const groundUnder = (x: number, z: number): number => {
+      const hit = world.castRay(new rapier.Ray({ x, y: 1.6, z }, { x: 0, y: -1, z: 0 }), 4, true, rapier.QueryFilterFlags.EXCLUDE_DYNAMIC | rapier.QueryFilterFlags.EXCLUDE_KINEMATIC)
+      return hit ? 1.6 - hit.timeOfImpact : 0
+    }
+
+    const wakeUp = (): void => {
+      body.setTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] }, true)
+      body.setNextKinematicTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] })
+      Object.assign(combat.player, { downT: -1, health: PLAYER_MAX_HEALTH, hurtT: 99, fall: null })
+      m.vx = m.vy = m.vz = 0
+    }
 
     if (drive.exitTo) {
       const e = drive.exitTo
       drive.exitTo = null
-      body.setTranslation({ x: e.x, y: e.y, z: e.z }, true)
-      body.setNextKinematicTranslation({ x: e.x, y: e.y, z: e.z })
+      const y = e.y + FEET_OFFSET + 0.03
+      body.setTranslation({ x: e.x, y, z: e.z }, true)
+      body.setNextKinematicTranslation({ x: e.x, y, z: e.z })
       m.vx = m.vy = m.vz = 0
     }
-    if (boarding.phase !== 'none') stepPlayerGun(dt, camera, false)
+    const fallen = combat.player.fall
+    // In or on a vehicle, or tumbling, the capsule must not get in the way of anything.
+    const solid = boarding.phase === 'none' && !fallen
+    if (collider.isEnabled() !== solid) collider.setEnabled(solid)
+    if (!solid) stepPlayerGun(dt, camera, false)
+    if (fallen) {
+      // Off a motorbike: the ragdoll moves the figure (Avatar.tsx); the body waits where it will get up.
+      const at = fallen.stand
+      if (at) {
+        const y = groundUnder(at.x, at.z) + FEET_OFFSET + 0.02
+        body.setTranslation({ x: at.x, y, z: at.z }, true)
+        body.setNextKinematicTranslation({ x: at.x, y, z: at.z })
+        m.facing = at.yaw
+        playerRig.position.x += (at.x - playerRig.position.x) * (1 - Math.exp(-5 * dt))
+        playerRig.position.z += (at.z - playerRig.position.z) * (1 - Math.exp(-5 * dt))
+        playerRig.position.y += (y - FEET_OFFSET - playerRig.position.y) * (1 - Math.exp(-5 * dt))
+      }
+      m.vx = m.vy = m.vz = 0
+      combat.player.facing = m.facing
+      input.punchQueued = input.jumpQueued = false
+      applyPose(parts, computePose(locomotion.current), m.facing)
+      if (parts.root.current) parts.root.current.visible = true
+      const P = combat.player
+      if (P.downT >= 0) {
+        P.downT += dt
+        if (P.downT > KNOCKOUT_TIME) wakeUp()
+      }
+      return
+    }
     if (boarding.phase === 'driving') {
-      // Parked high above the car so the car's own collision query ignores the player; the car drives playerRig
-      // and shows the player seated at the wheel.
+      // The car drives playerRig and shows the player at the wheel. The body waits high above it: the car's own
+      // collision query would run into it, even with its collider off. Getting out brings it back before it shows.
       const c = drive.car
       body.setNextKinematicTranslation({ x: c.x, y: c.y + 60, z: c.z })
       if (parts.root.current) parts.root.current.visible = false
@@ -110,9 +150,10 @@ export function PlayerController({ spawn }: Props) {
       m.facing = boarding.facing
       combat.player.facing = m.facing
       input.punchQueued = input.jumpQueued = false
-      updateLocomotion(locomotion.current, { speed: boarding.clip === 'Walk_Loop' ? 3.4 : 0, grounded: true, vy: 0 }, dt)
+      updateLocomotion(locomotion.current, { speed: 0, grounded: true, vy: 0 }, dt)
       applyPose(parts, computePose(locomotion.current), m.facing)
-      parts.root.current?.getWorldPosition(playerRig.position)
+      // The camera follows the feet; while seated the car takes over (Vehicle.tsx).
+      if (boarding.onFoot) playerRig.position.set(boarding.x, boarding.y, boarding.z)
       return
     }
     if (parts.root.current) parts.root.current.visible = true
@@ -122,12 +163,7 @@ export function PlayerController({ spawn }: Props) {
       // Knocked out: lie still, then wake up at the spawn point with full health.
       P.downT += dt
       input.punchQueued = input.jumpQueued = false
-      if (P.downT > KNOCKOUT_TIME) {
-        body.setTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] }, true)
-        body.setNextKinematicTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] })
-        Object.assign(P, { downT: -1, health: PLAYER_MAX_HEALTH, hurtT: 99 })
-        m.vx = m.vy = m.vz = 0
-      }
+      if (P.downT > KNOCKOUT_TIME) wakeUp()
     }
     const down = P.downT >= 0
     const aiming = stepPlayerGun(dt, camera, !down)

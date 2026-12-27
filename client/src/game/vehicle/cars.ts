@@ -9,7 +9,7 @@ import type { CarId } from './kinds'
 const url = import.meta.env.BASE_URL + 'models/cars.glb'
 useGLTF.preload(url, false, true)
 
-export const CAR_PARTS = ['Paint', 'Trim', 'Glass', 'Front', 'Rear', 'DoorPaint', 'DoorTrim', 'DoorGlass', 'Wheel'] as const
+export const CAR_PARTS = ['Paint', 'Trim', 'Glass', 'Front', 'Rear', 'DoorPaint', 'DoorTrim', 'DoorGlass', 'Wheel', 'Cabin'] as const
 export type CarGeometry = Readonly<Record<(typeof CAR_PARTS)[number], BufferGeometry>>
 const known = new WeakMap<Object3D, Map<CarId, CarGeometry>>()
 
@@ -19,7 +19,8 @@ function floats(from: BufferAttribute | InterleavedBufferAttribute): BufferAttri
   return new BufferAttribute(out, 3)
 }
 
-function plain(mesh: Mesh): BufferGeometry {
+/** A packed mesh as plain floats in the frame of the vehicle. */
+export function plain(mesh: Mesh): BufferGeometry {
   const g = new BufferGeometry()
   const source = mesh.geometry as BufferGeometry
   g.setAttribute('position', floats(source.getAttribute('position')))

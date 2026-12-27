@@ -1,5 +1,5 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
-import { input, lookBy, stickFromOffset, tapKey } from '../game/input/input'
+import { input, lookBy, stickFromOffset, tapKey, toggleAerial } from '../game/input/input'
 import { useGunHud } from '../game/combat/gun'
 import { useCast } from '../game/player/cast'
 import { useVehicleHud } from '../game/vehicle/vehicleStore'
@@ -144,6 +144,11 @@ export function TouchControls() {
         {(nearCar || driving) && (
           <button type="button" className="touch-btn touch-action" onPointerDown={() => (input.interactQueued = true)}>
             {driving ? 'Bajar' : 'Subir'}
+          </button>
+        )}
+        {driving && (
+          <button type="button" className="touch-btn touch-camera" aria-label="Cambiar entre la cámara aérea y la de la calle" onPointerDown={toggleAerial}>
+            Cámara
           </button>
         )}
         {driving && (

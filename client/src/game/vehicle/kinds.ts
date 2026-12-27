@@ -1,4 +1,6 @@
 import carSpecs from './carSpecs.json'
+import motoSpecs from './motoSpecs.json'
+import { boardingSpots } from './boardPath'
 import { COMPACT_CAR, type CarConfig } from './dynamics'
 
 /**
@@ -8,7 +10,8 @@ import { COMPACT_CAR, type CarConfig } from './dynamics'
  * Car frame: origin on the ground under the centre, nose towards +z, driver's side (Argentina drives on the right) +x.
  */
 export type CarId = keyof typeof carSpecs
-export type VehicleKind = CarId | 'jeep' | 'baqueano'
+export type MotoId = keyof typeof motoSpecs
+export type VehicleKind = CarId | MotoId | 'jeep' | 'baqueano'
 
 export interface DoorSpec {
   /** z of the front (hinge) edge, door length, and bottom/top heights. */
@@ -20,10 +23,23 @@ export interface DoorSpec {
   readonly side: number
 }
 
+export interface MotoSpec {
+  readonly grip: readonly [number, number, number]
+  readonly peg: readonly [number, number, number]
+  /** Like `seat`, for the passenger. */
+  readonly pillion: readonly [number, number, number]
+  readonly pillionPeg: readonly [number, number, number]
+  /** Steering head (y, z) and the rake of the fork (rad). */
+  readonly head: readonly [number, number]
+  readonly rake: number
+}
+
 export interface VehicleSpec {
   readonly kind: VehicleKind
   readonly label: string
-  readonly body: 'car' | 'offroad'
+  readonly body: 'car' | 'offroad' | 'moto'
+  /** Motorbikes: grips and pegs (left side), the passenger's place, and the steering axis. */
+  readonly moto?: MotoSpec
   /** No doors and no roof: getting in needs no door, and people show from outside. */
   readonly open?: boolean
   /** Rapier cuboid; its bottom sits 3 cm below the wheel soles. */
@@ -34,8 +50,12 @@ export interface VehicleSpec {
   readonly track: number
   readonly config: CarConfig
   readonly door: DoorSpec
-  /** Driver's hips when seated (car frame). */
+  /** Root of the driver's figure when seated (car frame); the hips are HIPS_BACK behind it. */
   readonly seat: readonly [number, number, number]
+  /** Height of the driver's ankles: under a low roof the figure sinks into the seat, the feet stay on the floor. */
+  readonly feet: number
+  /** Centre of the steering wheel. */
+  readonly steering?: readonly [number, number, number]
   readonly paints: readonly string[]
   /** Headlamp height and front face z. */
   readonly lampY: number
@@ -56,10 +76,15 @@ interface Drive {
 const PICKUP: Drive = { maxSpeed: 26, accel: 7.4, brake: 14, lateralGrip: 26 }
 const SUV: Drive = { maxSpeed: 26, accel: 7.6, brake: 15, lateralGrip: 28 }
 
+/** Top of the head and ankles above the root of a seated figure. */
+const HEAD_TOP = 1.3
+const ANKLE = 0.09
+
 /** Sizes, axles, seats and doors come with the model: carSpecs.json is written by tools/assets/cars.py. */
 function car(kind: CarId, drive: Drive = {}, paints: readonly string[] = PAINTS): VehicleSpec {
   const c = carSpecs[kind]
   const [w, h, l] = c.size as [number, number, number]
+  const [sx, sy, sz] = c.seat as [number, number, number]
   return {
     kind,
     label: c.label,
@@ -72,7 +97,9 @@ function car(kind: CarId, drive: Drive = {}, paints: readonly string[] = PAINTS)
     track: c.track,
     config: { ...COMPACT_CAR, wheelBase: c.wheelBase, wheelRadius: c.wheelRadius, ...drive },
     door: c.door,
-    seat: c.seat as [number, number, number],
+    seat: [sx, Math.min(sy, c.headroom - HEAD_TOP), sz],
+    feet: sy + ANKLE,
+    steering: c.steering as [number, number, number],
     paints,
     lampY: c.lampY,
     nose: l,
@@ -93,10 +120,36 @@ const offroad = (kind: VehicleKind, open: boolean, paints: readonly string[]): V
   config: { ...COMPACT_CAR, maxSpeed: 25, accel: 8, brake: 15, lateralGrip: 27, wheelBase: 2.94, wheelRadius: 0.44 },
   door: { front: 0.56, length: 0.9, bottom: 0.79, top: 1.8, side: 0.8 },
   seat: [0.38, 0.5, -0.1],
+  feet: 0.5 + ANKLE,
+  steering: [0.38, 1.2, 0.15],
   paints,
   lampY: 0.97,
   nose: 2.24,
 })
+
+/** Motorbikes (tools/assets/moto.py): quick off the line, nimble and grippy, and they lean. */
+function moto(kind: MotoId, drive: Drive, paints: readonly string[]): VehicleSpec {
+  const c = motoSpecs[kind]
+  type P3 = [number, number, number]
+  return {
+    kind,
+    label: c.label,
+    body: 'moto',
+    moto: { grip: c.grip as P3, peg: c.peg as P3, pillion: c.pillion as P3, pillionPeg: c.pillionPeg as P3, head: c.head as [number, number], rake: c.rake },
+    collider: { halfExtents: [0.3, 0.52, c.length / 2], centreY: 0.49 },
+    wheelRadius: c.wheelRadius,
+    axleFront: c.axleFront,
+    axleRear: c.axleRear,
+    track: 0,
+    config: { ...COMPACT_CAR, maxReverse: 2, brake: 13, rolling: 1, maxSteer: 0.62, lateralGrip: 26, wheelBase: c.axleFront - c.axleRear, wheelRadius: c.wheelRadius, leans: true, ...drive },
+    door: { front: 0.4, length: 0.8, bottom: 0.1, top: 1, side: 0.3 },
+    seat: c.seat as P3,
+    feet: c.peg[1]! + ANKLE,
+    paints,
+    lampY: c.lampY,
+    nose: c.length / 2,
+  }
+}
 
 export const VEHICLES: Readonly<Record<VehicleKind, VehicleSpec>> = {
   c3: car('c3'),
@@ -121,6 +174,8 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleSpec>> = {
   taxi: car('taxi', { accel: 7.8 }, ['#111214']),
   police: car('police', { maxSpeed: 31, accel: 10, lateralGrip: 34 }, ['#eef0f2']),
   jeep: offroad('jeep', false, ['#55613f', '#2d3a2a', '#8c7a55', '#a63a2b', '#e2ddd0', '#353e4a', '#998470', '#e2a641', '#536678', '#353836']),
+  moto110: moto('moto110', { maxSpeed: 23, accel: 8.6 }, ['#1d4f9c', '#b3232a', '#121316', '#eceeee', '#7d8287', '#1f6b4a']),
+  moto150: moto('moto150', { maxSpeed: 28, accel: 10.5 }, ['#b3232a', '#121316', '#1f3f73', '#33373c', '#d98e1f']),
   baqueano: offroad('baqueano', true, ['#a80f12']),
 }
 
@@ -147,6 +202,8 @@ export const TRAFFIC: readonly (readonly [VehicleKind, number])[] = [
   ['a3', 2],
   ['bj30', 2],
   ['jeep', 1],
+  ['moto110', 13],
+  ['moto150', 7],
 ]
 const TOTAL = TRAFFIC.reduce((sum, [, weight]) => sum + weight, 0)
 
@@ -163,9 +220,9 @@ export function pickPaint(spec: VehicleSpec, roll: number): string {
   return spec.paints[Math.min(spec.paints.length - 1, Math.floor(roll * spec.paints.length))]!
 }
 
-/** Where to stand to open the driver's door (car frame): beside the door, just behind its rear edge. */
-export function doorStand(spec: VehicleSpec): [number, number] {
-  return [spec.door.side + 0.55, spec.door.front - spec.door.length * 0.75]
+/** Where to stand to open the driver's door or to get on a motorbike (car frame). */
+export function doorStand(spec: VehicleSpec): readonly [number, number] {
+  return boardingSpots(spec).handle
 }
 
 /** Car-frame point to world (yaw about +y; forward = (sin yaw, cos yaw), +x = (cos yaw, −sin yaw)). */

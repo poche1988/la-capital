@@ -135,8 +135,10 @@ export function Soundscape() {
     const speed = Math.abs(drive.car.speed)
     const throttle = drive.driving ? Math.max(0, Math.abs(readAxes(input.keys).z)) : 0
     const note = engineNote(speed, throttle)
-    l.engineA.frequency.setTargetAtTime(note.hz, t, 0.05)
-    l.engineB.frequency.setTargetAtTime(note.hz / 2, t, 0.05)
+    // One small cylinder sings higher than a car.
+    const pitch = fleet.live.get(fleet.playerCarId ?? -1)?.spec.moto ? 1.5 : 1
+    l.engineA.frequency.setTargetAtTime(note.hz * pitch, t, 0.05)
+    l.engineB.frequency.setTargetAtTime((note.hz * pitch) / 2, t, 0.05)
     l.engineFilter.frequency.setTargetAtTime(note.cutoff, t, 0.08)
     l.engineGain.gain.setTargetAtTime(drive.driving ? note.gain : 0, t, 0.12)
 

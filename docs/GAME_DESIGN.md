@@ -28,6 +28,17 @@ The two factions are *inspired by* Rosario's football rivalry (Newell's Old Boys
 - Weights in `vehicle/kinds.ts` (`TRAFFIC`) follow the street: taxis and Gol most often; A3, Commander, BJ30 and the closed 4x4 rarely. White, silver and grey are the most common colours.
 - Differences are small and arcade-like: the A3 and the Amarok V6 are the quickest, the Kangoo the slowest, pickups slide sooner.
 
+## Motorbikes and motochorros (2026-12-27)
+- Two motorbikes, a 110 cc underbone and a 150 cc naked, ride in traffic. E takes one: the player pulls the rider off, swings a leg over and rides. The bike leans into turns and the left foot goes down when it stops.
+- Running into something solid at more than 6 m/s, or being hit by a car at more than 2.2 m/s, brings the bike down. Riders come off as ragdolls with the speed they had, and the bike falls on its side and slides as a free body. Damage grows with speed; the player gets up after 1.3 to 3.4 s. E stands the bike up again.
+- Motochorros ride in pairs, always in a cap, sports shirt and track pants. One pair at a time: the first about 40 s into the game, then every 75 s at the soonest. Within 24 m they slow down, the passenger fires 3 to 5 shots and they flee. They answer at once when shot at.
+- Shooting the driver takes the bike down with both. Shooting the passenger leaves the driver, who runs. Whoever survives gets up, draws a gun and fights on foot.
+- Rules and numbers: `vehicle/gang.ts`, `vehicle/moto.ts` (tested).
+
+## Getting in and out, and the aerial camera (2026-12-27)
+- The player walks round the car, never through it, opens the driver's door by its handle, grabs the driver by the arm, throws them to the ground, sits and pulls the door shut. Getting out is the reverse.
+- V (or **Cámara** on touch) switches to a view from above while driving, higher at speed and looking ahead of the car. It returns to normal on foot.
+
 ## Fights and run-overs (2026-12-24)
 - The player punches (F, left click with the mouse captured, or 👊 on touch). Jab and cross alternate; the cross hits harder. Punches turn towards and step into the nearest pedestrian ahead (or anyone within 1.8 m), so fights work on a phone.
 - Pedestrians have 34 health (about three punches). A hit pedestrian flinches, then fights back or runs: fans fight back 80% of the time, citizens 40%. Fans of the victim's club within 10 m join in (at most three on the player); some bystanders run.

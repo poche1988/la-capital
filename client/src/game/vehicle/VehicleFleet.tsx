@@ -1,4 +1,5 @@
 import { useFrame } from '@react-three/fiber'
+import { useRapier } from '@react-three/rapier'
 import { useEffect, useMemo, useRef } from 'react'
 import { Object3D, type PointLight, type SpotLight } from 'three'
 import { consumeInteract } from '../input/input'
@@ -11,9 +12,10 @@ import type { WorldIndex } from '../realWorld/types'
 import { clearWanted, coolDown, starsFor, unitsFor, wanted } from '../police/wanted'
 import { patrolControls } from '../police/patrol'
 import { boarding, COP_SHIRT, fleet, useFleet, type LiveVehicle } from './fleet'
-import { interact, forceOut, nearestEnterable, stepBoarding } from './boardingLogic'
+import { interact, forceOut, nearestEnterable, stepBoarding, type Probe } from './boardingLogic'
 import { pickPaint, pickTrafficKind, toWorld, VEHICLES } from './kinds'
-import { buildPath, laneOffset, sampleAt } from './pathFollow'
+import { PROWL } from './gang'
+import { buildPath, laneOffset, roadPose, sampleAt } from './pathFollow'
 import { useVehicleHud, drive } from './vehicleStore'
 import { Vehicle } from './Vehicle'
 import { PlayerAtWheel } from './VehicleModel'
@@ -26,6 +28,9 @@ const SPAWN_MAX = 120
 const POLICE_GONE = 260
 /** Seconds stopped beside a patrol car before the player is arrested in their car. */
 const BUST_TIME = 2.5
+/** Seconds before the first pair of robbers on a motorbike shows up, and between one pair and the next. */
+const GANG_FIRST = 40
+const GANG_EVERY = 75
 
 /** Nearest point on a road to (x, z) and the heading of the street there. */
 function placeOnRoad(road: RoadSpot, x: number, z: number, lane: number): { x: number; z: number; yaw: number; distance: number } {
@@ -120,7 +125,7 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
   const trafficLimit = fogFar <= 160 ? 12 : fogFar <= 200 ? 20 : 28
   const entries = useFleet((s) => s.entries)
   const pending = useRef(false)
-  const clock = useRef({ traffic: 0, police: 0, bust: 0 })
+  const clock = useRef({ traffic: 0, police: 0, bust: 0, gang: GANG_EVERY - GANG_FIRST })
   const hud = useRef({ near: false, driving: false, kmh: 0 })
 
   // The player's 4x4 parked by the spawn, and a car driving down the same street.
@@ -151,6 +156,21 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
     [],
   )
 
+  const { world, rapier } = useRapier()
+  const probe = useMemo<Probe>(() => {
+    const still = rapier.QueryFilterFlags.EXCLUDE_DYNAMIC | rapier.QueryFilterFlags.EXCLUDE_KINEMATIC | rapier.QueryFilterFlags.EXCLUDE_SENSORS
+    return {
+      floor(x, z) {
+        const hit = world.castRay(new rapier.Ray({ x, y: 1.4, z }, { x: 0, y: -1, z: 0 }), 3, true, still)
+        return hit ? 1.4 - hit.timeOfImpact : 0
+      },
+      blocked(ax, az, bx, bz) {
+        const d = Math.hypot(bx - ax, bz - az)
+        return d > 0.01 && world.castRay(new rapier.Ray({ x: ax, y: 0.8, z: az }, { x: (bx - ax) / d, y: 0, z: (bz - az) / d }), d, true, still) !== null
+      },
+    }
+  }, [world, rapier])
+
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.1)
     const px = playerRig.position.x
@@ -158,8 +178,8 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
     const { add, remove } = useFleet.getState()
     const stars = starsFor(wanted.heat)
 
-    if (consumeInteract()) interact()
-    stepBoarding(dt)
+    if (consumeInteract()) interact(probe)
+    stepBoarding(dt, probe)
 
     // ---- Traffic around the player ----
     clock.current.traffic += dt
@@ -187,6 +207,32 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
           .finally(() => (pending.current = false))
       }
     }
+
+    // ---- Motochorros: one pair at a time, riding down the player's own street towards them ----
+    clock.current.gang += dt
+    if (clock.current.gang > GANG_EVERY && !pending.current) {
+      clock.current.gang = 0
+      const about = [...fleet.live.values()].some((v) => v.gang)
+      if (!about) {
+        pending.current = true
+        void findRoadNear(index, px, pz, 60)
+          .then((road) => {
+            if (!road) return
+            const lane = trafficLane(road)
+            const here = placeOnRoad(road, px, pz, 0).distance
+            const { length } = buildPath(road.points)
+            // From whichever end is far enough; the way back of the route runs from length to 2·length.
+            const back = 65 + Math.random() * 25
+            const start = here - back > 0 ? here - back : here + back < length ? 2 * length - (here + back) : null
+            if (start === null) return
+            const { x, z, yaw } = roadPose(buildPath(road.points), start, lane)
+            if (!clearOf(x, z, 7)) return
+            add({ kind: 'moto110', paint: pickPaint(VEHICLES.moto110, Math.random()), x, z, yaw, role: 'traffic', gang: true, route: { points: road.points, start, lane, speed: PROWL } })
+          })
+          .finally(() => (pending.current = false))
+      }
+    }
+    for (const v of fleet.live.values()) if (v.gang?.fleeing && Math.hypot(v.x - px, v.z - pz) > 95) remove(v.id)
 
     // ---- Police ----
     let copCarNear = false

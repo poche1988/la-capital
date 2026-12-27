@@ -179,7 +179,7 @@ for f in body.faces:
     elif c['shirt'] == 'vest':
         if max(body_arm[i] for i in ids) > 0.2:
             skin_faces.append(f)
-    elif c['shirt'] != 'uniform':
+    elif c['shirt'] not in ('uniform', 'sport'):
         torso_faces.append(f)
 
 skin = material('Skin', 'skin.jpg', 0.52)
@@ -230,16 +230,19 @@ if c['hair']:
     add('Hair', co, hair.uv, hair.faces, w, material('Hair', 'hair.png', 0.68))
 
 if c.get('cap'):
-    # Service cap: a dome that clears the hair and a curved visor, both rigid on the head.
+    # Service cap (or, with visor='long', a sports cap): a dome that clears the hair and a curved visor, rigid on the head.
+    peak, sag = (0.088, 0.024) if c.get('visor') == 'long' else (0.068, 0.016)
     skull = body.co[:13380][body.w[:13380, bone('head')] > 0.9]
     eye, crown = body.joint('l-eye'), skull[:, 2].max()
     base = eye[2] + 0.048
     ring = skull[np.abs(skull[:, 2] - base) < 0.012]
     lo, hi = ring[:, :2].min(0), ring[:, :2].max(0)
     centre, half = (lo + hi) / 2, (hi - lo) / 2 + 0.013
-    rise = crown + 0.02 - base
+    rise = crown + (0.024 if c.get('visor') == 'long' else 0.02) - base
     n, co, faces = 20, [], []
     levels = [(1.0, -0.012), (1.03, 0.25), (1.0, 0.55), (0.86, 0.8), (0.55, 0.96), (0.03, 1.0)]
+    if c.get('visor') == 'long':
+        levels = [(1.0, -0.04), (1.02, 0.18), (0.98, 0.4), (0.88, 0.62), (0.7, 0.81), (0.42, 0.945), (0.09, 0.995), (0.085, 1.03), (0.01, 1.04)]
     for r, h in levels:
         co += [[centre[0] + half[0] * r * np.sin(a), centre[1] - half[1] * r * np.cos(a), base + rise * h] for a in 2 * np.pi * np.arange(n) / n]
     for k in range(len(levels) - 1):
@@ -247,7 +250,7 @@ if c.get('cap'):
     start, m = len(co), 9
     for t, drop in ((0.0, 0.004), (0.55, -0.003), (1.0, -0.016), (1.0, -0.021), (0.0, -0.004)):
         for a in np.linspace(-1.05, 1.05, m):
-            co.append([centre[0] + half[0] * (1.0 + 0.04 * t) * np.sin(a), centre[1] - half[1] * np.cos(a) - 0.068 * t * np.cos(a * 1.2), base + drop - 0.016 * t * abs(np.sin(a)) ** 2])
+            co.append([centre[0] + half[0] * (1.0 + 0.04 * t) * np.sin(a), centre[1] - half[1] * np.cos(a) - peak * t * np.cos(a * 1.2), base + drop - sag * t * abs(np.sin(a)) ** 2])
     for k in range(4):
         faces += [[(start + k * m + j, 0), (start + k * m + j + 1, 0), (start + (k + 1) * m + j + 1, 0), (start + (k + 1) * m + j, 0)] for j in range(m - 1)]
     w = np.zeros((len(co), len(body.bones)))

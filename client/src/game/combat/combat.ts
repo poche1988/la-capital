@@ -4,6 +4,7 @@
  */
 
 import { create } from 'zustand'
+import type { Human } from '../player/humans'
 
 export type Club = 'fiebre' | 'guerreros'
 
@@ -34,10 +35,20 @@ export interface Spawned {
   readonly yaw: number
   readonly shirt: string
   readonly cop: boolean
-  /** thrown: lands as a ragdoll; stumble: staggers, then fights or flees; fight: goes for the player. */
-  readonly start: 'thrown' | 'stumble' | 'fight'
-  /** Push direction (thrown/stumble). */
+  /**
+   * thrown: flies off as a ragdoll and gets up later if they can; held: in the player's hands until
+   * `boarding.victim.throw`; fight: goes for the player.
+   */
+  readonly start: 'thrown' | 'held' | 'fight'
+  /** The figure in the vehicle, whose place and pose the one on the street takes over. */
+  readonly from?: Human
+  /** One of the robbers on motorbikes: which of the two looks. */
+  readonly chorro?: number
+  /** Health lost, and whether the player caused it. */
+  readonly harm?: number
+  readonly byPlayer?: boolean
   readonly vx: number
+  readonly vy?: number
   readonly vz: number
 }
 
@@ -63,6 +74,8 @@ export const combat = {
     hurtT: 99,
     /** Seconds spent knocked out; < 0 when standing. */
     downT: -1,
+    /** Thrown off a motorbike: a ragdoll until it settles (`stand` null), then getting up at `stand`. */
+    fall: null as { vx: number; vy: number; vz: number; from: Human | null; harm: number; stand: { x: number; z: number; yaw: number } | null } | null,
     facing: 0,
     /** Increments on every punch so the avatar restarts the clip. */
     punchId: 0,

@@ -28,6 +28,8 @@ Open [localhost:5180](http://localhost:5180/). Vite uses this port exclusively. 
 - Press T to cycle the time of day and Y to pause or resume the clock.
 - While driving, the camera swings back behind the car 1.5 s after you stop aiming it.
 - **Cars and police**: you start next to your own open red 4x4. Traffic is what drives around Rosario: Gol, Bora, Polo, Fox, 208, C3, Cronos, Prisma, Etios, Corolla, A3, Sandero, Kangoo, EcoSport, Commander, BJ30, Hilux, Amarok, Ranger and black taxis with a yellow roof. E near any car walks to the driver's door, opens it and gets in, yanking the driver out if there is one (carjacking). Crimes earn up to five stars on the HUD; patrol cars with sirens chase you, officers get out and fight (from two stars, or if you draw your gun, they shoot), and if they knock you out or box you in you get «TE AGARRÓ LA POLICÍA». Stay out of sight to cool off.
+- **Motorbikes**: E takes one, parked or with somebody on it. Hit something hard and you fly off; E stands the bike up again. Watch out for the motochorros, armed pairs in caps who shoot and run.
+- **Aerial camera**: V while driving switches to a view from above and back.
 - **Drifts**: Space (or «Freno» on phones) is the handbrake. Hard turns slide, tyres smoke and leave black marks on dry asphalt; on a wet street the car brakes longer, slides more and throws spray.
 - **Real time and weather of Rosario**: the sun, the night, clouds, rain, wet streets, lightning and thunder follow the real city live (Open-Meteo). The badge under the health bar shows the time, temperature and sky.
 - **Calidad › Ultra (WebGPU)** appears in browsers with WebGPU (desktop Chrome and Edge, Safari 26). It adds global illumination, reflections on the river and on wet streets, temporal anti-aliasing and clouds. It needs a strong graphics card. Picking it reloads the page, and if WebGPU fails the game falls back to High.
@@ -39,7 +41,7 @@ Touch screens get on-screen controls automatically (add `?touch=1` to force them
 
 - **Joystick** (left thumb, wherever it lands): walk; push to the edge to run. In the car it accelerates, brakes, reverses and steers.
 - **Swipe the scene** to look around and **pinch** to zoom.
-- **👊** punches and **⤒** jumps. The gun button above draws the revolver and turns 👊 into **FUEGO**: tap to shoot whoever is in front, hold to aim (drag to move the sights) and let go to fire. **💪 / 👕** takes the shirt off or puts it on. **Subir / Bajar** appears next to the car.
+- **👊** punches and **⤒** jumps. The gun button above draws the revolver and turns 👊 into **FUEGO**: tap to shoot whoever is in front, hold to aim (drag to move the sights) and let go to fire. **💪 / 👕** takes the shirt off or puts it on. **Subir / Bajar** appears next to the car, and **Cámara** switches to the aerial view while driving.
 - **Mapa**, **Hora** and **⛶** (fullscreen in landscape, where the browser allows it) sit beside the minimap.
 - Phones start on the low quality preset; the choice in **Calidad** is remembered.
 

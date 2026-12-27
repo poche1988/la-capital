@@ -1,30 +1,96 @@
 import { useFrame } from '@react-three/fiber'
-import { useRef, type RefObject } from 'react'
+import { useRapier } from '@react-three/rapier'
+import { useEffect, useRef, type RefObject } from 'react'
 import { GroundShade } from '../StreetKit'
 import { combat, PUNCH_TIME } from '../combat/combat'
+import { playerRig } from './rig'
 import type { AvatarParts } from './avatarParts'
 import type { LocomotionState } from './locomotion'
-import { useHero, type UpperBody } from './humans'
+import { RISE_TIME, useHero, type UpperBody } from './humans'
 import { gun } from '../combat/gun'
-import { boarding, boardingBusy } from '../vehicle/fleet'
+import { applyHolds, boarding, boardingBusy } from '../vehicle/fleet'
+import { createRagdoll, type Ragdoll } from '../combat/ragdoll'
+import { hurtPlayer } from '../combat/combat'
 
 /** Clip lengths (Quaternius UAL) squeezed into one punch. */
 const JAB_RATE = 0.83 / PUNCH_TIME
 const CROSS_RATE = 1.0 / PUNCH_TIME
 
+/** Size of the figures, and how far they stand above the root of the avatar. */
+const SIZE = 0.91
+const LIFT = 0.05
+/** Shortest and longest time on the ground after coming off a motorbike. */
+const DOWN_MIN = 1.3
+const DOWN_MAX = 3.4
+
 export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: RefObject<LocomotionState> }) {
   const human = useHero()
   const lastPunch = useRef(0)
   const last = useRef({ shot: 0, reload: 0, recoil: 9, pitch: 0 })
+  const { world, rapier } = useRapier()
+  const tumble = useRef<{ body: Ragdoll | null; t: number }>({ body: null, t: 0 })
+  useEffect(() => {
+    const state = tumble.current
+    return () => {
+      state.body?.dispose()
+      state.body = null
+      combat.player.fall = null
+    }
+  }, [human])
   useFrame((_, dt) => {
-    human.wield(gun.drawn)
+    const p = combat.player
+    const f = p.fall
+    const T = tumble.current
+    const settle = (): void => {
+      T.body?.dispose()
+      T.body = null
+      T.t = 0
+      human.model.position.set(0, LIFT, 0)
+      human.model.rotation.set(0, 0, 0)
+      human.model.scale.setScalar(SIZE)
+    }
     human.aim(0, 0)
+    if (f) {
+      human.wield(false)
+      T.t += dt
+      if (!f.stand && !T.body) {
+        // Off the motorbike: the avatar takes over from the figure riding it, exactly as it was.
+        T.t = 0
+        if (f.from) human.mimic(f.from)
+        T.body = createRagdoll(world, rapier, human.model, { x: f.vx, y: f.vy, z: f.vz }, { x: f.vz * 0.35, y: (Math.random() - 0.5) * 2, z: -f.vx * 0.35 })
+        if (f.harm > 0) hurtPlayer(f.harm)
+      }
+      if (!f.stand) {
+        // The body of the player controller stays where it was until the figure knows where it will stand.
+        T.body?.update()
+        if (T.body) playerRig.position.copy(T.body.hips()).setY(Math.max(0, T.body.hips().y - 0.5))
+        if (p.downT >= 0 || T.t < DOWN_MIN || (T.t < DOWN_MAX && T.body?.settled() === false)) return
+        f.stand = human.lying()
+        return
+      }
+      if (T.body) {
+        // The body has moved there: from here on the figure is animated again.
+        T.body.update()
+        human.rise()
+        settle()
+      }
+      human.rising(dt)
+      if (T.t > RISE_TIME) p.fall = null
+      return
+    }
+    if (T.body) {
+      // Woke up somewhere else.
+      human.straighten()
+      settle()
+    }
+    human.wield(gun.drawn)
     if (boardingBusy() && boarding.clip) {
+      human.aim(0, boarding.lean)
+      applyHolds(human, boarding.holds)
       human.animate(boarding.clip, dt, boarding.clipRate, boarding.restart)
       boarding.restart = false
       return
     }
-    const p = combat.player
     if (p.downT >= 0) {
       human.animate('Death01', dt)
       return
@@ -75,7 +141,7 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
   return (
     <group ref={parts.root}>
       <GroundShade width={1.25} length={0.87} height={0.071} />
-      <primitive object={human.model} scale={0.91} position-y={0.05} />
+      <primitive object={human.model} scale={SIZE} position-y={LIFT} />
     </group>
   )
 }

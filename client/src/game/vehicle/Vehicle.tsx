@@ -2,24 +2,27 @@ import { dent } from './damage'
 import { useFrame } from '@react-three/fiber'
 import { CuboidCollider, RigidBody, useRapier, type RapierCollider, type RapierRigidBody } from '@react-three/rapier'
 import { useEffect, useMemo, useRef } from 'react'
-import { cameraRig, input, readAxes } from '../input/input'
+import { input, readAxes } from '../input/input'
 import { createPlayerController } from '../player/characterController'
 import { playerRig } from '../player/rig'
 import { weather } from '../weather/weather'
 import { combat } from '../combat/combat'
 import { sfx } from '../audio/sfx'
 import { applyCar, useCarParts } from './carParts'
-import { forward, stepCar, travelYaw } from './dynamics'
+import { forward, leanFor, stepCar, travelYaw } from './dynamics'
 import { boarding, createLive, fleet, type FleetEntry, type LiveVehicle } from './fleet'
 import { passOffset, pingPong, roadPose } from './pathFollow'
 import { drive } from './vehicleStore'
 import { blockedStep, pedestrianGap, streetPeople } from './yield'
+import { CRASH_SPEED, KNOCK_SPEED, spill, startWreck, type Wreck } from './moto'
 import { VehicleModel } from './VehicleModel'
 
 const GRAVITY = 26
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
 /** Rear wheel contact points in the car frame, for skid marks and smoke. */
 const REAR_X = 0.74
+/** Lean of a motorbike on its side stand (to the left). */
+const STAND_LEAN = -0.15
 
 /** Distance ahead of the car's centre to (x, z) if it is in the car's lane, else Infinity. */
 function aheadInLane(v: LiveVehicle, yaw: number, x: number, z: number, halfWidth: number): number {
@@ -49,6 +52,7 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
   const live = useMemo(() => createLive(entry), [entry])
   const controller = useRef<ReturnType<typeof createPlayerController<ReturnType<typeof world.createCharacterController>>> | null>(null)
   const vy = useRef(0)
+  const wreck = useRef<{ body: Wreck; roll: number; y: number; standing: boolean } | null>(null)
   const spec = live.spec
 
   useEffect(() => {
@@ -72,7 +76,50 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
     if (!body || !collider || !cc) return
     const dt = Math.min(delta, 0.05)
     const s = live.car
-    live.door += (live.doorTarget - live.door) * (1 - Math.exp(-9 * dt))
+    live.door += (live.doorTarget - live.door) * (1 - Math.exp(-7.5 * dt))
+
+    // ---- A motorbike on the ground: a free body until somebody stands it up ----
+    if (live.fall && !live.down) {
+      wreck.current = { body: startWreck(world, rapier, body, collider, live), roll: 0, y: 0, standing: false }
+      live.down = true
+      live.fall = null
+      live.lift = 0
+      s.speed = s.steer = s.pitch = s.roll = s.slip = s.skid = 0
+      applyCar(parts, s)
+    }
+    const w = wreck.current
+    if (w && live.down) {
+      const p = body.translation()
+      if (live.lift > 0) {
+        if (!w.standing) {
+          const pose = w.body.pose()
+          w.standing = true
+          w.roll = pose.roll
+          w.y = p.y
+          s.yaw = pose.yaw
+          w.body.end()
+        }
+        // Upright again, little by little.
+        const h = s.yaw / 2
+        const y = w.y + (0.05 - w.y) * live.lift
+        body.setNextKinematicTranslation({ x: p.x, y, z: p.z })
+        body.setNextKinematicRotation({ x: 0, y: Math.sin(h), z: 0, w: Math.cos(h) })
+        s.roll = w.roll * (1 - live.lift)
+        live.y = 0.05
+        if (live.lift >= 1) {
+          live.down = false
+          vy.current = 0
+          wreck.current = null
+        }
+      } else {
+        live.y = 0.05
+        s.yaw = w.body.pose().yaw
+      }
+      live.x = p.x
+      live.z = p.z
+      applyCar(parts, s)
+      return
+    }
 
     live.damage.cooldown = Math.max(0,live.damage.cooldown-dt)
     const resolveImpact = (vx:number,vz:number) => {
@@ -87,6 +134,23 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
         if(closing<=0)continue
         const {x,z}=hit.witness1
         const force=closing*(other && other.occupant !== 'none' ? .78 : 1)
+        // Two wheels do not take a hit: whoever is on them goes flying, forwards if they ran into it.
+        if(other?.spec.moto && force>KNOCK_SPEED){
+          const push={x:ox*.35+vx*.85,z:oz*.35+vz*.85}
+          spill(other,{...push,byPlayer:live.role==='player'},push,(Math.random()-.5)*5)
+          sfx.carHit(Math.min(16,force*.7))
+          if(live.role==='player')combat.shake=Math.max(combat.shake,Math.min(.4,force*.02))
+          if(!spec.moto){s.speed*=.93;continue}
+        }
+        if(spec.moto){
+          if(closing>CRASH_SPEED){
+            spill(live,{x:vx*.72+nx*closing*.2,z:vz*.72+nz*closing*.2,byPlayer:other?.role==='player'},{x:vx*.3+nx*closing*.45,z:vz*.3+nz*closing*.45},(Math.random()-.5)*6)
+            sfx.carHit(Math.min(16,closing*.8))
+            return
+          }
+          if(other)dent(other,hit.witness1.x,hit.witness1.z,-nx,-nz,force*.4)
+          continue
+        }
         const damaged=dent(live,x,z,nx,nz,force)
         const damagedOther=other && dent(other,x,z,-nx,-nz,force)
         if(damaged || damagedOther){
@@ -144,7 +208,7 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
       const turn = Math.max(-1.55,Math.min(1.55,wrap(heading-s.yaw)*6))
       const yaw = s.yaw + turn*dt
       s.steer += (Math.atan2(turn*spec.config.wheelBase,Math.max(4,s.speed))-s.steer)*(1-Math.exp(-7*dt))
-      s.roll += (turn*s.speed*.009-s.roll)*(1-Math.exp(-5*dt))
+      s.roll += ((spec.moto ? leanFor(turn*s.speed) : turn*s.speed*.009)-s.roll)*(1-Math.exp(-5*dt))
       if (blockedStep(live,pos,yaw,width,length,groups)) {
         s.speed = 0
         pos.x = live.x
@@ -217,6 +281,8 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
     }
     const h = s.yaw / 2
     body.setNextKinematicRotation({ x: 0, y: Math.sin(h), z: 0, w: Math.cos(h) })
+    // Parked, a motorbike rests on its stand.
+    if (spec.moto && live.occupant === 'none' && Math.abs(s.speed) < 0.4) s.roll += (STAND_LEAN - s.roll) * (1 - Math.exp(-6 * dt))
     applyCar(parts, s)
 
     if (fleet.playerCarId === live.id) {
@@ -228,24 +294,20 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
       c.speed = s.speed
       c.halfWidth = spec.collider.halfExtents[0] + 0.15
       c.halfLength = spec.collider.halfExtents[2] + 0.25
-      const inside = boarding.phase === 'driving' && boarding.carId === live.id
+      const inside = !boarding.onFoot && boarding.carId === live.id
       drive.fx.skid = inside ? s.skid : 0
       drive.fx.speed = s.speed
       const sy = Math.sin(s.yaw)
       const cy = Math.cos(s.yaw)
       const groundY = live.y + spec.collider.centreY - spec.collider.halfExtents[1] + 0.03
       for (let i = 0; i < 2; i++) {
-        const lx = i === 0 ? REAR_X : -REAR_X
+        const lx = spec.moto ? 0 : i === 0 ? REAR_X : -REAR_X
         drive.fx.rear[i * 3] = live.x + lx * cy + spec.axleRear * sy
         drive.fx.rear[i * 3 + 1] = groundY
         drive.fx.rear[i * 3 + 2] = live.z - lx * sy + spec.axleRear * cy
       }
       if (inside) {
-        playerRig.position.set(live.x, live.y + 0.4, live.z)
-        if (Math.abs(s.speed) > 1.5) {
-          const target = s.yaw + (s.speed > 0 ? Math.PI : 0)
-          cameraRig.yaw += wrap(target - cameraRig.yaw) * (1 - Math.exp(-2.2 * dt))
-        }
+        playerRig.position.set(live.x, live.y + (spec.moto ? 0.1 : 0.4), live.z)
       }
     }
   })

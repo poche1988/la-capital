@@ -12,7 +12,7 @@ const parts = (gltf) => Object.fromEntries(gltf.meshes.flatMap((m) => m.primitiv
 const triangles = (gltf) => gltf.meshes.flatMap((m) => m.primitives).reduce((n, p) => n + gltf.accessors[p.indices].count / 3, 0)
 const skeleton = new Set(read('park/walker.glb').nodes.map((n) => n.name).filter((n) => n?.startsWith('DEF-')))
 
-for (const name of ['logo', 'chori', 'thug', 'cop']) {
+for (const name of ['logo', 'chori', 'thug', 'cop', 'chorro']) {
   test(`${name} is skinned to the bones of the shared clips and stays light`, () => {
     const gltf = read(`people/${name}.glb`)
     assert.equal(gltf.skins.length, 1)
@@ -21,8 +21,9 @@ for (const name of ['logo', 'chori', 'thug', 'cop']) {
     const found = parts(gltf)
     for (const part of ['Skin', 'Shirt', 'Legs', 'Shoes', 'Eyes', 'Brows']) assert.ok(found[part]?.attributes.JOINTS_0 !== undefined, part)
     // Heroes can take the shirt off; the rest cannot.
-    const extra = name === 'thug' || name === 'cop'
+    const extra = name !== 'logo' && name !== 'chori'
     assert.equal('Torso' in found, !extra)
+    if (name === 'chorro' || name === 'cop') assert.ok(found.Cap, 'always with a cap')
     assert.ok(triangles(gltf) < (extra ? 12000 : 34000), String(triangles(gltf)))
     assert.ok(statSync(file(`people/${name}.glb`)).size < 1.3e6)
   })
@@ -66,12 +67,33 @@ test('every car has all its parts, measures what its specification says and stay
   assert.ok(Object.keys(cars).length >= 21)
   for (const [name, car] of Object.entries(cars)) {
     const { size, wheelRadius } = specs[name]
-    assert.deepEqual(Object.keys(car).sort(), ['DoorGlass', 'DoorPaint', 'DoorTrim', 'Front', 'Glass', 'Paint', 'Rear', 'Trim', 'Wheel'], name)
+    assert.deepEqual(Object.keys(car).sort(), ['Cabin', 'DoorGlass', 'DoorPaint', 'DoorTrim', 'Front', 'Glass', 'Paint', 'Rear', 'Trim', 'Wheel'], name)
     assert.ok(Math.abs(car.Paint.max[2] - size[2]) < 0.06 && Math.abs(car.Paint.min[2] + size[2]) < 0.06, name + ' length')
     assert.ok(Math.abs(Math.max(car.Paint.max[1], car.Trim.max[1]) - 2 * size[1]) < 0.35, name + ' height')
     assert.ok(Math.abs(car.Wheel.max[1] - wheelRadius) < 0.01 && Math.abs(car.Wheel.min[1] + wheelRadius) < 0.01, name + ' wheel')
-    assert.ok(car.Trim.colour && car.DoorTrim.colour && car.Wheel.colour, name + ' colours')
-    assert.ok(Object.values(car).reduce((n, p) => n + p.triangles, 0) < 18000, name)
+    assert.ok(car.Trim.colour && car.DoorTrim.colour && car.Wheel.colour && car.Cabin.colour, name + ' colours')
+    // The cabin is only drawn from close by.
+    const { Cabin, ...shell } = car
+    assert.ok(Object.values(shell).reduce((n, p) => n + p.triangles, 0) < 18000, name)
+    assert.ok(Cabin.triangles > 2500 && Cabin.triangles < 8000, `${name} cabin ${Cabin.triangles}`)
   }
-  assert.ok(statSync(file('models/cars.glb')).size < 2.5e6)
+  assert.ok(statSync(file('models/cars.glb')).size < 3.2e6)
+})
+
+test('every motorbike has all its parts and stays light', () => {
+  const gltf = read('models/motos.glb')
+  const specs = JSON.parse(readFileSync(file('../src/game/vehicle/motoSpecs.json'), 'utf8'))
+  const bikes = {}
+  for (const node of gltf.nodes) {
+    if (node.mesh === undefined) continue
+    const [p] = gltf.meshes[node.mesh].primitives
+    const [bike, part] = gltf.materials[p.material].name.split('.')
+    bikes[bike] = { ...bikes[bike], [part]: gltf.accessors[p.indices].count / 3 }
+  }
+  assert.deepEqual(Object.keys(bikes).sort(), Object.keys(specs).sort())
+  for (const [name, parts] of Object.entries(bikes)) {
+    assert.deepEqual(Object.keys(parts).sort(), ['ForkPaint', 'ForkTrim', 'Front', 'Paint', 'Rear', 'Trim', 'Wheel'], name)
+    assert.ok(Object.values(parts).reduce((n, t) => n + t, 0) < 16000, name)
+  }
+  assert.ok(statSync(file('models/motos.glb')).size < 3e5)
 })

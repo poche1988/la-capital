@@ -28,13 +28,13 @@ function changeLevel(setLevel: (l: QualityLevel) => void, next: QualityLevel): v
 }
 
 function carHint(driving: boolean, kmh: number): string {
-  if (isTouchDevice) return driving ? `${kmh} km/h · joystick: acelerar, frenar y girar · «Freno»: freno de mano` : 'Tocá «Subir» para manejar'
-  return driving ? `${kmh} km/h · W/S acelerar/frenar · A/D girar · Espacio freno de mano · E bajar` : 'E: subir al auto'
+  if (isTouchDevice) return driving ? `${kmh} km/h · joystick: acelerar, frenar y girar · «Freno»: freno de mano · «Cámara»: vista aérea` : 'Tocá «Subir» para manejar'
+  return driving ? `${kmh} km/h · W/S acelerar/frenar · A/D girar · Espacio freno de mano · V cámara aérea · E bajar` : 'E: subir'
 }
 
 const CONTROLS_HINT = isTouchDevice
   ? 'Joystick: caminar (al borde, correr) · 👊 piña · Revólver: tocá FUEGO para tirar, mantenelo para apuntar · Deslizá la pantalla para mirar · Pellizcá para acercar'
-  : 'Arrastrá para mirar · WASD moverte · Shift correr · Espacio saltar · F o clic piña · Q revólver (clic derecho apuntar, clic tirar, R recargar) · C camiseta · E subir/bajar o robar un auto · M mapa · Esc soltar el mouse'
+  : 'Arrastrá para mirar · WASD moverte · Shift correr · Espacio saltar · F o clic piña · Q revólver (clic derecho apuntar, clic tirar, R recargar) · C camiseta · E subir/bajar o robar un auto o una moto · V cámara aérea al manejar · M mapa · Esc soltar el mouse'
 
 function clockText(hour: number): string {
   const total = Math.floor(hour * 60)

@@ -21,9 +21,14 @@ export interface CarConfig {
   readonly wheelRadius: number
   /** Most sideways acceleration the tyres hold on dry asphalt (m/s², arcade-generous). */
   readonly lateralGrip: number
+  /** Two wheels: leans into the turn instead of rolling out of it. */
+  readonly leans?: boolean
 }
 
 export const COMPACT_CAR: CarConfig = { wheelBase: 2.5, maxSpeed: 26, maxReverse: 7, accel: 8, brake: 16, rolling: 1.4, drag: 0.04, maxSteer: 0.6, steerRate: 6, wheelRadius: 0.32, lateralGrip: 30 }
+
+/** Motorbike lean (roll, rad) that balances a turn at `lateral` m/s². Turning left leans left: negative roll. */
+export const leanFor = (lateral: number): number => -Math.min(0.72, Math.max(-0.72, Math.atan(lateral / 16)))
 
 export interface CarControls {
   /** +1 accelerate, -1 brake / reverse. */
@@ -100,7 +105,7 @@ export function stepCar(s: CarState, c: CarControls, cfg: CarConfig, dt: number)
   const lat = s.speed * s.yawRate
   const follow = 1 - Math.exp(-8 * dt)
   s.pitch += (clamp(-lon * 0.0045, -0.07, 0.07) - s.pitch) * follow
-  s.roll += (clamp(lat * 0.01, -0.09, 0.09) - s.roll) * follow
+  s.roll += ((cfg.leans ? leanFor(lat) : clamp(lat * 0.01, -0.09, 0.09)) - s.roll) * follow
 }
 
 export const forward = (yaw: number): [number, number] => [Math.sin(yaw), Math.cos(yaw)]

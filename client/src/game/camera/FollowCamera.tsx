@@ -5,7 +5,8 @@ import { Vector3 } from 'three'
 import { cameraRig, clamp, input } from '../input/input'
 import { playerRig } from '../player/rig'
 import { drive } from '../vehicle/vehicleStore'
-import { chaseYaw, wrapAngle } from './chase'
+import { aerialView, CAR_ROOM, chaseYaw, createGlide, wrapAngle } from './chase'
+import { boarding } from '../vehicle/fleet'
 import { combat } from '../combat/combat'
 import { gun } from '../combat/gun'
 import type { PerspectiveCamera } from 'three'
@@ -20,12 +21,14 @@ const RECENTRE_RATE = 2.2
 const AIM_DISTANCE = 2.1
 const SHOULDER = 0.62
 const AIM_ZOOM = 1.28
-
+/** Seconds the aerial view takes to rise or come down. */
+const AERIAL_TIME = 1.1
 
 /** Orbiting third-person camera that pulls in when geometry is between it and the player. */
 export function FollowCamera() {
   const { world, rapier } = useRapier()
-  const state = useRef({ distance: cameraRig.distance, target: new Vector3(), initialised: false, aim: 0 })
+  const state = useRef({ distance: cameraRig.distance, target: new Vector3(), initialised: false, aim: 0, room: 0, aerial: 0, lead: new Vector3() })
+  const glide = useRef(createGlide())
   const direction = useRef(new Vector3())
 
   useFrame(({ camera }, delta) => {
@@ -42,17 +45,30 @@ export function FollowCamera() {
       cameraRig.yaw += wrapAngle(chaseYaw(drive.car.yaw) - cameraRig.yaw) * (1 - Math.exp(-RECENTRE_RATE * dt))
     }
 
-    const goal = playerRig.position
-    if (!s.initialised) {
-      s.target.copy(goal)
+    // Getting in or out moves the point to follow from the feet to the car and back: glide there instead of jumping.
+    const goal = glide.current(playerRig.position, dt)
+    if (!s.initialised || goal.cut) {
+      s.target.set(goal.x, goal.y, goal.z)
       s.initialised = true
     }
-    s.target.lerp(goal, 1 - Math.exp(-20 * dt))
+    const near = 1 - Math.exp(-20 * dt)
+    s.target.x += (goal.x - s.target.x) * near
+    s.target.y += (goal.y - s.target.y) * near
+    s.target.z += (goal.z - s.target.z) * near
     const focus = s.target.clone()
     focus.y += HEAD_HEIGHT
 
-    const cp = Math.cos(cameraRig.pitch)
-    const dir = direction.current.set(Math.sin(cameraRig.yaw) * cp, Math.sin(cameraRig.pitch), Math.cos(cameraRig.yaw) * cp)
+    s.room += ((boarding.onFoot ? 0 : 1) - s.room) * (1 - Math.exp(-2.6 * dt))
+    s.aerial = clamp(s.aerial + (drive.driving && cameraRig.aerial ? dt : -dt) / AERIAL_TIME, 0, 1)
+    const view = aerialView(s.aerial, drive.driving ? drive.car.speed : 0, cameraRig.distance * (1 + (CAR_ROOM - 1) * s.room), cameraRig.pitch)
+    const ahead = 1 - Math.exp(-2.5 * dt)
+    s.lead.x += (Math.sin(drive.car.yaw) * view.lead - s.lead.x) * ahead
+    s.lead.z += (Math.cos(drive.car.yaw) * view.lead - s.lead.z) * ahead
+    focus.x += s.lead.x
+    focus.z += s.lead.z
+
+    const cp = Math.cos(view.pitch)
+    const dir = direction.current.set(Math.sin(cameraRig.yaw) * cp, Math.sin(view.pitch), Math.cos(cameraRig.yaw) * cp)
 
     s.aim += ((gun.aiming ? 1 : gun.drawn ? 0.35 : 0) - s.aim) * (1 - Math.exp(-11 * dt))
     if (s.aim < 0.002) s.aim = 0
@@ -73,12 +89,13 @@ export function FollowCamera() {
       lens.updateProjectionMatrix()
     }
 
-    let wanted = cameraRig.distance + (Math.min(cameraRig.distance, AIM_DISTANCE) - cameraRig.distance) * Math.max(0, (s.aim - 0.35) / 0.65)
+    let wanted = view.distance + (Math.min(view.distance, AIM_DISTANCE) - view.distance) * Math.max(0, (s.aim - 0.35) / 0.65)
     // Buildings and terrain pull the camera in; cars (kinematic) do not, so it never ends up inside one.
     const hit = world.castRay(new rapier.Ray(focus, dir), wanted, true, rapier.QueryFilterFlags.EXCLUDE_DYNAMIC | rapier.QueryFilterFlags.EXCLUDE_KINEMATIC, undefined, undefined, playerRig.body ?? undefined)
     if (hit) wanted = Math.max(MIN_DISTANCE, hit.timeOfImpact - WALL_MARGIN)
 
-    const rate = wanted < s.distance ? 30 : 5
+    // Quick to get out of a wall, unhurried otherwise; the aerial view has its own timing.
+    const rate = s.aerial > 0 && !hit ? 14 : wanted >= s.distance ? 5 : hit || s.aim ? 30 : 6
     s.distance += (wanted - s.distance) * (1 - Math.exp(-rate * dt))
 
     camera.position.copy(focus).addScaledVector(dir, s.distance)

@@ -19,6 +19,10 @@ The named mesh origins match the client joints. Keep the names and local coordin
 3. Without names, `cars.py` exports every car to `tools/worldgen/cache/cars/cars.glb` and rewrites `client/src/game/vehicle/carSpecs.json`. Then run `npx --yes gltfpack@1.3.0 -i tools/worldgen/cache/cars/cars.glb -o client/public/models/cars.glb -c -kn -km`.
 4. Add it to `VEHICLES` and `TRAFFIC` in `client/src/game/vehicle/kinds.ts`, then run `npm run assets:test` and `npm test`. `node tools/screens/play.mjs logo medium desktop cars door` photographs the cars in the game.
 
+Motorbikes work the same way: `tools/assets/moto.py` writes `motos.glb` and `client/src/game/vehicle/motoSpecs.json`.
+
+On a computer short of memory, `play.mjs` takes `LIGHT=1` (streets, vehicles and people only), `SMALL=1` (smaller window) and `BLIND=1` (checks the rules without drawing). `LIMIT=60` stops it after that many seconds.
+
 ## Status
 | Step | Command | State |
 |---|---|---|

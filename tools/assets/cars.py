@@ -31,6 +31,7 @@ COLOURS = {
     'chrome': (0.62, 0.64, 0.67), 'silver': (0.4, 0.42, 0.44), 'lens': (0.13, 0.145, 0.16), 'smoke': (0.05, 0.055, 0.06),
     'cloth': (0.03, 0.03, 0.034), 'rubber': (0.014, 0.014, 0.015), 'amber': (0.75, 0.2, 0.02), 'white': (0.82, 0.83, 0.85),
     'plate': (0.75, 0.76, 0.78), 'plateblue': (0.01, 0.06, 0.32), 'red': (0.42, 0.01, 0.015),
+    'insert': (0.085, 0.087, 0.095), 'lining': (0.33, 0.325, 0.31), 'soft': (0.05, 0.05, 0.055), 'screen': (0.012, 0.045, 0.09), 'glow': (0.55, 0.62, 0.7), 'mat': (0.012, 0.012, 0.013), 'needle': (0.7, 0.03, 0.02),
     'taxi': (0.84, 0.5, 0.012), 'police': (0.012, 0.05, 0.24),
 }
 GROUPS = ['Paint', 'Trim', 'Glass', 'Front', 'Rear']
@@ -263,7 +264,9 @@ class Car:
         self.collect()
         self.wells()
         self.extras()
+        solids.SEGMENTS = 1
         self.cabin()
+        solids.SEGMENTS = 2
         self.wheel()
         self.lamp_y = lamp_y
 
@@ -488,7 +491,6 @@ class Car:
         bpy.context.view_layer.update()
         me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
         bpy.data.objects.remove(ob)
-        d = (self.c['doors'][1] + 0.02) if len(word) > 4 else (self.c['doors'][0] + self.c['doors'][1]) / 2
         d = (self.c['doors'][0] + self.c['doors'][1]) / 2
         y = self.belt(d) - 0.24
         wide = 1.25
@@ -496,7 +498,7 @@ class Car:
             v = []
             for i in p.vertices:
                 co = me.vertices[i].co
-                v.append(self.side(d + s * co.x * wide * -1 if s < 0 else d - co.x * wide * -1, y + co.y, 0.004, s))
+                v.append(self.side(d + s * co.x * wide, y + co.y, 0.004, s))
             n = Vector((s, 0, 0))
             if (v[1] - v[0]).cross(v[2] - v[0]).x * s < 0:
                 v.reverse()
@@ -528,31 +530,103 @@ class Car:
         wall('Trim', -1, dash, back)
         wall('Trim', 1, db + 0.01, back)
         wall('DoorTrim', 1, df + 0.02, db - 0.01)
-        box('DoorTrim', w - 0.04, belt - 0.2, z((df + db) / 2), 0.07, 0.05, (db - df) * 0.6, black, 0.015)
-        # Headlining.
+        # Door cards: armrest with the window switches, pull handle, speaker and pocket.
+        for mesh, side, a, b in [('DoorTrim', 1, df, db), ('Cabin', -1, df, db)] + ([('Cabin', sd, db + 0.06, min(dr, back - 0.1)) for sd in (1, -1)] if dr - db > 0.5 else []):
+            mid, long = z((a + b) / 2), b - a
+            x = side * (w - 0.012)
+            box(mesh, x, belt - 0.07, mid, 0.03, 0.1, long * 0.82, COLOURS['soft'], 0.012)
+            box(mesh, side * (w - 0.04), belt - 0.2, mid - 0.03, 0.07, 0.045, long * 0.56, black, 0.014)
+            box(mesh, side * (w - 0.05), belt - 0.174, mid + long * 0.16, 0.045, 0.008, 0.13, COLOURS['silver'], 0.002)
+            box(mesh, side * (w - 0.022), belt - 0.1, mid + long * 0.24, 0.02, 0.026, 0.1, COLOURS['chrome'], 0.006)
+            cyl(mesh, (side * (w - 0.008), floor + 0.17, mid + long * 0.24), (1, 0, 0), 0.075, 0.014, COLOURS['plastic'], 16, 0.004)
+            box(mesh, side * (w - 0.025), floor + 0.13, mid - long * 0.12, 0.05, 0.12, long * 0.4, COLOURS['plastic'], 0.012)
+        # Headlining, sun visors and mirror.
         r0, r1 = self.screen + 0.03, self.gate - 0.05
         ring = [Vector((s * (self.section(d)[16][0] - 0.02), self.section(d)[16][1] - 0.03, z(d))) for d, s in ((r0, 1), (r0, -1), (r1, -1), (r1, 1))]
-        self.add('Trim', ring, [Vector((0, -1, 0))] * 4, cloth)
+        self.add('Trim', ring, [Vector((0, -1, 0))] * 4, COLOURS['lining'])
+        roof = self.section(r0 + 0.1)[16][1]
+        both(lambda s: box('Cabin', s * 0.21 * self.W, roof - 0.052, z(r0 + 0.12), 0.36, 0.014, 0.15, COLOURS['lining'], 0.005, rx=0.12))
+        tube('Cabin', [(0, roof - 0.04, z(r0 + 0.02)), (0, roof - 0.1, z(r0 + 0.05))], 0.007, black, 5)
+        box('Cabin', 0, roof - 0.115, z(r0 + 0.06), 0.23, 0.065, 0.025, black, 0.01)
+        box('Cabin', 0, roof - 0.115, z(r0 + 0.075), 0.2, 0.048, 0.003, COLOURS['chrome'], 0)
         seat = self.seat = (round(0.215 * self.W, 3), round(0.17 + (self.H - 1.46) * 0.85 + c.get('sit', 0), 3), round(z(db) + 0.22, 3))
-        sy, sz = seat[1] + 0.16, seat[2]
-        rows = [(sz - 0.02, (seat[0], -seat[0]))]
-        gap = 0.82
-        if sz - gap > z(back) + 0.1:
-            rows.append((sz - gap, (0.31 * self.W * 0.8, 0, -0.31 * self.W * 0.8)))
-        for zz, xs in rows:
-            for x in xs:
-                wide = 0.5 if len(xs) == 2 else 0.44
-                box('Trim', x, sy, zz + 0.08, wide, 0.16, 0.5, cloth, 0.05)
-                box('Trim', x, sy + 0.36, zz - 0.25, wide * 0.94, 0.62, 0.13, cloth, 0.05, rx=-0.2)
-                if x:
-                    box('Trim', x, sy + 0.73, zz - 0.33, 0.25, 0.16, 0.08, cloth, 0.03, rx=-0.2)
-        box('Trim', 0, belt - 0.06, z(dash + 0.2), 2 * w - 0.06, 0.2, 0.42, black, 0.05)
-        box('Trim', 0, sy + 0.02, sz + 0.2, 0.2, 0.2, 0.7, black, 0.03)
-        centre, tilt = Vector((seat[0], min(seat[1] + 0.7, belt + 0.09), sz + 0.27)), Matrix.Rotation(-0.45, 3, 'X')
-        tube('Trim', [centre + tilt @ Vector((0.18 * cos(a), 0.18 * sin(a), 0)) for a in [2 * pi * i / 18 for i in range(18)]], 0.015, black, 6, True)
-        for a in (0, pi, -pi / 2):
-            tube('Trim', [centre, centre + tilt @ Vector((0.17 * cos(a), 0.17 * sin(a), 0))], 0.012, black, 5)
-        tube('Trim', [centre, centre + Vector((0, -0.06, 0.3))], 0.03, black, 6)
+        sx, sy, sz = seat
+        # Room for the head: the figures sink into the seat under a low roof (kinds.ts).
+        self.headroom = round(self.section(self.L / 2 - (sz - 0.3))[16][1] - 0.045, 3)
+
+        def pad(x, frames, wide, thick, colour, insert):
+            """Upholstery with side bolsters: frames are (y, z, tilt of the surface from facing up, width factor)."""
+            for profile, tone in (([(-1, -0.6), (-1, 0.4), (-0.86, 1), (-0.64, 0.5), (0, 0.4), (0.64, 0.5), (0.86, 1), (1, 0.4), (1, -0.6)], colour), ([(-0.6, 0.3), (-0.6, 0.6), (0, 0.5), (0.6, 0.6), (0.6, 0.3)], insert)):
+                rings = []
+                for i, (y, zz, tilt, k) in enumerate(frames):
+                    if tone == insert and i in (0, len(frames) - 1):
+                        k *= 0.96
+                    n = Vector((0, cos(tilt), sin(tilt)))
+                    rings.append([Vector((x + u * k * wide / 2, y, zz)) + n * (h * thick) for u, h in profile])
+                put('Cabin', solids.hull(rings), tone, 0.0)
+
+        def chair(x, y, zz, wide, heads=(0,)):
+            """Seat for somebody whose feet are at (y, zz): cushion under the thighs, leaning backrest, headrests."""
+            insert = COLOURS['insert']
+            pad(x, [(y + 0.2, zz + 0.16, 0.5, 0.94), (y + 0.265, zz + 0.1, 0.1, 1), (y + 0.25, zz - 0.1, -0.1, 1), (y + 0.24, zz - 0.36, -0.12, 0.96)], wide, 0.08, cloth, insert)
+            box('Cabin', x, y + 0.13, zz - 0.12, wide * 0.92, 0.16, 0.5, black, 0.02)
+            pad(x, [(y + 0.24, zz - 0.42, 1.4, 0.94), (y + 0.42, zz - 0.455, 1.42, 1), (y + 0.66, zz - 0.5, 1.4, 1), (y + 0.85, zz - 0.55, 1.35, 0.9), (y + 0.9, zz - 0.575, 0.9, 0.8)], wide, 0.08, cloth, insert)
+            box('Cabin', x, y + 0.57, zz - 0.555, wide * 0.86, 0.62, 0.06, black, 0.03, rx=-0.17)
+            for hx in heads:
+                both(lambda s: tube('Cabin', [(x + hx + s * 0.05, y + 0.86, zz - 0.575), (x + hx + s * 0.05, y + 0.97, zz - 0.59)], 0.007, COLOURS['chrome'], 5))
+                box('Cabin', x + hx, y + 1.02, zz - 0.595, 0.25, 0.15, 0.085, cloth, 0.03, rx=-0.12)
+
+        both(lambda s: chair(s * sx, sy, sz, 0.5))
+        gap = 0.86
+        if sz - gap - 0.45 > z(back):
+            chair(0, sy + 0.02, sz - gap, 0.62 * self.W, (0.27 * self.W * 0.8, 0, -0.27 * self.W * 0.8))
+        # Dashboard: padded top, face with a bright strip, glove box, vents, screen and heater knobs.
+        front, face = z(dash), z(dash + 0.33)
+        inner = w - 0.035
+        prism('Cabin', [(front, belt - 0.02), (front, belt - 0.3), (face + 0.1, belt - 0.36), (face + 0.01, belt - 0.2), (face - 0.02, belt - 0.035), (face + 0.01, belt + 0.015), (face + 0.12, belt + 0.03)], -inner, inner, COLOURS['soft'], 0.012)
+        box('Cabin', 0, belt - 0.105, face - 0.012, 2 * inner - 0.04, 0.026, 0.014, COLOURS['silver'], 0.004)
+        box('Cabin', -sx, belt - 0.225, face + 0.022, 0.42, 0.13, 0.02, COLOURS['plastic'], 0.008, rx=-0.35)
+        for x in (inner - 0.09, 0.13, -0.13, -inner + 0.09):
+            box('Cabin', x, belt - 0.045, face - 0.018, 0.105, 0.052, 0.016, black, 0.006)
+            for k in (-1, 0, 1):
+                box('Cabin', x, belt - 0.045 + k * 0.014, face - 0.028, 0.09, 0.004, 0.006, COLOURS['smoke'], 0)
+        box('Cabin', 0, belt + 0.045, face + 0.02, 0.25, 0.145, 0.022, black, 0.008, rx=-0.12)
+        box('Cabin', 0, belt + 0.047, face + 0.006, 0.225, 0.118, 0.004, COLOURS['screen'], 0, rx=-0.12)
+        for k, wide in ((0.028, 0.14), (0.0, 0.19), (-0.028, 0.1)):
+            box('Cabin', -0.095 + wide / 2, belt + 0.047 + k, face + 0.003 + k * 0.12, wide, 0.007, 0.002, COLOURS['glow'], 0, rx=-0.12)
+        for x in (-0.075, 0, 0.075):
+            cyl('Cabin', (x, belt - 0.165, face - 0.012), (0, 0.15, -1), 0.022, 0.03, COLOURS['silver'], 12, 0.003)
+        # Instruments under their hood.
+        prism('Cabin', [(face + 0.1, belt + 0.02), (face - 0.02, belt + 0.1), (face - 0.05, belt + 0.085), (face + 0.02, belt - 0.02)], sx - 0.17, sx + 0.17, black, 0.012)
+        for x in (sx - 0.075, sx + 0.075):
+            at = Vector((x, belt + 0.036, face - 0.022))
+            cyl('Cabin', at, (0, 0.45, -1), 0.05, 0.008, COLOURS['dark'], 16)
+            tube('Cabin', [at + Matrix.Rotation(0.42, 3, 'X') @ Vector((0.046 * cos(a), 0.046 * sin(a), -0.006)) for a in [2 * pi * i / 14 for i in range(14)]], 0.0028, COLOURS['glow'], 4, True)
+            box('Cabin', x - 0.012, at.y + 0.008, at.z - 0.01, 0.042, 0.004, 0.002, COLOURS['needle'], 0, rz=-0.6)
+        # Tunnel, gear lever, handbrake, pedals and mats.
+        tunnel = z(dash + 0.3) - (sz - 0.42)
+        box('Cabin', 0, floor + 0.13, sz - 0.42 + tunnel / 2, 0.17, 0.26, tunnel, COLOURS['plastic'], 0.025)
+        box('Cabin', 0, floor + 0.3, sz - 0.26, 0.16, 0.1, 0.3, black, 0.025)
+        lever = Vector((0, floor + 0.265, sz + 0.24))
+        cyl('Cabin', lever, (0, 1, 0), 0.055, 0.03, black, 14, 0.0, 0.03)
+        tube('Cabin', [lever, lever + Vector((0, 0.15, -0.025))], 0.008, COLOURS['chrome'], 6)
+        cyl('Cabin', lever + Vector((0, 0.17, -0.028)), (0, 1, 0), 0.024, 0.05, black, 12, 0.01)
+        tube('Cabin', [(-0.05, floor + 0.265, sz + 0.12), (-0.05, floor + 0.33, sz - 0.06)], 0.013, black, 7)
+        for x, h in ((sx + 0.13, 0.14), (sx + 0.02, 0.15), (sx - 0.1, 0.12)):
+            tube('Cabin', [(x, floor + 0.3, face + 0.12), (x, floor + h, z(dash + 0.12))], 0.008, black, 5)
+            box('Cabin', x, floor + h, z(dash + 0.125), 0.06, 0.07 if h > 0.12 else 0.12, 0.014, COLOURS['steel'] if 'steel' in COLOURS else COLOURS['silver'], 0.003, rx=0.45)
+        both(lambda s: box('Cabin', s * sx, floor + 0.016, (z(dash + 0.1) + sz) / 2, 0.42, 0.012, z(dash + 0.1) - sz, COLOURS['mat'], 0.004))
+        # Steering wheel where the hands are, on its column with the two stalks.
+        centre, tilt = Vector((sx, min(sy + 0.72, belt + 0.12), sz + 0.13)), Matrix.Rotation(-0.42, 3, 'X')
+        self.wheel_at = tuple(round(v, 3) for v in centre)
+        tube('Cabin', [centre + tilt @ Vector((0.182 * cos(a), 0.182 * sin(a), 0)) for a in [2 * pi * i / 22 for i in range(22)]], 0.0155, black, 7, True)
+        for a in (0.12, pi - 0.12, -pi / 2):
+            tube('Cabin', [centre, centre + tilt @ Vector((0.176 * cos(a), 0.176 * sin(a), 0))], 0.014, COLOURS['silver'], 6)
+        box('Cabin', *centre, 0.15, 0.12, 0.045, black, 0.02, rx=-0.42)
+        column = Vector((sx, belt - 0.06, face + 0.04))
+        tube('Cabin', [centre, column], 0.034, black, 8)
+        for s in (1, -1):
+            tube('Cabin', [centre.lerp(column, 0.35), centre.lerp(column, 0.35) + Vector((s * 0.17, 0.03, 0))], 0.008, black, 5)
 
     def tyre(self, mesh, move, k=1.0):
         r, w = self.r * k, self.c.get('tyre', 0.2) * 0.5
@@ -619,7 +693,7 @@ class Car:
             me.from_pydata(verts, [], polys)
             me.polygons.foreach_set('use_smooth', [True] * len(polys))
             me.normals_split_custom_set(normals)
-            if 'Trim' in name or 'Paint' in name or name == 'Wheel':
+            if 'Trim' in name or 'Paint' in name or name in ('Wheel', 'Cabin'):
                 layer = me.color_attributes.new('Color', 'BYTE_COLOR', 'CORNER')
                 layer.data.foreach_set('color', np.array(colours, 'f').ravel())
                 me.color_attributes.active_color_index = me.color_attributes.render_color_index = 0
@@ -640,7 +714,7 @@ class Car:
         half = [r3(self.W / 2), r3(self.H / 2), r3(self.L / 2)]
         return {
             'label': c['label'], 'size': half, 'wheelRadius': self.r, 'axleFront': r3(self.z(self.axles[0])), 'axleRear': r3(self.z(self.axles[1])),
-            'track': self.track, 'wheelBase': c['wb'], 'seat': self.seat, 'lampY': r3(self.lamp_y), 'roof': r3(self.top((self.screen + self.gate) / 2)), 'roofZ': r3(self.z((self.screen + self.gate) / 2)),
+            'track': self.track, 'wheelBase': c['wb'], 'seat': self.seat, 'headroom': self.headroom, 'steering': self.wheel_at, 'lampY': r3(self.lamp_y), 'roof': r3(self.top((self.screen + self.gate) / 2)), 'roofZ': r3(self.z((self.screen + self.gate) / 2)),
             'door': {'front': r3(self.z(df)), 'length': r3(db - df), 'bottom': r3(self.sill), 'top': r3(self.top(db) - 0.07), 'side': r3(self.side(df, self.belt(df) - 0.15).x)},
         }
 
@@ -712,6 +786,24 @@ def preview(cars, paints):
         bpy.ops.render.render(write_still=True)
 
 
+def inside(car):
+    """The cabin alone, from the driver's door and from behind the front seats."""
+    scene = bpy.context.scene
+    for ob in bpy.data.objects:
+        if ob.type == 'MESH' and ob.name.split('.')[1:2] not in (['Cabin'], ['Trim']):
+            ob.hide_render = True
+    cam = scene.camera
+    cam.data.type, cam.data.lens = 'PERSP', 20
+    x, y, z = car.seat
+    scene.render.resolution_x, scene.render.resolution_y = 1100, 700
+    for tag, at, to in (('door', (x + 1.15, y + 1.05, z - 0.35), (0, y + 0.5, z + 0.1)), ('back', (0.1, y + 1.12, z - 0.75), (0.02, y + 0.62, z + 0.6))):
+        a, b = (Vector((p[0], -p[2], p[1])) for p in (at, to))
+        cam.location = a
+        cam.rotation_euler = (b - a).to_track_quat('-Z', 'Y').to_euler()
+        scene.render.filepath = str(CACHE / f'inside-{car.name}-{tag}.png')
+        bpy.ops.render.render(write_still=True)
+
+
 args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 chosen = [a for a in args if a in CARS] or list(CARS)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -726,3 +818,5 @@ if len(chosen) == len(CARS):
     (ROOT / 'client/src/game/vehicle/carSpecs.json').write_text('{\n' + ',\n'.join(f'  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}' for k, v in data.items()) + '\n}\n', encoding='utf-8', newline='\n')
 if 'preview' in args:
     preview(cars, [(0.6, 0.62, 0.64), (0.35, 0.012, 0.015), (0.75, 0.75, 0.75), (0.03, 0.09, 0.25), (0.1, 0.11, 0.12)])
+    if 'inside' in args:
+        inside(cars[0])

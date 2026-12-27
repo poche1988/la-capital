@@ -4,6 +4,7 @@ import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
 import { AnimationClip, AnimationMixer, Color, LoopOnce, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3, type AnimationAction, type Object3D, SkinnedMesh } from 'three'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { gpu } from '../gpu/registry'
+import { reach, type Limb } from './limbs'
 import { useCast, type HeroId } from './cast'
 
 const second = import.meta.env.BASE_URL + 'park/walker_female.glb'
@@ -70,6 +71,25 @@ const turn = new Quaternion()
 const above = new Quaternion()
 const tilt = new Quaternion()
 const RIGHT = new Vector3(1, 0, 0)
+/** Seconds of a cross-fade between clips. */
+const FADE = 0.17
+const pole = new Vector3()
+const spot = new Vector3()
+const placement = new Matrix4()
+const inverse = new Matrix4()
+/** Limbs that can hold on to something, and which way their elbows and knees point (frame of the model). */
+const LIMBS = {
+  armL: { bones: ['DEF-upper_armL', 'DEF-forearmL', 'DEF-handL'], pole: new Vector3(0.6, -1, -0.35) },
+  armR: { bones: ['DEF-upper_armR', 'DEF-forearmR', 'DEF-handR'], pole: new Vector3(-0.6, -1, -0.35) },
+  legL: { bones: ['DEF-thighL', 'DEF-shinL', 'DEF-footL'], pole: new Vector3(0.3, 0.35, 1) },
+  legR: { bones: ['DEF-thighR', 'DEF-shinR', 'DEF-footR'], pole: new Vector3(-0.3, 0.35, 1) },
+} as const
+export type LimbName = keyof typeof LIMBS
+/** Getting up: from the ground to a crouch, then upright (seconds). The hips crouch this far behind the feet. */
+const RISE_BLEND = 0.85
+const CROUCH = 0.28
+/** Seconds it takes to get up from the ground. */
+export const RISE_TIME = 1.35
 const UP = new Vector3(0, 1, 0)
 
 function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd: boolean, gun?: Object3D) {
@@ -111,34 +131,95 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
   }
   let active: AnimationAction | undefined
   let arms: AnimationAction | undefined
+  let fade = FADE
   const fadeTo = (from: AnimationAction | undefined, key: string | null, restart: boolean): AnimationAction | undefined => {
     const next = key === null ? undefined : action(key)
     if (key !== null && !next) return from
     if (next === from && !restart) return from
-    from?.fadeOut(0.17)
-    next?.reset().fadeIn(0.17).play()
+    from?.fadeOut(fade)
+    next?.reset().fadeIn(fade).play()
     return next
   }
 
   // Aiming bends the back over two vertebrae. The mixer only writes bones whose value changed, so the bend is undone first.
   const bend = ['DEF-spine002', 'DEF-spine003'].map((n) => model.getObjectByName(n)).filter((b) => b !== undefined)
-  const straight = bend.map(() => new Quaternion())
-  const aim = { yaw: 0, pitch: 0, bent: false }
-  const unbend = (): void => {
-    if (aim.bent) bend.forEach((b, i) => b.quaternion.copy(straight[i]!))
-    aim.bent = false
+  const aim = { yaw: 0, pitch: 0 }
+  /** Rotations as the mixer left them, for the bones moved on top of it this frame. */
+  const animated = new Map<Object3D, Quaternion>()
+  const touch = (b: Object3D): void => {
+    if (!animated.has(b)) animated.set(b, b.quaternion.clone())
+  }
+  const undo = (): void => {
+    animated.forEach((q, b) => b.quaternion.copy(q))
+    animated.clear()
+    if (hips && rest.t < RISE_BLEND) hips.position.copy(rest.local)
   }
   const applyAim = (): void => {
     if (!aim.yaw && !aim.pitch) return
     turn.setFromAxisAngle(UP, aim.yaw / bend.length).multiply(tilt.setFromAxisAngle(RIGHT, aim.pitch / bend.length))
-    bend.forEach((b, i) => {
-      straight[i]!.copy(b.quaternion)
+    bend.forEach((b) => {
+      touch(b)
       above.identity()
       for (let p = b.parent; p && p !== model; p = p.parent) above.premultiply(p.quaternion)
       // The turn is given in the frame of the model: bring it into the frame of the bone's parent.
       b.quaternion.premultiply(above).premultiply(turn).premultiply(above.invert())
     })
-    aim.bent = true
+  }
+
+  // Hands and feet on something (a door handle, handlebars, somebody's arm): solved after the animation, every frame.
+  const limbs = new Map<LimbName, Limb>()
+  for (const name of Object.keys(LIMBS) as LimbName[]) {
+    const [upper, lower, end] = LIMBS[name].bones.map((n) => model.getObjectByName(n))
+    if (upper && lower && end) limbs.set(name, { upper, lower, end })
+  }
+  const holds = new Map<LimbName, { at: Vector3; weight: number }>()
+  const applyHolds = (): void => {
+    if (!holds.size) return
+    model.updateWorldMatrix(true, true)
+    model.getWorldQuaternion(above)
+    holds.forEach(({ at, weight }, name) => {
+      const limb = limbs.get(name)
+      if (!limb) return
+      touch(limb.upper)
+      touch(limb.lower)
+      reach(limb, at, pole.copy(LIMBS[name].pole).applyQuaternion(above), weight)
+    })
+    holds.clear()
+  }
+
+  // Getting up: the first moments blend from the way the body was lying.
+  const hips = model.getObjectByName('DEF-hips')
+  const bones: Object3D[] = []
+  model.traverse((o) => {
+    if (o.name.startsWith('DEF-')) bones.push(o)
+  })
+  // The packed clips leave out the bones that stay as modelled, so those would keep the twist of a ragdoll for ever.
+  const modelled = bones.map((b) => ({ turn: b.quaternion.clone(), at: b.position.clone() }))
+  const straighten = (): void => {
+    mixer.stopAllAction()
+    active = arms = undefined
+    animated.clear()
+    bones.forEach((b, i) => {
+      b.quaternion.copy(modelled[i]!.turn)
+      b.position.copy(modelled[i]!.at)
+    })
+  }
+  const rest = { t: Infinity, turns: new Map<Object3D, Quaternion>(), hips: new Vector3(), turn: new Quaternion(), local: new Vector3() }
+  const applyRest = (dt: number): void => {
+    if (rest.t >= RISE_BLEND || !hips?.parent) return
+    rest.t += dt
+    rest.local.copy(hips.position)
+    if (rest.t >= RISE_BLEND) return
+    const k = rest.t / RISE_BLEND
+    const w = 1 - k * k * (3 - 2 * k)
+    rest.turns.forEach((q, b) => {
+      touch(b)
+      b.quaternion.slerp(q, w)
+    })
+    hips.parent.updateWorldMatrix(true, false)
+    touch(hips)
+    hips.quaternion.slerp(above.copy(hips.parent.getWorldQuaternion(tilt)).invert().multiply(rest.turn), w)
+    hips.position.lerp(hips.parent.worldToLocal(spot.copy(rest.hips)), w)
   }
 
   if (gun) {
@@ -191,9 +272,77 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
       arms = fadeTo(arms, upper ? upper.name + '|up' : null, upper?.restart ?? false)
       if (active) active.timeScale = rate
       if (arms) arms.timeScale = upper?.rate ?? 1
-      unbend()
+      undo()
       mixer.update(Math.min(dt, 0.1))
       applyAim()
+      applyHolds()
+      applyRest(dt)
+    },
+    /** Puts a hand or foot on a point of the world in the next `animate` (ask again every frame). */
+    hold(limb: LimbName, at: Vector3, weight = 1) {
+      if (weight > 0) holds.set(limb, { at, weight })
+    },
+    /** Where a bone is (world). */
+    bone(name: string, out: Vector3): Vector3 {
+      const b = model.getObjectByName(name)
+      if (!b) return out.setFromMatrixPosition(model.matrixWorld)
+      b.updateWorldMatrix(true, false)
+      return out.setFromMatrixPosition(b.matrixWorld)
+    },
+    /** Takes the place and the exact pose of another figure (somebody leaves a vehicle and this one carries on). */
+    mimic(other: { model: Object3D }) {
+      mixer.stopAllAction()
+      active = arms = undefined
+      animated.clear()
+      rest.t = Infinity
+      other.model.updateWorldMatrix(true, true)
+      placement.copy(other.model.matrixWorld)
+      if (model.parent) {
+        model.parent.updateWorldMatrix(true, false)
+        placement.premultiply(inverse.copy(model.parent.matrixWorld).invert())
+      }
+      placement.decompose(model.position, model.quaternion, model.scale)
+      for (const b of bones) {
+        const twin = other.model.getObjectByName(b.name)
+        if (!twin) continue
+        b.quaternion.copy(twin.quaternion)
+        b.position.copy(twin.position)
+      }
+      model.updateMatrixWorld(true)
+    },
+    /** Where the feet will stand, and the heading, when the body gets up from however it lies now. */
+    lying(): { x: number; z: number; yaw: number } {
+      model.updateWorldMatrix(true, true)
+      const head = model.getObjectByName('DEF-head')
+      if (!hips || !head) return { x: model.position.x, z: model.position.z, yaw: 0 }
+      const reachOut = CROUCH * model.getWorldScale(spot).x
+      const { x, y, z } = spot.setFromMatrixPosition(hips.matrixWorld)
+      const up = head.getWorldPosition(new Vector3()).sub(spot)
+      const [left, right] = ['DEF-upper_armL', 'DEF-upper_armR'].map((n) => model.getObjectByName(n)?.getWorldPosition(new Vector3()) ?? new Vector3(0, y, 0)) as [Vector3, Vector3]
+      // On their back people sit up and face away from the head; face down they push up and face towards it.
+      const prone = left.sub(right).cross(up).y < 0
+      const yaw = Math.atan2(prone ? up.x : -up.x, prone ? up.z : -up.z)
+      return { x: x + Math.sin(yaw) * reachOut, z: z + Math.cos(yaw) * reachOut, yaw }
+    },
+    /** Starts getting up: move the figure to `lying`'s place right after this, and play it with `rising` for RISE_TIME. */
+    rise() {
+      model.updateWorldMatrix(true, true)
+      if (hips) {
+        rest.hips.setFromMatrixPosition(hips.matrixWorld)
+        hips.getWorldQuaternion(rest.turn)
+      }
+      rest.turns.clear()
+      for (const b of bones) if (b !== hips) rest.turns.set(b, b.quaternion.clone())
+      straighten()
+      rest.local.copy(hips?.position ?? spot.set(0, 0, 0))
+      rest.t = 0
+    },
+    /** Back to the pose it was modelled in, after a ragdoll. */
+    straighten,
+    rising(dt: number) {
+      fade = 0.4
+      this.animate(rest.t < RISE_BLEND * 0.92 ? 'Crouch_Idle_Loop' : 'Idle_Loop', dt)
+      fade = FADE
     },
     /** Turns the chest by `yaw` against the hips and tips it by `pitch` (+ down) from the next `animate` on. */
     aim(yaw: number, pitch: number) {
@@ -226,10 +375,9 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
     pose(name: string, fraction: number) {
       const next = action(name)
       if (!next) return
-      mixer.stopAllAction()
-      arms = undefined
+      straighten()
       aim.yaw = aim.pitch = 0
-      unbend()
+      rest.t = Infinity
       next.reset().play()
       next.time = fraction * next.getClip().duration
       active = next
@@ -268,13 +416,33 @@ export function useHumans(count: number, crowd = false, female = false): Human[]
 }
 
 /** Heroes and the people the street fights bring in: armed thugs and police officers. */
-type CastName = HeroId | 'thug' | 'cop'
+type CastName = HeroId | 'thug' | 'cop' | 'chorro'
 
 const castUrl = (name: CastName): string => `${import.meta.env.BASE_URL}people/${name}.glb`
 /** Starts downloading a character before it is needed (the selector does it for the highlighted card). */
 export const preloadCast = (name: CastName): void => useGLTF.preload(castUrl(name), false, true)
 preloadCast('thug')
 preloadCast('cop')
+preloadCast('chorro')
+
+/** The robbers ride in pairs: every second one wears another cap and another shirt. */
+const OTHER: Readonly<Record<string, string>> = { Cap: '#1c2233', Shirt: '#8fb7dd', Legs: '#c9c4bc' }
+const dyed = new WeakMap<MeshStandardMaterial, MeshStandardMaterial>()
+function recolour(model: Object3D): void {
+  model.traverse((part) => {
+    if (!(part instanceof Mesh)) return
+    const own = part.material as MeshStandardMaterial
+    const tint = OTHER[own.name]
+    if (!tint) return
+    let other = dyed.get(own)
+    if (!other) {
+      other = own.clone()
+      other.color.multiply(new Color(tint))
+      dyed.set(own, other)
+    }
+    part.material = other
+  })
+}
 
 /** Named characters (tools/assets/people), each able to hold a gun: a pistol for the police, the revolver for the rest. */
 export function useCastHumans(name: CastName, count: number): Human[] {
@@ -291,15 +459,17 @@ export function useCastHumans(name: CastName, count: number): Human[] {
       m.depthWrite = true
       m.alphaTest = m.name === 'Hair' ? 0.42 : 0.3
     })
-    return Array.from({ length: count }, () => {
+    return Array.from({ length: count }, (_, i) => {
       const gun = revolver.clone()
       gun.traverse((part) => {
         if (part instanceof Mesh) part.material = steel
       })
       // The wrapper keeps the node transform that undoes the quantisation of the file.
-      return makeHuman(scene, animations, false, gun)
+      const human = makeHuman(scene, animations, false, gun)
+      if (name === 'chorro' && i % 2) recolour(human.model)
+      return human
     })
-  }, [scene, revolver, animations, count])
+  }, [name, scene, revolver, animations, count])
   useDisposeOnUnmount(people, (list) => list.forEach((p) => p.dispose()))
   return people
 }

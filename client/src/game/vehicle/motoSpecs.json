@@ -1,0 +1,4 @@
+{
+  "moto110": {"label": "Moto 110", "wheelRadius": 0.29, "axleFront": 0.635, "axleRear": -0.6, "length": 1.92, "head": [0.86, 0.445], "rake": 0.323, "grip": [0.325, 0.99, 0.28], "peg": [0.2, 0.265, 0.03], "pillionPeg": [0.2, 0.38, -0.33], "seat": [0, 0.365, 0.1], "pillion": [0, 0.42, -0.24], "lampY": 0.96},
+  "moto150": {"label": "Moto 150", "wheelRadius": 0.3, "axleFront": 0.68, "axleRear": -0.64, "length": 2.02, "head": [0.88, 0.456], "rake": 0.42, "grip": [0.345, 1.05, 0.285], "peg": [0.21, 0.32, -0.06], "pillionPeg": [0.21, 0.43, -0.42], "seat": [0, 0.385, 0.06], "pillion": [0, 0.47, -0.27], "lampY": 0.89}
+}
