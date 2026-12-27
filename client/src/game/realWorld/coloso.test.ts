@@ -172,6 +172,18 @@ describe('El Coloso', () => {
     expect(seatSpots(info).every((s) => s.y >= 0 && s.y < 9)).toBe(true)
   })
 
+  it('never writes a sign or a stand back to front', () => {
+    for (const [name, b] of [['signs', model.signs], ['bowl', model.bowl]] as const) {
+      const wrong: string[] = []
+      for (let t = 0; t < b.uv.length; t += 6) {
+        const [u, v] = [(k: number) => b.uv[t + k * 2]!, (k: number) => b.uv[t + k * 2 + 1]!]
+        // Triangles run anticlockwise seen from the front; so must their texture.
+        if ((u(1) - u(0)) * (v(2) - v(0)) - (u(2) - u(0)) * (v(1) - v(0)) < -1e-9) wrong.push(frame.toLocal(b.position[(t / 2) * 3]!, b.position[(t / 2) * 3 + 2]!).map((x) => x.toFixed(1)) + ' y ' + b.position[(t / 2) * 3 + 1]!.toFixed(1))
+      }
+      expect([...new Set(wrong)], name).toEqual([])
+    }
+  })
+
   it('keeps clean geometry', () => {
     for (const b of [model.bowl, model.frame, model.signs, model.glass, model.chain, model.bars]) {
       expect(b.position.length % 9).toBe(0)

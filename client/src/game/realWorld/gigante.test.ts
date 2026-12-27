@@ -25,6 +25,16 @@ describe('Gigante de Arroyito', () => {
     expect([e, n]).toEqual([expect.closeTo(80, 5), expect.closeTo(-20, 5)])
   })
 
+  it('never writes a stand back to front', () => {
+    const { uv } = buildGigante(info).bowl
+    let wrong = 0
+    for (let t = 0; t < uv.length; t += 6) {
+      const [u, v] = [(k: number) => uv[t + k * 2]!, (k: number) => uv[t + k * 2 + 1]!]
+      if ((u(1) - u(0)) * (v(2) - v(0)) - (u(2) - u(0)) * (v(1) - v(0)) < -1e-9) wrong++
+    }
+    expect(wrong).toBe(0)
+  })
+
   it('places every stand on its own side, reading left to right from the pitch', () => {
     const middle = (side: string) => planOf(by(side)).at(0.5, 0.5)
     expect(middle('regatas')[1]).toBeGreaterThan(55)

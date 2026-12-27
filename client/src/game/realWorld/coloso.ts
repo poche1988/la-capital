@@ -698,7 +698,7 @@ export function buildColoso(info: Pick<StadiumInfo, 'pitch' | 'x' | 'z'>): Colos
       wall([e0, n], [e1, n], 0, 4, [0, -1], PAINT.black, true)
       wall([e0, n + 0.1], [e1, n + 0.1], 0, 4, [0, 1], PAINT.soot)
       rail([(e0 + e1) / 2, 0.1, n - 0.03], [(e0 + e1) / 2, 4, n - 0.03], 0.06, PAINT.soot)
-    } else board('door3', [(e0 + e1) / 2 + 0.6, n - 0.3], [(e0 + e1) / 2 - 0.6, n - 0.3], 4.5, 5.7, [0, -1])
+    } else board('door3', [(e0 + e1) / 2 - 0.6, n - 0.3], [(e0 + e1) / 2 + 0.6, n - 0.3], 4.5, 5.7, [0, -1])
   }
 
   viseraStand(kit)

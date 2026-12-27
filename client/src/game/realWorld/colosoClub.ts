@@ -398,7 +398,7 @@ function west({ frame, quad, beam, box, wall, rail, board, decal, slab }: Coloso
       if (key && i === 3) {
         const p = (t: number): P2 => [b[0] + (a[0] - b[0]) * t + o[0] * 0.05, b[1] + (a[1] - b[1]) * t + o[1] * 0.05]
         const flip = (b[0] - a[0]) * o[1] - (b[1] - a[1]) * o[0] > 0
-        board(key, p(flip ? 0.8 : 0.2), p(flip ? 0.2 : 0.8), 1, 3, o)
+        board(key, p(flip ? 0.2 : 0.8), p(flip ? 0.8 : 0.2), 1, 3, o)
       }
     })
     const lid = ring.map((p) => grow(p, 1.08)) as unknown as [P2, P2, P2, P2]
