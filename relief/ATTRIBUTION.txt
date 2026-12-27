@@ -1,0 +1,9 @@
+relief.bin
+Ground heights derived from the Copernicus DEM GLO-30, modified (roofs and trees filtered out, river bank following the OpenStreetMap shoreline):
+produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under
+COPERNICUS by the European Union and ESA; all rights reserved.
+https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM
+
+bridges/
+Derived from OpenStreetMap, © OpenStreetMap contributors, available under the Open Database Licence (ODbL).
+https://www.openstreetmap.org/copyright
