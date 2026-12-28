@@ -18,13 +18,31 @@ These are places where people live. The game shows homes, families and football 
 
 ## Painted walls
 
-`murals.ts` draws 24 designs on one atlas. `clubZone(x, z)` says whose streets these are and how strongly: red and black around Parque Independencia and from there to the south and west, blue and yellow around the ground in Arroyito and the whole north. The centre is nobody's and the border is mixed. In the zone of a club about half of the low walls are painted, and most lamp posts. Walls and lamp posts use nicknames and colours only. The clubs' registered names and crests stay out, as CLAUDE.md asks.
+`murals.ts` draws 40 designs on one atlas (16 for each club, 8 for the neighbourhood), with the drawings of `muralFigures.ts`. `clubZone(x, z)` says whose streets these are and how strongly: red and black around Parque Independencia and from there to the south and west, blue and yellow around the ground in Arroyito and the whole north. The centre is nobody's and the border is mixed. In the zone of a club about half of the low walls are painted, and most lamp posts. Walls and lamp posts use nicknames and colours only. The clubs' registered names and crests stay out, as CLAUDE.md asks. The 1993 shirt on the number ten carries the word YAMAHA in plain letters at the owner's request, without the trade mark's logo. Beside a ground (`guardOf`, full up to 450 m and gone at 950 m) the rival writes nothing.
+
+What the walls say is mostly for the other side, and it is what supporters really use:
+
+| On the wall | What it is about | Source |
+| --- | --- | --- |
+| Sin aliento, parlantes, the crossed-out loudspeaker, "aliento sí, parlantes no" | Red and black say the shouting of the other end came out of loudspeakers. Edgardo Bauza called it a lie. | [Revista LIS](https://dialnet.unirioja.es/descarga/articulo/5837711.pdf), [Rosario Nuestro](https://www.rosarionuestro.com/sostengo-que-lo-del-mote-sin-aliento-es-una-mentira-de-los-hinchas-de-newells) |
+| Secanucas | Somebody who does menial favours for the powerful; about the 2025 league title. | [Jot Down](https://sport.jotdown.es/2026/01/16/secanuca-la-palabra-del-ano-en-el-futbol-argentino/), [Radio Gol](https://www.radiogol.com.ar/destacadas/d1/del-festejo-de-central-al-zarpazo-de-coccaro-estallaron-los-memes-tras-el-dramatico-final-del-clasico-rosarino-226421/) |
+| 23-5-2010 | Relegation of the blue and yellow. | [Wikipedia](https://es.wikipedia.org/wiki/Club_Atl%C3%A9tico_Rosario_Central) |
+| The ten in the 1993 shirt | Maradona played for the red and black in 1993. | [La Capital](https://www.lacapital.com.ar/ovacion/maradona-y-newells-una-historia-intima-n2625958.html) |
+| Pecho frío, the penguin, hijo eterno, +18 | The coach of the red and black complained of his own quiet crowd in 1987; the leaflets dropped from a paramotor in March 2024 carried the penguin and the +18. | [Ser Argentino](https://www.serargentino.com/gente/como-hablamos/de-donde-viene-la-expresion-pecho-frio), [442](https://442.perfil.com/noticias/futbol/la-increible-e-ingeniosa-cargada-de-central-durante-el-partido-de-newells.phtml) |
+| 23-11-97, el día del abandono, canalla 4 frío 0 | The 4-0 that ended early because the rival had too few players left. | [Urgente 24](https://urgente24.com/eternals/el-dia-del-abandono-cuando-rosario-central-fulmino-a-newells), [442](https://442.perfil.com/noticias/futbol/gastada-a-newells-el-polemico-mensaje-de-central-en-medio-de-la-pandemia.phtml) |
+| La palomita, 19-12-71 | Aldo Poy's diving header in the semifinal. | [La Nación](https://www.lanacion.com.ar/lifestyle/50-anos-de-la-palomita-de-poy-el-rito-canalla-que-socava-la-grieta-mas-profunda-de-la-ciudad-de-nid17122021/) |
+| El padre más antiguo | The club's own post after the derby of 2023. | [TNT Sports](https://tntsports.com.ar/ligaprofesional/cargada-rosario-central-newells-clasico-padre-mas-antiguo-17-20230930-0156.html) |
+| El Che | A supporter of the blue and yellow, painted all over the city. | [442](https://442.perfil.com/noticias/opinion/2017-08-06-549323-la-guerra-de-las-brochas.phtml) |
+| Acá manda… | The phrase of the war of paint between the two. | [La Capital](https://www.lacapital.com.ar/la-ciudad/la-guerra-pintadas-los-colores-newells-y-central-ya-se-expande-toda-la-ciudad-n10101555.html) |
+
+Threats, and insults about origin, sexuality or gender, are also part of the real thing and were left out.
 
 ## The two clubs in the street
 
 - **Clothes** (`player/clubKit.ts`): halves in red and black, stripes in blue and yellow, or a dark hooded top. The crest on the chest is invented.
 - **Supporters** walk all over the city: about 12 % of the people, over 40 % in the zone of their club. They keep the peace, though they defend themselves and their own.
-- **The lads on the corner** (`social/gatherings.ts`, `social/barra.ts`): four men with a flag, and sometimes a bass drum, on the pavements of their zone. They recognise the shirt of the player within 20 m. Their own get a cheer. A rival is shouted at first, and attacked by one or two of them if they stay. Without a shirt nobody recognises the player, a drawn gun keeps them away, and painting in front of them is not forgiven.
+- **The lads on the corner** (`social/gatherings.ts`, `social/barra.ts`): four men with a flag, and sometimes a bass drum, on the pavements of their zone. They recognise the shirt of the player within 20 m. Their own get a cheer. A rival is shouted at first, and attacked by one or two of them if they stay. Without a shirt nobody recognises the player, a drawn gun keeps them away, and painting in front of them is not forgiven. Beside their ground there are more groups, they notice from 32 m and whoever stays gets several of them.
+- **Their walls** (`social/defend.ts`, applied in `combat/StreetFights.tsx`): in the streets of a club nobody paints the colours of the other. They shout, and one to two and a half seconds later the lads and the supporters within 24–50 m go for the painter, up to four at once. Near the ground two more come running if the street was empty. A blow stops the can, and whoever is knocked out finds the paint covered.
 - There are 40 seconds of peace when the game starts and after being knocked out.
 
 ## Street life

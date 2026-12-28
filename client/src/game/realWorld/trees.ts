@@ -56,7 +56,10 @@ export function nearRoad(chunk: ChunkData, x: number, z: number, margin = 1.5): 
   for (const r of chunk.roads) {
     const clear = r.width / 2 + margin
     for (let i = 2; i + 1 < r.points.length; i += 2) {
-      if (distToSegment(x, z, r.points[i - 2] ?? 0, r.points[i - 1] ?? 0, r.points[i] ?? 0, r.points[i + 1] ?? 0) < clear) return true
+      const [ax, az, bx, bz] = [r.points[i - 2] ?? 0, r.points[i - 1] ?? 0, r.points[i] ?? 0, r.points[i + 1] ?? 0]
+      // Asked for thousands of points at start, nearly all far from any one stretch.
+      if ((ax < bx ? ax : bx) - clear > x || (ax > bx ? ax : bx) + clear < x || (az < bz ? az : bz) - clear > z || (az > bz ? az : bz) + clear < z) continue
+      if (distToSegment(x, z, ax, az, bx, bz) < clear) return true
     }
   }
   return false

@@ -4,6 +4,7 @@ import { pointInRing } from './areas'
 import { buildChunk } from './chunkBuild'
 import { clubAt, clubZone, dangerAt, gangEvery, nameAt, ringBox, VILLAS, villaAt } from './barrios'
 import { applyRules } from './landmarkRules'
+import { COLS, DESIGNS, ROWS } from './murals'
 import { splitVillas } from './villaHouses'
 import type { ChunkData } from './types'
 
@@ -44,10 +45,9 @@ describe.skipIf(!mapped)('painted walls', () => {
     let [own, rival] = [0, 0]
     for (let i = 0; i < walls; i++) {
       const [u, v] = [b.murals.uv![i * 8]!, b.murals.uv![i * 8 + 1]!]
-      const design = Math.round((1 - v) * 12 - 1) * 2 + Math.round(u * 2)
-      if (design >= 16) continue
-      if (design < 8 === (club === 'fiebre')) own++
-      else rival++
+      const writer = DESIGNS[Math.round((1 - v) * ROWS - 1) * COLS + Math.round(u * COLS)]!.club
+      if (writer === club) own++
+      else if (writer) rival++
     }
     return { walls, own, rival }
   }

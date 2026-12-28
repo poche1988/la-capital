@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { loadProgress, SETTLED_FRAMES, type LoadSample } from './loading'
 
-const start: LoadSample = { hasMap: false, hasSpawn: false, arrived: true, filesLoaded: 0, filesTotal: 0, sectorsBuilt: 0, sectorsAsked: 0, frames: 0 }
+const start: LoadSample = { hasMap: false, hasSpawn: false, arrived: true, filesLoaded: 0, filesTotal: 0, sectorsBuilt: 0, sectorsAsked: 0, shadersReady: 0, shadersTotal: 0, frames: 0 }
 
 describe('loadProgress', () => {
   it('only grows through the stages of a normal start', () => {
@@ -12,11 +12,12 @@ describe('loadProgress', () => {
       { ...start, hasMap: true, hasSpawn: true, filesLoaded: 5, filesTotal: 10 },
       { ...start, hasMap: true, hasSpawn: true, filesLoaded: 10, filesTotal: 10, sectorsBuilt: 9, sectorsAsked: 25 },
       { ...start, hasMap: true, hasSpawn: true, filesLoaded: 10, filesTotal: 10, sectorsBuilt: 25, sectorsAsked: 25 },
-      { ...start, hasMap: true, hasSpawn: true, filesLoaded: 10, filesTotal: 10, sectorsBuilt: 25, sectorsAsked: 25, frames: SETTLED_FRAMES },
+      { ...start, hasMap: true, hasSpawn: true, filesLoaded: 10, filesTotal: 10, sectorsBuilt: 25, sectorsAsked: 25, shadersReady: 20, shadersTotal: 60 },
+      { ...start, hasMap: true, hasSpawn: true, filesLoaded: 10, filesTotal: 10, sectorsBuilt: 25, sectorsAsked: 25, shadersReady: 60, shadersTotal: 60, frames: SETTLED_FRAMES },
     ]
     const values = steps.map((s) => loadProgress(s).value)
     expect(values).toEqual([...values].sort((a, b) => a - b))
-    expect(steps.map((s) => loadProgress(s).done)).toEqual([false, false, false, false, false, false, true])
+    expect(steps.map((s) => loadProgress(s).done)).toEqual([false, false, false, false, false, false, false, true])
     expect(values.at(-1)).toBeCloseTo(1)
   })
   it('waits for the sectors of a place chosen after the city had loaded', () => {

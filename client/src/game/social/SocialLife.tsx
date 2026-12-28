@@ -11,7 +11,8 @@ import { tools } from '../combat/tools'
 import { voiceOf } from '../audio/streetVoices'
 import { coloursOf, useCast } from '../player/cast'
 import { DYE, KIT } from '../player/clubKit'
-import { MOOD_EVERY, moodOf, NOTICE, TRUCE, WARNING } from './barra'
+import { guardOf } from '../realWorld/barrios'
+import { MOOD_EVERY, moodOf, noticeAt, TRUCE, WARNING } from './barra'
 import { newDog } from '../dogs/dogs'
 import { dogs } from '../dogs/dogs'
 import { BREEDS } from '../dogs/breeds'
@@ -314,26 +315,28 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
   const watch = (s: Scene, club: 'fiebre' | 'guerreros', dt: number, away: (p: Person) => boolean): boolean => {
     const me = playerRig.position
     const { id, bare } = useCast.getState()
-    const colours = coloursOf(id, bare)
+    const colours = coloursOf(id, bare && !tools.painting)
+    const guard = guardOf(club, s.g.x, s.g.z)
+    const notice = noticeAt(guard)
     const distance = aloft() || me.y > 6 || combat.player.downT >= 0 ? Infinity : Math.hypot(s.g.x - me.x, s.g.z - me.z)
     s.mood -= dt
-    if (distance > NOTICE * 1.6) s.warned = false
-    if (s.mood <= 0 && distance < NOTICE) {
+    if (distance > notice * 1.6) s.warned = false
+    if (s.mood <= 0 && distance < notice) {
       const here = s.people.filter((p) => p.human && !away(p))
-      const mood = moodOf(club, colours, distance, { driving: drive.driving, armed: gun.drawn, painting: tools.painting, warned: s.warned, truce: state.current.truce > 0 }, Math.random())
+      const mood = moodOf(club, colours, distance, { driving: drive.driving, armed: gun.drawn, painting: tools.painting, warned: s.warned, truce: state.current.truce > 0, guard }, Math.random())
       const who = here[Math.floor(Math.random() * here.length)]
       s.mood = MOOD_EVERY * (0.8 + Math.random() * 0.6)
       if (who && mood) {
         const rival = mood !== 'cheer'
         if (rival && !s.warned) {
           s.warned = true
-          s.mood = WARNING
+          s.mood = WARNING * (1 - 0.5 * guard)
         }
         shout(club === 'fiebre' ? 'red' : 'blue', who, voiceOf(who.id), { female: false, reach: 40, take: (rival ? 2 : 0) + (Math.random() < 0.5 ? 0 : 1) })
-        if (mood === 'attack') combat.riled.push(...here.slice(0, Math.random() < 0.5 ? 1 : 2).map((p) => p.id))
+        if (mood === 'attack') combat.riled.push(...here.slice(0, (Math.random() < 0.5 ? 1 : 2) + Math.round(guard)).map((p) => p.id))
       }
     }
-    return colours !== null && colours !== club && distance < NOTICE
+    return colours !== null && colours !== club && distance < notice
   }
 
   useFrame(({ camera }, delta) => {
@@ -355,7 +358,7 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
         const s = st.scenes.get(g.id) ?? open(g)
         const f = s.people.filter((p) => p.female).length
         // One ball and one round of mate at a time are plenty to look at.
-        if (s.people.length - f > freeM || f > freeF || (s.match && games) || (!s.match && [...keep].filter((k) => st.scenes.get(k)?.g.kind === g.kind).length > 0)) {
+        if (s.people.length - f > freeM || f > freeF || (s.match && games) || (!s.match && [...keep].filter((k) => st.scenes.get(k)?.g.kind === g.kind).length > (g.kind === 'barra' ? 1 : 0))) {
           if (!st.scenes.has(g.id)) kit.root.remove(s.props)
           continue
         }

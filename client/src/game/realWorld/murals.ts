@@ -1,35 +1,59 @@
 import { CanvasTexture, MeshStandardMaterial, SRGBColorSpace } from 'three'
 import type { Club } from './barrios'
+import { drawFigure, HALF, type Figure } from './muralFigures'
 
 /**
- * Painted walls. Football decides the colours of a neighbourhood: each club signs with its nicknames and colours (no crests
- * or registered names, see CLAUDE.md), and between them there are the memorials, politics-free slogans and declarations
- * of any wall in the city.
+ * Painted walls. Football decides the colours of a neighbourhood, and what gets written there is mostly for the other side:
+ * the taunts the supporters of Rosario really use, with their sources in docs/BARRIOS.md. No crests or registered names of
+ * clubs (CLAUDE.md). Between them, the memorials and declarations of any wall in the city.
  */
 export const COLS = 2
-export const ROWS = 12
 const [CELL_W, CELL_H] = [1024, 170]
 /** Width over height of a design. */
 export const MURAL_ASPECT = CELL_W / CELL_H
 
-interface Design { readonly club: Club | null; readonly text: string; readonly look: 'bands' | 'lime' | 'spray' }
-const DESIGNS: readonly Design[] = [
-  { club: 'fiebre', text: 'LA LEPRA', look: 'bands' },
-  { club: 'fiebre', text: 'LEPROSO DESDE LA CUNA', look: 'lime' },
+interface Design {
+  readonly club: Club | null
+  readonly text: string
+  readonly look: 'bands' | 'lime' | 'spray'
+  readonly figure?: Figure
+  /** One at each end instead of only at the start. */
+  readonly pair?: boolean
+}
+const OF_CLUB = 16
+export const DESIGNS: readonly Design[] = [
+  { club: 'fiebre', text: 'SIN ALIENTO', look: 'lime', figure: 'speaker', pair: true },
+  { club: 'fiebre', text: 'SECANUCAS', look: 'lime', figure: 'speaker' },
+  { club: 'fiebre', text: 'EL 10 ES LEPROSO', look: 'lime', figure: 'ten' },
+  { club: 'fiebre', text: 'CORRÉ, PARLANTE', look: 'lime', figure: 'speaker' },
+  { club: 'fiebre', text: 'ALIENTO SÍ · PARLANTES NO', look: 'bands' },
+  { club: 'fiebre', text: 'ACÁ MANDA LA LEPRA', look: 'bands' },
+  { club: 'fiebre', text: 'SECANUCA', look: 'spray' },
+  { club: 'fiebre', text: 'D10S JUGÓ EN EL PARQUE', look: 'lime', figure: 'ten' },
+  { club: 'fiebre', text: 'SINALIENTO', look: 'spray' },
+  { club: 'fiebre', text: '23-5-2010 · TE FUISTE A LA B', look: 'lime' },
+  { club: 'fiebre', text: 'PARLANTES', look: 'lime', figure: 'speaker', pair: true },
+  { club: 'fiebre', text: 'LEPROSO DESDE LA CUNA', look: 'bands' },
+  { club: 'fiebre', text: 'LA LEPRA', look: 'lime', figure: 'ten', pair: true },
   { club: 'fiebre', text: 'EL PARQUE ES ROJINEGRO', look: 'bands' },
-  { club: 'fiebre', text: 'AGUANTE LA LEPRA', look: 'spray' },
-  { club: 'fiebre', text: 'ROJO Y NEGRO HASTA LA MUERTE', look: 'lime' },
   { club: 'fiebre', text: 'LEPRA MI BUEN AMIGO', look: 'bands' },
   { club: 'fiebre', text: 'ESTE BARRIO ES LEPROSO', look: 'lime' },
-  { club: 'fiebre', text: 'VAMOS LEPRA', look: 'spray' },
-  { club: 'guerreros', text: 'CANALLA', look: 'bands' },
-  { club: 'guerreros', text: 'CANALLA DESDE LA CUNA', look: 'lime' },
+  { club: 'guerreros', text: 'PECHO FRÍO', look: 'lime', figure: 'penguin', pair: true },
+  { club: 'guerreros', text: '23-11-97 · ABANDONARON', look: 'lime', figure: 'runaway' },
+  { club: 'guerreros', text: 'LA PALOMITA · 19-12-71', look: 'lime', figure: 'header' },
+  { club: 'guerreros', text: 'HIJO ETERNO', look: 'lime', figure: 'penguin' },
+  { club: 'guerreros', text: 'EL CHE ES CANALLA', look: 'lime', figure: 'che' },
+  { club: 'guerreros', text: 'ACÁ MANDA EL CANALLA', look: 'bands' },
+  { club: 'guerreros', text: 'PECHO FRÍO', look: 'spray' },
+  { club: 'guerreros', text: 'CANALLA 4 · FRÍO 0', look: 'lime', figure: 'penguin' },
+  { club: 'guerreros', text: 'EL PADRE MÁS ANTIGUO', look: 'bands' },
+  { club: 'guerreros', text: 'HIJOS NUESTROS · +18', look: 'spray' },
+  { club: 'guerreros', text: 'EL DÍA DEL ABANDONO', look: 'lime', figure: 'runaway' },
+  { club: 'guerreros', text: 'PINGÜINOS', look: 'lime', figure: 'penguin', pair: true },
+  { club: 'guerreros', text: 'CANALLA DESDE LA CUNA', look: 'bands' },
   { club: 'guerreros', text: 'ARROYITO AZUL Y AMARILLO', look: 'bands' },
-  { club: 'guerreros', text: 'LOS GUERREROS', look: 'spray' },
+  { club: 'guerreros', text: 'LOS GUERREROS', look: 'lime', figure: 'che', pair: true },
   { club: 'guerreros', text: 'LA ACADEMIA', look: 'bands' },
-  { club: 'guerreros', text: 'ESTE BARRIO ES CANALLA', look: 'lime' },
-  { club: 'guerreros', text: 'DALE CANALLA', look: 'spray' },
-  { club: 'guerreros', text: 'CANALLA HASTA LA MUERTE', look: 'lime' },
   { club: null, text: 'NI UN PIBE MENOS', look: 'lime' },
   { club: null, text: 'EL 10 ES ROSARINO', look: 'bands' },
   { club: null, text: 'YANI TE AMO · EL COLO', look: 'spray' },
@@ -39,11 +63,16 @@ const DESIGNS: readonly Design[] = [
   { club: null, text: 'ESCUELITA DE FÚTBOL · SÁBADOS 10 HS', look: 'lime' },
   { club: null, text: 'EL BARRIO NO SE RINDE', look: 'spray' },
 ]
-/** Design for a wall: mostly the club that owns the block, now and then anybody else, and the rival only where neither rules. */
+export const ROWS = Math.ceil(DESIGNS.length / COLS)
+/**
+ * Design for a wall: mostly the club that owns the block and now and then anybody else. The rival only gets to write where
+ * neither rules: next to a ground nothing of theirs lasts.
+ */
 export function designFor(club: Club, seed: number, strength = 0): number {
   const roll = seed % 100
-  const from = roll < 74 + 14 * strength ? (club === 'fiebre' ? 0 : 8) : roll < 82 + 6 * strength ? (club === 'fiebre' ? 8 : 0) : 16
-  return from + ((seed >>> 8) % 8)
+  const own = 74 + 18 * strength
+  const from = roll < own ? (club === 'fiebre' ? 0 : OF_CLUB) : roll < own + 8 * (1 - strength) ? (club === 'fiebre' ? OF_CLUB : 0) : 2 * OF_CLUB
+  return from + ((seed >>> 8) % (from === 2 * OF_CLUB ? DESIGNS.length - from : OF_CLUB))
 }
 
 const PAINT = { fiebre: ['#b3161b', '#17150f', '#f1ece0'], guerreros: ['#16399a', '#f1c21b', '#f6efd6'], none: ['#4c9ac4', '#f4f1e6', '#22303c'] } as const
@@ -86,6 +115,20 @@ function paint(g: CanvasRenderingContext2D, d: Design, k: number): void {
       g.fillRect(12, 23, w - 24, 13)
     }
   }
+  // The drawings go at the ends and the writing takes what is left.
+  let [left, right] = [35, w - 35]
+  if (d.figure) {
+    const inks = { a, b, dark: d.club === 'guerreros' ? '#0c1c4e' : '#17150f', light }
+    const scale = 0.8
+    const y = h * 0.6
+    const half = HALF[d.figure] * scale
+    drawFigure(g, d.figure, 22 + half, y, scale, inks)
+    left = 40 + half * 2
+    if (d.pair) {
+      drawFigure(g, d.figure, w - 22 - half, y, scale, inks, d.figure !== 'ten')
+      right = w - 40 - half * 2
+    }
+  }
   g.textAlign = 'center'
   g.textBaseline = 'middle'
   const spray = d.look === 'spray'
@@ -93,12 +136,12 @@ function paint(g: CanvasRenderingContext2D, d: Design, k: number): void {
   let size = spray ? 104 : 116
   const font = (): string => (spray ? `italic 700 ${size}px "Comic Sans MS", "Marker Felt", "Segoe Script", cursive` : `900 ${size}px Impact, "Arial Narrow", "Arial Black", sans-serif`)
   g.font = font()
-  while (g.measureText(d.text).width > w - 70) {
+  while (g.measureText(d.text).width > right - left) {
     size -= 4
     g.font = font()
   }
   g.lineJoin = 'round'
-  g.translate(w / 2, (h / 2) * top)
+  g.translate((left + right) / 2, (h / 2) * top)
   g.rotate((rnd() - 0.5) * 0.012)
   if (spray) {
     // A thick can: the line, its overspray and a few runs.
@@ -113,7 +156,7 @@ function paint(g: CanvasRenderingContext2D, d: Design, k: number): void {
       g.lineWidth = 14
       g.strokeStyle = d.club === 'guerreros' ? '#0c1c4e' : '#120f0c'
       g.strokeText(d.text, 0, 0)
-      g.fillStyle = d.club ? light : '#22303c'
+      g.fillStyle = d.club ? light : b
     } else g.fillStyle = d.club ? a : '#2b4f73'
     g.fillText(d.text, 0, 0)
   }
@@ -133,7 +176,7 @@ export function muralMaterial(): MeshStandardMaterial {
     g.globalCompositeOperation = 'destination-out'
     let s = 77
     const rnd = (): number => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296)
-    for (let i = 0; i < 2600; i++) {
+    for (let i = 0; i < 4300; i++) {
       g.globalAlpha = 0.12 + rnd() * 0.4
       const r = 1 + rnd() * rnd() * 11
       g.beginPath()

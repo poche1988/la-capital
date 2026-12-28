@@ -47,7 +47,7 @@ export function stepPlayerGun(dt: number, camera: Camera, able: boolean): boolea
   }
   gun.drawn = tools.held === 'gun'
   if (isSpray(tools.held)) {
-    tools.painting = input.sprayHeld || input.keys.has('KeyF')
+    tools.painting = (input.sprayHeld || input.keys.has('KeyF')) && combat.player.hurtT > 0.7
     input.punchQueued = false
     gun.aimT = tools.painting ? AIM_HOLD : Math.max(0, gun.aimT - dt)
     gun.aiming = tools.painting || input.aimHeld || gun.aimT > 0

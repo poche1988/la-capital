@@ -9,6 +9,7 @@ import { tools } from './tools'
 import { MOVES, nextCut, nextMove, type MoveName } from './moves'
 
 import type { Club } from '../player/clubKit'
+import type { Trespass } from '../social/defend'
 export type { Club }
 
 /** Low-frequency copy for the HUD: written only when the rounded health or the banner changes. */
@@ -40,6 +41,7 @@ export interface Spawned {
   readonly yaw: number
   readonly shirt: string
   readonly cop: boolean
+  readonly club?: Club
   /**
    * thrown: flies off as a ragdoll and gets up later if they can; held: in the player's hands until
    * `boarding.victim.throw`; fight: goes for the player.
@@ -108,6 +110,8 @@ export const combat = {
   removed: new Map<string, number>(),
   /** Lads of a club who go for the player this frame, by id. */
   riled: [] as string[],
+  /** The player is painting the walls of the other club (Graffiti says so every frame; StreetFights sends its people). */
+  trespass: null as Trespass | null,
   /** People to put on the street this frame (StreetFights takes them). */
   spawns: [] as Spawned[],
   /** Officers on foot standing within 40 m of the player. */

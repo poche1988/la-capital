@@ -1,6 +1,6 @@
 import { reliefAt } from '../../world/relief'
 import { pointInRing } from '../realWorld/areas'
-import { clubZone, ringBox, type Club } from '../realWorld/barrios'
+import { clubZone, guardOf, ringBox, type Club } from '../realWorld/barrios'
 import { isPedestrianRoute } from '../realWorld/pedestrianRoutes'
 import type { ChunkData } from '../realWorld/types'
 import { FIELD } from './football'
@@ -116,8 +116,10 @@ export function findBarras(chunks: readonly ChunkData[], w: Around, others: read
   const out: Gathering[] = []
   for (const c of chunks) {
     const [mx, mz] = [(c.cx + 0.5) * 250, (c.cz + 0.5) * 250]
-    const near = Math.min(Math.hypot(mx + 2750, mz - 900), Math.hypot(mx + 4000, mz + 3700)) < 900
-    if (noise(c.cx, c.cz, 31) > (near ? 0.85 : 0.5)) continue
+    const guard = Math.max(guardOf('fiebre', mx, mz), guardOf('guerreros', mx, mz))
+    if (noise(c.cx, c.cz, 31) > 0.5 + 0.5 * guard) continue
+    // Beside the ground there is a group on more than one corner.
+    let left = guard > 0.5 ? 2 : 1
     const streets = c.roads.filter((r) => isPedestrianRoute(r) && r.kind !== 'footway')
     if (!streets.length) continue
     for (let k = 0; k < 24; k++) {
@@ -139,8 +141,8 @@ export function findBarras(chunks: readonly ChunkData[], w: Around, others: read
       const [long, wide] = ROOM.barra
       if (!w.free(x, z, yaw, long, wide)) continue
       // Local +x looks at the street.
-      out.push({ id: `social-${Math.round(x)}_${Math.round(z)}`, kind: 'barra', x, z, yaw: side > 0 ? yaw : yaw + Math.PI, seed: noise(c.cx, c.cz, 160), club: zone.club })
-      break
+      out.push({ id: `social-${Math.round(x)}_${Math.round(z)}`, kind: 'barra', x, z, yaw: side > 0 ? yaw : yaw + Math.PI, seed: noise(c.cx, c.cz, 160 + left), club: zone.club })
+      if (--left === 0) break
     }
   }
   return out

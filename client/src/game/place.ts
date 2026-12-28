@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { Place, Street } from '../world/streets'
+import type { WorldIndex } from './realWorld/types'
 import { worldJson } from './realWorld/worldSource'
 
 const KEY = 'la-capital.lugar'
@@ -12,6 +13,13 @@ export function readPlace(text: string | null): Place | null {
   } catch {
     return null
   }
+}
+
+/** Where to look for the first step: the chosen place or, by default, just south of the first stadium that has a club, so the ground is in view. */
+export function startPoint(index: Pick<WorldIndex, 'stadiums'>, place: Place | null): { x: number; z: number } {
+  if (place) return { x: place.x, z: place.z }
+  const home = index.stadiums.find((s) => s.id === 'w462624889') ?? index.stadiums[0]
+  return { x: home?.x ?? 0, z: (home?.z ?? 0) + 90 }
 }
 
 function stored(): Place | null {

@@ -10,11 +10,14 @@ export interface LoadSample {
   /** City sectors sent to and returned by the workers. */
   readonly sectorsBuilt: number
   readonly sectorsAsked: number
+  /** GPU programs compiled so far. */
+  readonly shadersReady: number
+  readonly shadersTotal: number
   /** Consecutive smooth-enough frames since everything above settled. */
   readonly frames: number
 }
 
-/** The scene must draw this many frames after settling: the first ones compile the shaders. */
+/** The scene must draw this many frames after settling: the first ones upload the textures. */
 export const SETTLED_FRAMES = 8
 
 const share = (done: number, total: number): number => (total > 0 ? Math.min(1, done / total) : 0)
@@ -26,7 +29,7 @@ export function assetsReady(s: LoadSample): boolean {
 export function loadProgress(s: LoadSample): { value: number; label: string; done: boolean } {
   if (!s.hasMap) return { value: 0.05, label: 'Desplegando el mapa de Rosario…', done: false }
   if (!s.hasSpawn) return { value: 0.12, label: 'Buscando tu esquina…', done: false }
-  const work = 0.15 + 0.35 * share(s.filesLoaded, s.filesTotal) + 0.35 * share(s.sectorsBuilt, s.sectorsAsked)
+  const work = 0.15 + 0.3 * share(s.filesLoaded, s.filesTotal) + 0.3 * share(s.sectorsBuilt, s.sectorsAsked)
   if (!assetsReady(s)) return { value: work, label: s.filesLoaded < s.filesTotal ? 'Plantando árboles y pintando fachadas…' : 'Levantando la ciudad…', done: false }
-  return { value: 0.85 + 0.15 * share(s.frames, SETTLED_FRAMES), label: 'Encendiendo las luces…', done: s.frames >= SETTLED_FRAMES }
+  return { value: 0.75 + 0.15 * share(s.shadersReady, s.shadersTotal) + 0.1 * share(s.frames, SETTLED_FRAMES), label: 'Encendiendo las luces…', done: s.frames >= SETTLED_FRAMES }
 }

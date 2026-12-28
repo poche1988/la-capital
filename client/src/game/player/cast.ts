@@ -10,6 +10,8 @@ export const HEROES = [
 ] as const
 export type HeroId = (typeof HEROES)[number]['id']
 
+export const portrait = (id: HeroId, bare: boolean): string => `${import.meta.env.BASE_URL}people/${id}${bare ? '-bare' : ''}.webp`
+
 /** The club on the chest of the player, for the others to see: none with the shirt off. */
 export const coloursOf = (id: HeroId, bare: boolean): 'fiebre' | 'guerreros' | null => (bare ? null : HEROES.find((h) => h.id === id)!.club)
 
@@ -48,6 +50,8 @@ interface CastStore {
   readonly open: boolean
   /** Shirt off. */
   readonly bare: boolean
+  /** Highlight somebody in the selector; `pick` starts playing as them. */
+  select(id: HeroId): void
   pick(id: HeroId): void
   setOpen(open: boolean): void
   toggleShirt(): void
@@ -57,6 +61,7 @@ export const useCast = create<CastStore>((set, get) => ({
   ...startingHero(globalThis.location ? new URLSearchParams(globalThis.location.search).get('jugador') : null, read('sessionStorage', KEY), read('localStorage', KEY)),
   open: false,
   bare: read('localStorage', BARE) === '1',
+  select: (id) => set({ id }),
   pick(id) {
     write('localStorage', KEY, id)
     write('sessionStorage', KEY, id)

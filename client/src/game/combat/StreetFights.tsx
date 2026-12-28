@@ -16,6 +16,8 @@ import { GANG_GUN, stepGang } from '../vehicle/gang'
 import { spill, throwRider, velocityOf } from '../vehicle/moto'
 import { AT_ONCE, footwork, newBrawler, stepBrawler, type Brawler } from './brawler'
 import { tools } from './tools'
+import { calls, CALL_EVERY, comeAtOnce, defenders, patience, SHOUT_AFTER } from '../social/defend'
+import { KIT } from '../player/clubKit'
 import { BLOCKED, defend, isCut, MOVES, type MoveName } from './moves'
 import { guardPose, kickPose } from './poses'
 import { spawnBlood, spawnStain } from './bloodPool'
@@ -145,6 +147,8 @@ export function StreetFights() {
   const menace = useRef(0)
   const lastPlayer = useRef({ x: 0, z: 0 })
   const slots = useRef<(Actor | null)[]>(Array.from({ length: ACTORS }, () => null))
+  /** Seconds of painting they have put up with, since the last of it, and until they can call for more people. */
+  const turf = useRef({ seen: 0, idle: 9, call: 0 })
   const brawlClock = useRef(0)
   const blast = useRef(newestBlast())
   const hud = useRef({ health: 100, banner: '', note: '' })
@@ -628,16 +632,61 @@ export function StreetFights() {
     // ---- The lads of a corner who saw the wrong shirt ----
     for (const id of combat.riled.splice(0)) {
       const ped = combat.nearby.find((p) => p.id === id)
-      if (!ped || combat.removed.has(id) || fightersOnPlayer() >= 3) continue
+      if (!ped || combat.removed.has(id) || fightersOnPlayer() >= (combat.trespass ? comeAtOnce(combat.trespass.guard) : 3)) continue
       const a = acquire(ped)
       if (!a) break
       Object.assign(a, { mode: 'fight', target: 'player', t: 0 })
     }
 
+    // ---- Somebody is painting the wrong colours on their walls ----
+    const T = combat.trespass
+    const W = turf.current
+    W.call -= dt
+    W.idle = T ? 0 : W.idle + dt
+    if (W.idle > 4) W.seen = 0
+    if (T && P.downT < 0) {
+      const before = W.seen
+      W.seen += dt
+      const voice = (who: { x: number; z: number; id: string }): boolean => shout(T.club === 'fiebre' ? 'red' : 'blue', who, voiceOf(who.id), { female: false, reach: 45, take: 2 + Math.floor(Math.random() * 2) })
+      const room = comeAtOnce(T.guard) - fightersOnPlayer()
+      // Those who had walked off come back as well.
+      const back = slots.current.filter((a): a is Actor => !!a && a.mode === 'walkoff' && a.health > 12)
+      const around = [...back, ...combat.nearby.filter((p) => !combat.removed.has(p.id))]
+      if (before < SHOUT_AFTER && W.seen >= SHOUT_AFTER) {
+        const first = defenders(around, T, px, pz, 1)[0]
+        if (first) voice(first)
+        combat.note = { text: T.guard > 0 ? 'Estás pintando al lado de su cancha: no te van a dejar' : `Zona ${T.club === 'fiebre' ? 'leprosa' : 'canalla'}: si te ven pintando, se pudre`, until: now + 3200 }
+      }
+      if (W.seen > patience(T.guard)) {
+        let sent = 0
+        for (const who of defenders(around, T, px, pz, room)) {
+          const a = 'human' in who ? who : acquire(who)
+          if (!a) break
+          Object.assign(a, { mode: 'fight', target: 'player', t: 0 })
+          if (sent++ === 0) voice(a)
+        }
+        if (!sent && room > 1 && calls(T.guard) && W.call <= 0) {
+          W.call = CALL_EVERY
+          const from = Math.random() * Math.PI * 2
+          for (let k = 0, put = 0; k < 16 && put < 2; k++) {
+            // Out of the player's sight if possible, and with nothing in between.
+            const yaw = P.facing + Math.PI + (k < 8 ? (from % 1.6) - 0.8 : from) + k * 0.4
+            const d = 15 + (k % 3) * 3
+            const [dx, dz] = [Math.sin(yaw), Math.cos(yaw)]
+            const y = playerRig.position.y + 0.9
+            if (tooDeep(px + dx * d, pz + dz * d) || world.castRay(new rapier.Ray({ x: px + dx * 0.6, y, z: pz + dz * 0.6 }, { x: dx, y: 0, z: dz }), d, true, flags | rapier.QueryFilterFlags.EXCLUDE_KINEMATIC, undefined, undefined, playerRig.body ?? undefined)) continue
+            put++
+            combat.spawns.push({ x: px + dx * d, z: pz + dz * d, yaw: yaw + Math.PI, shirt: KIT[T.club][put === 1 ? 'shirt' : 'hood'], cop: false, club: T.club, start: 'fight', vx: 0, vz: 0 })
+          }
+        }
+      }
+    }
+    combat.trespass = null
+
     // ---- People put on the street by cars and patrols ----
     while (combat.spawns.length) {
       const s = combat.spawns.shift()!
-      const a = acquire({ id: 'spawn-' + ++spawnSerial, x: s.x, z: s.z, heading: s.yaw, phase: 0, scale: s.from ? 0.91 : 0.95 + Math.random() * 0.1, shirt: s.shirt, club: null }, s.cop, s.chorro)
+      const a = acquire({ id: 'spawn-' + ++spawnSerial, x: s.x, z: s.z, heading: s.yaw, phase: 0, scale: s.from ? 0.91 : 0.95 + Math.random() * 0.1, shirt: s.shirt, club: s.club ?? null, barra: s.club !== undefined }, s.cop, s.chorro)
       if (!a) continue
       if (s.from) a.human.mimic(s.from)
       if (s.start === 'thrown') {
@@ -646,7 +695,7 @@ export function StreetFights() {
         knockDown(a, { x: s.vx, y: s.vy ?? 1, z: s.vz }, s.from !== undefined)
       } else if (s.start === 'held') Object.assign(a, { mode: 'held', attacker: 'player' })
       else Object.assign(a, { mode: 'fight', target: 'player' })
-      if (s.start === 'fight') says(s.cop ? 'police' : 'fight', a)
+      if (s.start === 'fight' && !s.club) says(s.cop ? 'police' : 'fight', a)
     }
 
     // ---- Actors ----

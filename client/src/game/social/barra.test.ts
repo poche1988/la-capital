@@ -26,6 +26,13 @@ describe('barras', () => {
     }
     expect(findBarras(area(-700, -100), open, [])).toEqual([])
   })
+  it('guard the streets of their ground more jealously', () => {
+    const walking = { driving: false, armed: false, warned: true }
+    expect(moodOf('fiebre', 'guerreros', 28, { ...walking, guard: 1 }, 0.9)).toBe('attack')
+    expect(moodOf('fiebre', 'guerreros', 28, walking, 0)).toBeNull()
+    expect(moodOf('fiebre', 'guerreros', 12, { ...walking, warned: false, guard: 1 }, 0)).toBe('insult')
+    expect(moodOf('fiebre', 'guerreros', 12, { ...walking, truce: true, painting: true }, 0.9)).toBe('attack')
+  })
   it('cheer their own, insult or attack the rival, and leave alone whoever shows no colours', () => {
     const walking = { driving: false, armed: false, warned: true }
     expect(moodOf('fiebre', 'fiebre', 8, walking, 0.1)).toBe('cheer')

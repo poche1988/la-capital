@@ -1,27 +1,34 @@
 import { useEffect, useRef } from 'react'
-import { HEROES, useCast, type HeroId } from '../game/player/cast'
-import { preloadCast } from '../game/player/humans'
-import { isTouchDevice } from '../game/input/input'
+import { HEROES, portrait, useCast } from '../game/player/cast'
+import { isTouchDevice } from '../game/input/device'
 import { usePlace } from '../game/place'
 import { PlacePicker } from './PlacePicker'
+import { warmUp } from './warmup'
 
-const portrait = (id: HeroId, bare: boolean): string => `${import.meta.env.BASE_URL}people/${id}${bare ? '-bare' : ''}.webp`
-
-/** Character selector: covers the start while the city loads behind it, and opens again from the HUD. */
+/** Character selector: opens the game, while its files download behind, and shows again from the HUD to change player. */
 export function HeroSelect() {
-  const { id, chosen, open, bare, pick, setOpen, toggleShirt } = useCast()
+  const { id, chosen, open, bare, select, pick, setOpen, toggleShirt } = useCast()
+  const place = usePlace((s) => s.place)
   const shown = !chosen || open
-  const first = useRef<HTMLButtonElement>(null)
+  const current = useRef<HTMLButtonElement>(null)
+  const play = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     if (!shown) return
     document.exitPointerLock?.()
-    first.current?.focus()
-    // The likely choice downloads first, the others right after.
-    preloadCast(id)
-    const timer = window.setTimeout(() => HEROES.forEach((h) => preloadCast(h.id)), 1500)
-    return () => window.clearTimeout(timer)
-  }, [shown, id])
+    ;(play.current ?? current.current)?.focus({ preventScroll: true })
+  }, [shown])
+
+  useEffect(() => {
+    if (chosen) return
+    let stop = (): void => undefined
+    // The portraits go first.
+    const timer = window.setTimeout(() => (stop = warmUp(id, place)), 400)
+    return () => {
+      window.clearTimeout(timer)
+      stop()
+    }
+  }, [chosen, id, place])
 
   useEffect(() => {
     if (!open) return
@@ -41,7 +48,7 @@ export function HeroSelect() {
       </header>
       <div className="cast-cards">
         {HEROES.map((h) => (
-          <button key={h.id} ref={h.id === id ? first : undefined} type="button" className="cast-card" aria-current={h.id === id} onClick={() => pick(h.id)}>
+          <button key={h.id} ref={h.id === id ? current : undefined} type="button" className="cast-card" aria-pressed={h.id === id} onClick={() => (chosen ? pick : select)(h.id)}>
             <img src={portrait(h.id, bare)} alt="" width={480} height={720} draggable={false} />
             <span className="cast-name">{h.name}</span>
             <span className="cast-line">{h.line}</span>
@@ -55,6 +62,11 @@ export function HeroSelect() {
           if (chosen) window.location.reload()
         }}
       />
+      {!chosen && (
+        <button ref={play} type="button" className="cast-play" onClick={() => pick(id)}>
+          Jugar
+        </button>
+      )}
       <footer>
         <button type="button" className="cast-shirt" aria-pressed={bare} onClick={toggleShirt}>
           {bare ? '👕 Ponerse la camiseta' : '💪 En cuero'}

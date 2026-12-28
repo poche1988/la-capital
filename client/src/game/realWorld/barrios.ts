@@ -74,10 +74,10 @@ const ramp = (v: number, from: number, to: number): number => {
  * the blocks are mixed.
  */
 export function clubZone(x: number, z: number): Turf {
-  const park = 1 - ramp(Math.hypot(x + 2750, z - 900), 700, 1700)
+  const park = 1 - ramp(Math.hypot(x - GROUNDS.fiebre[0], z - GROUNDS.fiebre[1]), 700, 1700)
   const south = ramp(z, 700, 1700)
   const west = (1 - ramp(x, -3300, -2700)) * ramp(z, -900, 100)
-  const ground = 1 - ramp(Math.hypot(x + 4000, z + 3700), 1100, 2100)
+  const ground = 1 - ramp(Math.hypot(x - GROUNDS.guerreros[0], z - GROUNDS.guerreros[1]), 1100, 2100)
   const north = 1 - ramp(z, -2500, -1500)
   const [red, blue] = [Math.max(park, south, west), Math.max(ground, north)]
   const [i, j] = [Math.floor(x / 420), Math.floor(z / 420)]
@@ -85,5 +85,9 @@ export function clubZone(x: number, z: number): Turf {
   const club = roll < 0.5 + (red - blue) * 0.5 ? 'fiebre' : 'guerreros'
   return { club, strength: Math.max(0, club === 'fiebre' ? red - blue : blue - red) }
 }
+/** Centre of the ground of each club. */
+export const GROUNDS: Readonly<Record<Club, readonly [x: number, z: number]>> = { fiebre: [-2750, 900], guerreros: [-4000, -3700] }
+/** How jealously a club guards a place: 1 at its ground and the streets around it, 0 from 950 m on. */
+export const guardOf = (club: Club, x: number, z: number): number => 1 - ramp(Math.hypot(x - GROUNDS[club][0], z - GROUNDS[club][1]), 450, 950)
 /** Whose colours the walls and the lamp posts wear. */
 export const clubAt = (x: number, z: number): Club => clubZone(x, z).club

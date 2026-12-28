@@ -1,3 +1,4 @@
+import { isTouchDevice } from './device'
 import { gun } from '../combat/gun'
 import { isSpray, TOOLS, tools, type Tool } from '../combat/tools'
 import { changeStation } from '../audio/radio'
@@ -29,10 +30,7 @@ export const input = {
   stick: { x: 0, z: 0 },
 }
 
-/** Phones and tablets get on-screen controls. `?touch=1` forces them on a desktop for testing. */
-export const isTouchDevice: boolean =
-  typeof window !== 'undefined' &&
-  (new URLSearchParams(window.location.search).get('touch') === '1' || window.matchMedia?.('(pointer: coarse)').matches === true)
+export { isTouchDevice }
 
 export const cameraRig = {
   yaw: 0,

@@ -1,12 +1,14 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useRapier } from '@react-three/rapier'
 import { useMemo, useRef } from 'react'
-import { CanvasTexture, Color, ConeGeometry, DoubleSide, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, Vector3 } from 'three'
+import { CanvasTexture, Color, ConeGeometry, DoubleSide, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, Vector3 } from 'three'
 import { reliefAt } from '../../world/relief'
 import { sfx } from '../audio/sfx'
 import { coloursOf, useCast } from '../player/cast'
 import { playerRig } from '../player/rig'
 import { commitCrime } from '../police/wanted'
+import { trespassAt } from '../social/defend'
+import { combat } from './combat'
 import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
 import { fleet } from '../vehicle/fleet'
 import { dotSize, isSpray, paintOf, SPRAY_REACH, strokePoints, tools } from './tools'
@@ -23,6 +25,7 @@ const eye = new Vector3()
 const look = new Vector3()
 const from = new Vector3()
 const ahead = new Vector3()
+const gone = new Matrix4().makeScale(0, 0, 0)
 
 function dotTexture(): CanvasTexture {
   const c = document.createElement('canvas')
@@ -67,12 +70,19 @@ export function Graffiti() {
     ;(mist.material as MeshBasicMaterial).dispose()
     sfx.spray(false)
   })
-  const state = useRef({ next: 0, last: null as Vector3 | null, facing: new Vector3(), report: 0, hiss: false, drip: 0 })
+  const state = useRef({ next: 0, last: null as Vector3 | null, facing: new Vector3(), report: 0, hiss: false, drip: 0, foreign: new Set<number>() })
 
   useFrame((_, delta) => {
     const s = state.current
     const { dots, mist } = kit
     s.report = Math.max(0, s.report - delta)
+    // Whoever is knocked out finds it painted over.
+    if (s.foreign.size && combat.player.downT > 1) {
+      for (const i of s.foreign) dots.setMatrixAt(i, gone)
+      s.foreign.clear()
+      dots.instanceMatrix.needsUpdate = true
+      combat.note = { text: 'Te taparon la pintada', until: performance.now() + 4500 }
+    }
     const tool = tools.held
     const on = tools.painting && isSpray(tool)
     if (on !== s.hiss) sfx.spray((s.hiss = on))
@@ -94,7 +104,8 @@ export function Graffiti() {
     const flags = rapier.QueryFilterFlags.EXCLUDE_DYNAMIC | rapier.QueryFilterFlags.EXCLUDE_KINEMATIC | rapier.QueryFilterFlags.EXCLUDE_SENSORS
     const hit = world.castRayAndGetNormal(new rapier.Ray(from, look), SPRAY_REACH, true, flags, undefined, undefined, playerRig.body ?? undefined)
     const { id } = useCast.getState()
-    const colour = paintOf(tool, coloursOf(id, false)!)[1]
+    const club = coloursOf(id, false)!
+    const colour = paintOf(tool, club)[1]
     const reach = hit?.timeOfImpact ?? 1.4
     const spot = from.clone().addScaledVector(look, reach)
     const material = mist.material as MeshBasicMaterial
@@ -110,6 +121,8 @@ export function Graffiti() {
       return
     }
     const n = hit.normal
+    const foreign = trespassAt(spot.x, spot.z, club)
+    combat.trespass = foreign
     // Pavements and streets are drawn a little above the ground they stand on.
     if (n.y > 0.7) spot.y = Math.max(spot.y, 0.09)
     if (s.last && s.facing.x * n.x + s.facing.y * n.y + s.facing.z * n.z < 0.7) s.last = null
@@ -123,6 +136,8 @@ export function Graffiti() {
       dummy.updateMatrix()
       dots.setMatrixAt(s.next, dummy.matrix)
       dots.setColorAt(s.next, tint)
+      if (foreign) s.foreign.add(s.next)
+      else s.foreign.delete(s.next)
       s.next = (s.next + 1) % DOTS
       dots.count = Math.max(dots.count, s.next || DOTS)
     }

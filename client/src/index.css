@@ -451,7 +451,7 @@ canvas {
   align-items: center;
   /* safe: never pushes the title off the top of a short screen. */
   justify-content: safe center;
-  gap: clamp(8px, 2.4vh, 24px);
+  gap: clamp(8px, 1.8vh, 24px);
   padding: max(12px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom));
   box-sizing: border-box;
   overflow: auto;
@@ -488,7 +488,7 @@ canvas {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  width: clamp(110px, min(38vw, 30vh), 320px);
+  width: clamp(110px, min(38vw, 26vh), 320px);
   padding: 0 0 12px;
   border: 2px solid rgba(255, 255, 255, 0.28);
   border-radius: 14px;
@@ -568,6 +568,142 @@ canvas {
 }
 @media (prefers-reduced-motion: reduce) {
   .cast-card { transition: none; }
+}
+
+.cast-card[aria-pressed='true'] {
+  border-color: #ffd68a;
+  box-shadow: 0 0 0 2px #ffd68a, 0 10px 34px rgba(255, 150, 70, 0.45);
+}
+.cast-card[aria-pressed='false'] img {
+  opacity: 0.62;
+}
+.cast-play {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  flex: none;
+  min-width: min(300px, 70vw);
+  min-height: 54px;
+  padding: 0 40px;
+  border: 0;
+  border-radius: 27px;
+  color: #2a1430;
+  font: 800 21px system-ui, sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: #ffd68a;
+  box-shadow: 0 6px 26px rgba(255, 170, 80, 0.5);
+  cursor: pointer;
+  transition: transform 0.16s ease-out;
+}
+.cast-play:hover {
+  transform: scale(1.04);
+}
+.cast-play:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+/* ---- Loading screen (first paint and .boot basics: index.html). Only transform and opacity move, so it never stalls. ---- */
+.load {
+  flex-direction: row;
+  gap: clamp(20px, 5vw, 72px);
+  padding: 16px max(24px, env(safe-area-inset-left));
+  overflow: hidden;
+}
+.load-hero {
+  flex: none;
+  width: min(38vw, 46vh);
+  aspect-ratio: 480 / 720;
+  overflow: hidden;
+  border-radius: 18px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.45);
+  background: linear-gradient(rgba(255, 255, 255, 0.16), rgba(0, 0, 0, 0.42));
+}
+.load-hero img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  transform-origin: 50% 25%;
+  animation: load-zoom 14s ease-in-out infinite alternate;
+}
+.load-text {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(420px, 44vw);
+  text-align: left;
+}
+.load-text strong {
+  line-height: 1.05;
+}
+.load-who {
+  font-size: 18px;
+}
+.load .boot-bar {
+  position: relative;
+  width: 100%;
+  height: 8px;
+  border-radius: 4px;
+}
+.load .boot-bar b {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 30%, rgba(255, 255, 255, 0.75) 50%, transparent 70%);
+  animation: load-sweep 1.6s linear infinite;
+}
+.load-stage {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.load-tips {
+  display: grid;
+  margin-top: 6px;
+  font-size: 14px;
+}
+.load-tips p {
+  grid-area: 1 / 1;
+  margin: 0;
+  opacity: 0;
+  animation: load-tip 20s linear infinite;
+}
+@keyframes load-zoom {
+  to { transform: scale(1.12); }
+}
+@keyframes load-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+@keyframes load-tip {
+  0%, 25%, 100% { opacity: 0; }
+  2%, 23% { opacity: 1; }
+}
+@media (orientation: portrait) {
+  .load {
+    flex-direction: column;
+  }
+  .load-hero {
+    width: min(56vw, 34vh);
+  }
+  .load-text {
+    width: min(420px, 100%);
+    text-align: center;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .load-hero img, .load .boot-bar b { animation: none; }
+  .load .boot-bar b { display: none; }
+  .cast-play { transition: none; }
+}
+@media (max-height: 480px) {
+  .cast-play { min-height: 42px; font-size: 17px; }
+  /* One row that slides sideways leaves room for the button. */
+  .cast .place-spots { flex-wrap: nowrap; justify-content: flex-start; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .cast .place-spots button { flex: none; }
 }
 
 /* ---- Starting place ---- */

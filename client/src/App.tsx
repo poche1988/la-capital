@@ -25,14 +25,15 @@ import { SocialLife } from './game/social/SocialLife'
 import { DogPack } from './game/dogs/DogPack'
 import { dogs } from './game/dogs/dogs'
 import { RealCrowd } from './game/realWorld/RealCrowd'
-import { HeroSelect } from './ui/HeroSelect'
 import { useCast } from './game/player/cast'
-import { usePlace } from './game/place'
+import { startPoint, usePlace } from './game/place'
+import { ShaderGate, shaderGate } from './game/ShaderGate'
 import { reliefAt } from './world/relief'
 import { gun } from './game/combat/gun'
 import { Gunfire } from './game/combat/Gunfire'
 import { Graffiti } from './game/combat/Graffiti'
-import { LoadingScreen } from './ui/LoadingScreen'
+import { LoadProgress } from './ui/LoadProgress'
+import { useCover } from './ui/cover'
 import { Minimap } from './ui/Minimap'
 import { TouchControls } from './ui/TouchControls'
 import { StreetFights } from './game/combat/StreetFights'
@@ -134,9 +135,8 @@ export function App() {
   useEffect(() => {
     if (!index || DEMO_MAP) return
     let current = true
-    // By default, on the street just south of the first stadium that has a club, so the ground is in view.
-    const home = index.stadiums.find((s) => s.id === 'w462624889') ?? index.stadiums[0]
-    const spot = place ? findClearSpot(index, place.x, place.z) : findStreetSpawn(index, home?.x ?? 0, (home?.z ?? 0) + 90)
+    const at = startPoint(index, place)
+    const spot = (place ? findClearSpot : findStreetSpawn)(index, at.x, at.z)
     void spot.then((p) => {
       if (current) setSpawn([p.x, 3, p.z])
     })
@@ -144,6 +144,12 @@ export function App() {
       current = false
     }
   }, [index, place])
+  useEffect(() => {
+    // Neither has a city to wait for.
+    if (!DEMO_MAP && !failed) return
+    shaderGate.open = true
+    useCover.setState({ phase: 'gone' })
+  }, [failed])
   const dpr = Math.min(quality.maxDpr, window.devicePixelRatio)
 
   if (failed && !DEMO_MAP) {
@@ -157,13 +163,13 @@ export function App() {
     )
   }
 
-  // Nobody steps into the street before being chosen; the city keeps loading behind the selector.
   const ready = DEMO_MAP || (index && spawn)
   return (
     <>
-      <HeroSelect />
-      {!DEMO_MAP && <LoadingScreen key={place?.label ?? ''} hasMap={index !== null} hasSpawn={spawn !== null} />}
-      {ready && <Canvas shadows dpr={dpr} camera={{ fov: 60, near: 0.1, far: 600 }} gl={gpu.kit ? (gpu.kit.createRenderer as never) : undefined}>
+      {!DEMO_MAP && <LoadProgress hasMap={index !== null} hasSpawn={spawn !== null} />}
+      {/* three turns its default, soft shadows, into these at the first draw, and then every shader compiles again. */}
+      {ready && <Canvas shadows="percentage" dpr={dpr} camera={{ fov: 60, near: 0.1, far: 600 }} gl={gpu.kit ? (gpu.kit.createRenderer as never) : undefined}>
+        <ShaderGate />
         <Atmosphere />
         <Rain />
         {DEMO_MAP ? <DemoScene /> : index && spawn && <RosarioScene index={index} spawn={spawn} />}

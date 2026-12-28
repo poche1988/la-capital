@@ -11,6 +11,14 @@ Targets: 60 fps on integrated graphics at low quality. Measure before optimising
 - Lit windows, water waves and lamp glow are shader/uniform driven (no React updates per frame).
 - Not done yet: LOD for distant buildings, frustum-based culling beyond three.js defaults. Iris Xe measurements are in [GRAPHICS_OVERHAUL.md](GRAPHICS_OVERHAUL.md).
 
+## Start
+
+Measured on 29 December 2026 on an Intel Iris Xe laptop, production build, Chrome, medium preset, files served locally:
+
+- While choosing a player the page used to stop 13 times (10 s in all, one stop of 3.2 s, on the published site): the whole city was being built behind the selector. Now nothing is built until "Jugar": one stop of 0.3 s.
+- A direct start (`?jugador=`) went from 53 s to 11 s in an unminified build. The first figure is from a slow moment of the machine, so take the direction, not the ratio. Three changes did it: shadows are asked for as `percentage` (three turns its default into that at the first draw, and every shader compiled twice), shaders compile in the background (`ShaderGate.tsx`) and `nearRoad` skips far stretches.
+- Most of what is left is React building the scene, texture uploads, and the shaders of the post-processing, which still compile on the spot.
+
 ## Phase 1 demo neighbourhood
 - Every static box (buildings, windows, road, props) is an instanced mesh grouped by material: ~25 draw calls, ~93k triangles at medium, ~15 draw calls at low.
 - Physics is a single fixed body with many cuboid colliders; the player is a kinematic capsule with Rapier's character controller.
