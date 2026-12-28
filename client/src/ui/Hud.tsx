@@ -13,6 +13,7 @@ import { RadioHud } from './RadioHud'
 import { ZoneName } from './ZoneName'
 import { useFlyHud } from '../game/fly/fly'
 import { GunHud } from './GunHud'
+import { ToolBar } from './ToolBar'
 import { BodyHud } from './BodyHud'
 import { useBodyHud } from '../game/player/swim'
 import { useSkills } from '../game/player/skills'
@@ -49,8 +50,8 @@ function carHint(driving: boolean, kmh: number, afloat: boolean, bike: boolean):
 const SWIM_HINT = isTouchDevice ? 'Joystick: nadar (al borde, rápido) · Mantené 👊 para bucear' : 'WASD nadar · Shift más rápido · mantené F o clic para bucear · Espacio subir'
 
 const CONTROLS_HINT = isTouchDevice
-  ? 'Joystick: caminar (al borde, correr) · 👊 piñas y patada · 🛡 cubrirse (con ⤒, esquivar) · Revólver: tocá FUEGO para tirar, mantenelo para apuntar · Deslizá la pantalla para mirar · Pellizcá para acercar'
-  : 'Arrastrá para mirar · WASD moverte · Shift correr · Espacio saltar o trepar · F o clic piñas y patada · X o clic derecho cubrirse (+ Espacio, esquivar) · Q revólver (clic derecho apuntar, clic tirar, R recargar) · C camiseta · E subir/bajar o robar un auto, una moto o una bici · V cámara aérea al manejar · M mapa · Tab habilidades · Esc soltar el mouse'
+  ? 'Joystick: caminar (al borde, correr) · 👊 piñas y patada · 🛡 cubrirse (con ⤒, esquivar) · Elegí abajo qué llevar en la mano · Revólver: tocá FUEGO para tirar, mantenelo para apuntar · Aerosol: mantené PINTAR y arrastrá · Deslizá la pantalla para mirar · Pellizcá para acercar'
+  : 'Arrastrá para mirar · WASD moverte · Shift correr · Espacio saltar o trepar · F o clic piñas y patada · X o clic derecho cubrirse (+ Espacio, esquivar) · 1 a 5 o Q: manos, revólver, cuchillo y aerosoles (clic usar, clic derecho apuntar, R recargar) · C camiseta · E subir/bajar o robar un auto, una moto o una bici · V cámara aérea al manejar · M mapa · Tab habilidades · Esc soltar el mouse'
 
 function clockText(hour: number): string {
   const total = Math.floor(hour * 60)
@@ -99,6 +100,7 @@ export function Hud() {
   const swimming = useBodyHud((s) => s.swimming)
   const { health, banner } = useCombatHud()
   const [muted, setMutedState] = useState(isMuted)
+  const heroId = useCast((s) => s.id)
   const hero = useCast((s) => HEROES.find((h) => h.id === s.id)!.name)
   const bare = useCast((s) => s.bare)
   const toggleSound = (): void => {
@@ -128,9 +130,6 @@ export function Hud() {
         <button type="button" className="hud-sound" onClick={toggleSound} aria-pressed={!muted} title={muted ? 'Activar sonido' : 'Silenciar'}>
           {muted ? '🔇' : '🔊'}
         </button>
-        <button type="button" className="hud-sound" onClick={() => useCast.getState().setOpen(true)} title="Cambiar de jugador">
-          👤 {hero}
-        </button>
         <button type="button" className="hud-sound" onClick={() => useSkills.setState((s) => ({ open: !s.open }))} title="Habilidades (Tab)" aria-label="Habilidades">
           📊
         </button>
@@ -140,9 +139,17 @@ export function Hud() {
           </button>
         )}
       </div>
+      <button type="button" className="hud-hero" onClick={() => useCast.getState().setOpen(true)}>
+        <img src={`${import.meta.env.BASE_URL}people/${heroId}${bare ? '-bare' : ''}.webp`} alt="" width={36} height={36} draggable={false} />
+        <span>
+          <strong>{hero}</strong>
+          Cambiar jugador
+        </span>
+      </button>
       <WeatherBadge />
       <WantedStars />
       <GunHud />
+      <ToolBar />
       <RadioHud />
       <ZoneName />
       {swimming && !nearCar && (

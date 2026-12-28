@@ -4,7 +4,14 @@ import { useEffect, useMemo, useRef } from 'react'
 import { BoxGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Matrix4, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, SRGBColorSpace, SphereGeometry, Vector3, type BufferGeometry, Mesh } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { falloff, sfx } from '../audio/sfx'
+import { shout } from '../audio/voices'
 import { combat, inFront } from '../combat/combat'
+import { gun } from '../combat/gun'
+import { tools } from '../combat/tools'
+import { voiceOf } from '../audio/streetVoices'
+import { coloursOf, useCast } from '../player/cast'
+import { DYE, KIT } from '../player/clubKit'
+import { MOOD_EVERY, moodOf, NOTICE, TRUCE, WARNING } from './barra'
 import { newDog } from '../dogs/dogs'
 import { dogs } from '../dogs/dogs'
 import { BREEDS } from '../dogs/breeds'
@@ -21,7 +28,7 @@ import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
 import { aloft } from '../fly/fly'
 import { drive } from '../vehicle/vehicleStore'
 import { FIELD, kickBall, newMatch, stepMatch, type Match } from './football'
-import { findGatherings, planted, trunkTest, type Gathering } from './gatherings'
+import { findBarras, findGatherings, planted, trunkTest, type Gathering } from './gatherings'
 
 /** Metres at which a gathering comes to life. */
 const SHOWN = 62
@@ -31,7 +38,7 @@ const GROUND = 0.07
 const SEAT_DROP = 0.06
 const SHIRTS = ['#e8e2d0', '#6f8fa3', '#c9b26a', '#7ea17a', '#b87a8a', '#d9d9d9', '#c8884a', '#7fb4cf'] as const
 /** Sides of the kick-abouts: striped sky blue, the club colours of the city without crests, bibs. */
-const SIDES = [['#b3161b', '#f1c21b'], ['#7fb8dd', '#f3f1ea'], ['#1b3f9c', '#c8222a'], ['#2f8f4e', '#e08a2a']] as const
+const SIDES = [['#b3161b', '#f1c21b'], ['#7fb8dd', '#f3f1ea'], ['#1b3f9c', '#c62f2f'], ['#2f8f4e', '#e08a2a']] as const
 const FABRIC = ['#2f6fa8', '#c23b32', '#2f8f63', '#e0a93a'] as const
 
 interface Person {
@@ -54,9 +61,12 @@ interface Scene {
   since: number
   time: number
   started: boolean
+  /** Lads of a club: seconds until they make up their minds again. */
+  mood: number
+  warned: boolean
 }
 
-const PEOPLE = { picado: 6, mate: 4, asado: 4, charla: 3 } as const
+const PEOPLE = { picado: 6, mate: 4, asado: 4, charla: 3, barra: 4 } as const
 
 type Block = readonly [x: number, y: number, z: number, w: number, h: number, d: number, color: string, tilt?: number]
 function blocks(list: readonly Block[]): BufferGeometry {
@@ -93,6 +103,21 @@ const grill: Block[] = [
   [1.6, 0.86, 0.2, 0.08, 0.3, 0.08, '#2c1a12'],
 ]
 const cooler: Block[] = [[0, 0.17, 0, 0.52, 0.34, 0.32, '#2f6fa8'], [0, 0.37, 0, 0.55, 0.06, 0.35, '#f0f0ec']]
+
+/** The flag of a corner, planted against the wall, and the bass drum. */
+const flag = (a: string, b: string): Block[] => [
+  [-0.32, 1.5, -1.75, 0.035, 3, 0.035, '#d8d2c2'],
+  [-0.32, 2.7, -1.03, 0.012, 0.42, 1.42, a],
+  [-0.32, 2.28, -1.03, 0.012, 0.42, 1.42, b],
+]
+function drum(a: string, b: string): BufferGeometry {
+  const c = new Color()
+  const paint = (g: BufferGeometry, hex: string): BufferGeometry => {
+    const { r, g: green, b: blue } = c.set(hex)
+    return g.setAttribute('color', new Float32BufferAttribute(Array.from({ length: g.getAttribute('position').count }, () => [r, green, blue]).flat(), 3))
+  }
+  return mergeGeometries([paint(new CylinderGeometry(0.33, 0.33, 0.3, 22).translate(0, 0.16, 0), a), paint(new CylinderGeometry(0.335, 0.335, 0.1, 22).translate(0, 0.16, 0), b), paint(new CylinderGeometry(0.315, 0.315, 0.325, 22).translate(0, 0.16, 0), DYE.white)])
+}
 
 function ballTexture(): CanvasTexture {
   const c = document.createElement('canvas')
@@ -149,21 +174,24 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
       [end * FIELD.long, 0.07, s * FIELD.goal, 0.42, 0.13, 0.34, s > 0 ? '#2b4a7a' : '#7a2b30'],
       [end * FIELD.long + 0.05, 0.17, s * FIELD.goal + 0.04, 0.28, 0.09, 0.24, end > 0 ? '#d8d3c4' : '#3a3d42'],
     ])))
+    const colours = { fiebre: [DYE.red, DYE.black], guerreros: [DYE.blue, DYE.yellow] } as const
+    const flags = { fiebre: blocks(flag(...colours.fiebre)), guerreros: blocks(flag(...colours.guerreros)) }
+    const drums = { fiebre: drum(...colours.fiebre), guerreros: drum(...colours.guerreros) }
     const smoke = new InstancedMesh(new PlaneGeometry(0.55, 0.55), new MeshBasicMaterial({ map: glowTexture(), color: '#c9c8c4', transparent: true, opacity: 0.3, depthWrite: false }), 14)
     smoke.frustumCulled = false
     ball.visible = gourd.visible = flask.visible = smoke.visible = false
     root.add(ball, gourd, flask, smoke)
-    return { root, cloth, map, ball, gourd, flask, chairs, fire, box, heaps, smoke }
+    return { root, cloth, map, ball, gourd, flask, chairs, fire, box, heaps, smoke, flags, drums }
   }, [])
   useDisposeOnUnmount(kit, (k) => {
-    for (const g of [k.ball.geometry, k.gourd.geometry, k.flask.geometry, ...k.chairs, k.fire, k.box, k.heaps, k.smoke.geometry]) g.dispose()
+    for (const g of [k.ball.geometry, k.gourd.geometry, k.flask.geometry, ...k.chairs, k.fire, k.box, k.heaps, k.smoke.geometry, ...Object.values(k.flags), ...Object.values(k.drums)]) g.dispose()
     k.cloth.dispose()
     k.map.dispose()
     ;(k.ball.material as MeshStandardMaterial).dispose()
     ;(k.smoke.material as MeshBasicMaterial).dispose()
     k.smoke.dispose()
   })
-  const state = useRef<{ places: Gathering[]; scenes: Map<string, Scene>; look: number; clock: number; trees: number }>({ places: [], scenes: new Map(), look: 0, clock: 0, trees: -1 })
+  const state = useRef<{ places: Gathering[]; scenes: Map<string, Scene>; look: number; clock: number; trees: number; truce: number }>({ places: [], scenes: new Map(), look: 0, clock: 0, trees: -1, truce: TRUCE })
   if (import.meta.env.DEV) Object.assign((globalThis as unknown as { __lc?: object }).__lc ?? {}, { social: state })
 
   const drop = (s: Scene): void => {
@@ -180,16 +208,18 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
       const occupied = footprintIndex(chunks.flatMap((c) => c.buildings))
       const clear = trunkTest([...planted.posts, ...planted.park])
       const flags = rapier.QueryFilterFlags.EXCLUDE_KINEMATIC | rapier.QueryFilterFlags.EXCLUDE_DYNAMIC
-      st.places = findGatherings(chunks, {
+      const around = {
         occupied,
-        onRoad: (x, z) => {
+        onRoad: (x: number, z: number) => {
           const c = byCell.get(`${Math.floor(x / 250)}_${Math.floor(z / 250)}`)
           return !c || nearRoad(c, x, z, 0.8)
         },
-        wet: (x, z) => waterAt(x, z) !== null,
+        wet: (x: number, z: number) => waterAt(x, z) !== null,
         taken: cleared,
-        free: (x, z, yaw, long, wide) => clear(x, z, yaw, long, wide) && world.intersectionWithShape({ x, y: 1.1, z }, { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, new rapier.Cuboid(wide, 0.7, long), flags) === null,
-      })
+        free: (x: number, z: number, yaw: number, long: number, wide: number) => clear(x, z, yaw, long, wide) && world.intersectionWithShape({ x, y: 1.1, z }, { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, new rapier.Cuboid(wide, 0.7, long), flags) === null,
+      }
+      const parks = findGatherings(chunks, around)
+      st.places = [...parks, ...findBarras(chunks, around, parks)]
       const known = new Set(st.places.map((p) => p.id))
       for (const [key, s] of st.scenes) {
         if (known.has(key)) continue
@@ -236,9 +266,16 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
     }
     const people: Person[] = []
     for (let i = 0; i < count; i++) {
-      const female = g.kind === 'picado' ? false : roll(i + 5) < 0.5
-      const p: Person = { id: `${g.id}#${i}`, female, shirt: match ? sides[match.players[i]!.side]! : SHIRTS[Math.floor(roll(i + 11) * SHIRTS.length)]!, build: 0.9 + roll(i + 23) * 0.25, human: null, x: g.x, z: g.z, yaw: 0 }
-      if (!match) {
+      const female = g.kind === 'picado' || g.club ? false : roll(i + 5) < 0.5
+      const p: Person = { id: `${g.id}#${i}`, female, shirt: g.club ? KIT[g.club][roll(i + 11) < 0.55 ? 'shirt' : 'hood'] : match ? sides[match.players[i]!.side]! : SHIRTS[Math.floor(roll(i + 11) * SHIRTS.length)]!, build: 0.9 + roll(i + 23) * 0.25, human: null, x: g.x, z: g.z, yaw: 0 }
+      if (g.kind === 'barra') {
+        // Leaning about in a row, their backs to the wall, looking at the street and at each other.
+        const [lx, lz] = [i % 2 ? 0.12 : -0.1, (i - 1.5) * 0.95]
+        const [s, c] = [Math.sin(g.yaw), Math.cos(g.yaw)]
+        p.x = g.x + lx * c + lz * s
+        p.z = g.z - lx * s + lz * c
+        p.yaw = g.yaw + Math.PI / 2 + (i - 1.5) * 0.45
+      } else if (!match) {
         // In a ring, looking at each other.
         const a = (i / count) * Math.PI * 2 + 0.3
         const r = g.kind === 'charla' ? 0.85 : 1.35
@@ -252,6 +289,10 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
       }
       people.push(p)
     }
+    if (g.club) {
+      put(kit.flags[g.club])
+      if (roll(60) < 0.6) put(kit.drums[g.club], 0.1, 1.95)
+    }
     if (g.kind === 'picado') put(kit.heaps, 0, 0, -Math.PI / 2)
     if (g.kind === 'mate') put(kit.box, 0.2, 0.1, 0.6)
     if (g.kind === 'asado') {
@@ -260,13 +301,39 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
     }
     kit.root.add(props)
     const own = BREEDS[(['bulldog', 'salchicha', 'callejero'] as const)[Math.floor(roll(41) * 3)]!]
-    if (g.kind !== 'picado' && roll(40) < 0.55 && dogs.length < 11) {
+    if (g.kind !== 'picado' && !g.club && roll(40) < 0.55 && dogs.length < 11) {
       const breed = (Object.keys(BREEDS) as (keyof typeof BREEDS)[]).find((k) => BREEDS[k] === own)!
       const d = newDog(breed, own.coats[Math.floor(roll(42) * own.coats.length)]!, 'pet', g.x + Math.cos(g.yaw) * 2.1, g.z - Math.sin(g.yaw) * 2.1)
       Object.assign(d, { mode: 'rest', left: 1e9, lie: 1 })
       dogs.push(d)
     }
-    return { g, people, match, props, turn: 0, since: 0, time: roll(50) * 20, started: false }
+    return { g, people, match, props, turn: 0, since: 0, time: roll(50) * 20, started: false, mood: 0.6, warned: false }
+  }
+
+  /** The lads of a corner size up whoever goes past; returns whether they are staring. */
+  const watch = (s: Scene, club: 'fiebre' | 'guerreros', dt: number, away: (p: Person) => boolean): boolean => {
+    const me = playerRig.position
+    const { id, bare } = useCast.getState()
+    const colours = coloursOf(id, bare)
+    const distance = aloft() || me.y > 6 || combat.player.downT >= 0 ? Infinity : Math.hypot(s.g.x - me.x, s.g.z - me.z)
+    s.mood -= dt
+    if (distance > NOTICE * 1.6) s.warned = false
+    if (s.mood <= 0 && distance < NOTICE) {
+      const here = s.people.filter((p) => p.human && !away(p))
+      const mood = moodOf(club, colours, distance, { driving: drive.driving, armed: gun.drawn, painting: tools.painting, warned: s.warned, truce: state.current.truce > 0 }, Math.random())
+      const who = here[Math.floor(Math.random() * here.length)]
+      s.mood = MOOD_EVERY * (0.8 + Math.random() * 0.6)
+      if (who && mood) {
+        const rival = mood !== 'cheer'
+        if (rival && !s.warned) {
+          s.warned = true
+          s.mood = WARNING
+        }
+        shout(club === 'fiebre' ? 'red' : 'blue', who, voiceOf(who.id), { female: false, reach: 40, take: (rival ? 2 : 0) + (Math.random() < 0.5 ? 0 : 1) })
+        if (mood === 'attack') combat.riled.push(...here.slice(0, Math.random() < 0.5 ? 1 : 2).map((p) => p.id))
+      }
+    }
+    return colours !== null && colours !== club && distance < NOTICE
   }
 
   useFrame(({ camera }, delta) => {
@@ -275,6 +342,7 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
     const me = playerRig.position
     const now = performance.now()
     st.clock += dt
+    st.truce = combat.player.downT >= 0 ? TRUCE : Math.max(0, st.truce - dt)
     st.look += dt
     if (st.look > 0.5) {
       st.look = 0
@@ -343,12 +411,18 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
           kickBall(match, Math.cos(facing), Math.sin(facing), swing ? 15 : 5.5, swing ? 4 : 0.6)
         }
         stepMatch(match, dt)
-        if (match.thud > 0.2) sfx.kick(match.thud * falloff(Math.hypot(me.x - wx, me.z - wz)))
+        if (match.thud > 0.2) {
+          sfx.kick(match.thud * falloff(Math.hypot(me.x - wx, me.z - wz)))
+          // A goal has its own shout; the rest is asking for the ball.
+          const goal = match.joy > 0
+          if (goal || Math.random() < 0.3) shout('football', { x: wx, z: wz }, Math.floor(b.x * 7) + 40, { female: false, reach: 28, take: goal ? 2 : [0, 1, 3][Math.floor(Math.random() * 3)]! })
+        }
         kit.ball.visible = true
         kit.ball.position.set(wx, GROUND + b.y, wz)
         const v = Math.hypot(b.vx, b.vz)
         if (v > 0.05) kit.ball.rotateOnWorldAxis(reachTo.set((b.vx * cos - b.vz * sin) / v, 0, -(b.vx * sin + b.vz * cos) / v), (v * dt) / 0.11)
       }
+      const eyed = g.club ? watch(s, g.club, dt, away) : false
       s.people.forEach((p, i) => {
         const h = p.human
         if (!h) return
@@ -379,7 +453,8 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
         } else if (g.kind === 'mate') {
           clip = listening ? 'Sitting_Idle_Loop' : 'Sitting_Talking_Loop'
           y -= SEAT_DROP
-        } else if (listening) clip = 'Idle_Loop'
+        } else if (eyed) p.yaw += Math.atan2(Math.sin(Math.atan2(me.x - p.x, me.z - p.z) - p.yaw), Math.cos(Math.atan2(me.x - p.x, me.z - p.z) - p.yaw)) * (1 - Math.exp(-6 * dt))
+        else if (listening) clip = 'Idle_Loop'
         const m = h.model
         m.visible = true
         m.position.set(p.x, y, p.z)
@@ -442,7 +517,7 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
       for (const p of s.people) {
         if (!p.human || away(p)) continue
         if (Math.hypot(p.x - me.x, p.z - me.z) > 50) continue
-        combat.nearby.push({ id: p.id, x: p.x, z: p.z, heading: p.yaw, phase: 0, scale: SIZE, shirt: p.shirt, club: null, female: p.female, build: p.build })
+        combat.nearby.push({ id: p.id, x: p.x, z: p.z, heading: p.yaw, phase: 0, scale: SIZE, shirt: p.shirt, club: g.club ?? null, barra: g.club !== undefined, female: p.female, build: p.build })
       }
     }
   })

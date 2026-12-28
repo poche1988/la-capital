@@ -26,6 +26,7 @@ import {
   packNormalToRGB,
   diffuseColor,
   positionWorld,
+  positionGeometry,
   pow,
   select,
   sin,
@@ -35,6 +36,7 @@ import {
   time,
   uniform,
   uv,
+  varying,
   varyingProperty,
   vec2,
   vec3,
@@ -48,6 +50,7 @@ import { UltraEffects } from './UltraEffects'
 import { nightUniform, sunUniform } from '../timeOfDay'
 import { FACADE_GLSL, MEAN_CONCRETE, MEAN_PLASTER, toWgsl } from '../realWorld/facadeShader'
 import { wetUniform } from '../weather/weather'
+import { DYE, KIT } from '../player/clubKit'
 import type { FacadeInputs, GpuKit, GpuSky, TriplanarTextures } from './registry'
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL's typings are looser than its runtime; nodes are composed as `any`. */
@@ -227,6 +230,28 @@ function facade(base: MeshStandardMaterial, f: FacadeInputs): MeshStandardMateri
  */
 const sharedRigs = new Map<Texture | null, MeshStandardMaterial>()
 
+/** The same drawing as CLOTH_GLSL (player/clubKit.ts). */
+const dye = (hex: string): N => vec3(...(new ColorClass(hex).toArray() as [number, number, number]))
+const worn = (c: N, hex: string): N => c.distance(dye(hex)).lessThan(0.004)
+const isHood = (c: N): N => worn(c, KIT.fiebre.hood).or(worn(c, KIT.guerreros.hood))
+function clubCloth(c: N, p: N): N {
+  const red = worn(c, KIT.fiebre.shirt).or(worn(c, KIT.fiebre.hood))
+  const club = red.or(worn(c, KIT.guerreros.shirt)).or(worn(c, KIT.guerreros.hood))
+  const w = max(fwidth(p.x), 0.0005)
+  const [a, b] = [select(red, dye(DYE.red), dye(DYE.blue)), select(red, dye(DYE.black), dye(DYE.yellow))]
+  const edge = (v: N): N => smoothstep(w.negate(), w, v)
+  const band = abs(fract(p.x.div(0.13).add(0.25)).sub(0.5)).mul(0.13).sub(0.0325)
+  const shirt = select(red, mix(b, a, edge(p.x)), mix(b, a, edge(band)))
+  const chest = edge(float(0.045).sub(abs(p.y.sub(1.19))))
+  const hood = mix(select(red, dye(DYE.black), dye(DYE.navy)), select(red, a, b), chest)
+  const q = p.xy.sub(vec2(0.085, 1.33)).div(0.05)
+  const side = select(q.y.greaterThan(0), float(0.85), max(float(1).sub(q.y.mul(q.y).div(1.44)), 0).sqrt().mul(0.85))
+  const crest = p.z.greaterThan(0).and(abs(q.x).lessThan(side)).and(q.y.lessThan(1)).and(q.y.greaterThan(-1.2))
+  const rim = abs(q.x).greaterThan(side.sub(0.2)).or(q.y.greaterThan(0.8))
+  const shield = select(rim, dye(DYE.white), select(q.x.mul(q.y.sub(0.1)).greaterThan(0), a, b))
+  return select(club, select(crest, shield, select(isHood(c), hood, shirt)), c)
+}
+
 function walker(base: MeshStandardMaterial, shirt?: Color): MeshStandardMaterial {
   const cached = shirt ? sharedRigs.get(base.map) : undefined
   if (cached) return cached
@@ -243,9 +268,13 @@ function walker(base: MeshStandardMaterial, shirt?: Color): MeshStandardMaterial
     const shade = albedo.r.mul(0.4).add(0.77)
     const instance: N = varyingProperty('vec3', 'vInstanceColor')
     const outfit = uniform(new ColorClass()).onObjectUpdate(({ object }) => (object?.userData.walkerShirt as Color | undefined) ?? WHITE)
+    const p: N = varying(positionGeometry)
+    const out = abs(p.x)
+    // The sleeves of a hooded top reach the wrists; only the rigs have their arms out as modelled.
+    const dressed = band.or(out.greaterThan(0.45).and(out.lessThan(0.79)).and(isHood(outfit)))
     m.colorNode = shirt
-      ? vec4(select(band, outfit.mul(shade), albedo), 1)
-      : vec4(select(band, vec3(shade), albedo.div(max(instance, vec3(0.02)))), 1)
+      ? vec4(select(dressed, clubCloth(outfit, p).mul(shade), albedo), 1)
+      : vec4(select(band, clubCloth(instance, p).mul(shade), albedo).div(max(instance, vec3(0.02))), 1)
   }
   if (shirt) sharedRigs.set(base.map, m as unknown as MeshStandardMaterial)
   return m as unknown as MeshStandardMaterial

@@ -70,7 +70,7 @@ export function DogPack({ chunks }: { chunks: readonly ChunkData[] }) {
     const free = (x: number, z: number): boolean => !occupied(x, z) && !waterAt(x, z)
     const say = (d: Dog, growl = false): void => {
       d.bark = 0
-      sfx.bark(BREEDS[d.breed].voice / Math.sqrt(d.scale), Math.hypot(d.x - me.x, d.z - me.z), growl)
+      sfx.bark(BREEDS[d.breed].voice / Math.sqrt(d.scale), Math.hypot(d.x - me.x, d.z - me.z), growl, { x: d.x, z: d.z }, d.breed === 'bulldog')
     }
 
     // ---- Who is out ----
@@ -157,7 +157,7 @@ export function DogPack({ chunks }: { chunks: readonly ChunkData[] }) {
         d.mode = 'scared'
         d.left = 3 + Math.random() * 2
         d.owner = null
-        say(d)
+        sfx.yelp(d)
       }
       let ride: { x: number; z: number; car: { yaw: number } } | null = null
       if (d.role === 'stray' && d.mode !== 'scared') {

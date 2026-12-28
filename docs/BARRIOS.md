@@ -18,7 +18,14 @@ These are places where people live. The game shows homes, families and football 
 
 ## Painted walls
 
-`murals.ts` draws 24 designs on one atlas. Each block belongs to one of the two clubs, more often to the one whose ground is closer (`clubAt`). Walls and lamp posts use nicknames and colours only. The clubs' registered names and crests stay out, as CLAUDE.md asks.
+`murals.ts` draws 24 designs on one atlas. `clubZone(x, z)` says whose streets these are and how strongly: red and black around Parque Independencia and from there to the south and west, blue and yellow around the ground in Arroyito and the whole north. The centre is nobody's and the border is mixed. In the zone of a club about half of the low walls are painted, and most lamp posts. Walls and lamp posts use nicknames and colours only. The clubs' registered names and crests stay out, as CLAUDE.md asks.
+
+## The two clubs in the street
+
+- **Clothes** (`player/clubKit.ts`): halves in red and black, stripes in blue and yellow, or a dark hooded top. The crest on the chest is invented.
+- **Supporters** walk all over the city: about 12 % of the people, over 40 % in the zone of their club. They keep the peace, though they defend themselves and their own.
+- **The lads on the corner** (`social/gatherings.ts`, `social/barra.ts`): four men with a flag, and sometimes a bass drum, on the pavements of their zone. They recognise the shirt of the player within 20 m. Their own get a cheer. A rival is shouted at first, and attacked by one or two of them if they stay. Without a shirt nobody recognises the player, a drawn gun keeps them away, and painting in front of them is not forgiven.
+- There are 40 seconds of peace when the game starts and after being knocked out.
 
 ## Street life
 
@@ -28,7 +35,7 @@ These are places where people live. The game shows homes, families and football 
 
 ## Tests
 
-`villaHouses.test.ts`, `social.test.ts` and `dogs.test.ts`.
+`villaHouses.test.ts`, `social.test.ts`, `barra.test.ts` and `dogs.test.ts`.
 
 ## Sources
 

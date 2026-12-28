@@ -23,10 +23,11 @@ export function useCarParts(): CarParts {
 }
 
 /** Writes steering, wheel rotation and suspension motion onto the model. */
-export function applyCar(parts: CarParts, s: Pick<CarState, 'steer' | 'wheelSpin' | 'pitch' | 'roll'>): void {
+export function applyCar(parts: CarParts, s: Pick<CarState, 'steer' | 'wheelSpin' | 'pitch' | 'roll' | 'heave'>): void {
   if (parts.body.current) {
     parts.body.current.rotation.x = s.pitch
     parts.body.current.rotation.z = s.roll
+    parts.body.current.position.y = s.heave
   }
   if (parts.steerFL.current) parts.steerFL.current.rotation.y = s.steer
   if (parts.steerFR.current) parts.steerFR.current.rotation.y = s.steer

@@ -5,7 +5,7 @@ import { create } from 'zustand'
  * the player has stayed out of trouble for a while and no police are close. Single-player for now: when
  * multiplayer lands the server must keep the wanted level (it changes what other players see and earn).
  */
-export type Crime = 'punch' | 'knockout' | 'runover' | 'carjack' | 'copHit' | 'copCarjack' | 'gunfire' | 'shooting' | 'copShooting' | 'explosion'
+export type Crime = 'punch' | 'knockout' | 'runover' | 'carjack' | 'copHit' | 'copCarjack' | 'gunfire' | 'shooting' | 'copShooting' | 'explosion' | 'stabbing' | 'paint'
 
 const HEAT: Readonly<Record<Crime, number>> = {
   punch: 4,
@@ -18,6 +18,8 @@ const HEAT: Readonly<Record<Crime, number>> = {
   shooting: 38,
   copShooting: 80,
   explosion: 70,
+  stabbing: 30,
+  paint: 4,
 }
 
 /** Heat needed for 1…5 stars. */

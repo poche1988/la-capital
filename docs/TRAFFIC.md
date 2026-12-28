@@ -8,6 +8,8 @@ Para regenerar la variante femenina con fuentes locales CC0, ejecutar en Blender
 
 Para verificar, ejecutar el cliente local en el puerto 5180 y desde tools/screens correr `node traffic.mjs transito`. La prueba inspecciona seis muestras en Oroño e introduce un obstáculo simulado en el grupo de peatones percibidos por un conductor. La captura se guarda antes de introducir el obstáculo. El tráfico inicial es aleatorio.
 
+Los bancos se apoyan a lo largo del cordón, con patas, y solo donde todo el banco queda fuera de cualquier calzada y de las casas (`streetFurniture.ts`).
+
 ## Recursos candidatos
 
 - [Kenney Car Kit](https://kenney-assets.itch.io/car-kit), modelos de autos, utilitarios y camiones CC0. La descarga oficial devolvió una página de error.
@@ -20,7 +22,7 @@ La actualización usa las carrocerías existentes con una paleta ampliada y vari
 
 El cliente crea cilindros de Rapier para troncos, palmeras, postes y torres a 240 m del jugador. Los retira después de 260 m. La columnata usa su malla fija y conserva el paso entre pilares. El trabajador de cada sector recorta las huellas con las calzadas del sector y las vecinas cargadas antes de generar paredes, techos y colisiones. El margen es de 30 cm. No se recortan senderos peatonales. Si una geometría queda con un hueco interior que no admite el generador o el recorte falla, se omite esa parte. No hay distinción de niveles para túneles o pasos elevados.
 
-Los conductores ambientales siguen arcos al final de las rutas y emplean una curva de quinto grado al sobrepasar. Se comprueba la trayectoria con el controlador cinemático de Rapier. Los choques usan la componente normal de la velocidad relativa. A partir de 3 m/s se deforma una copia privada de las piezas de carrocería cerca del contacto. Los daños acumulados limitan la velocidad y a partir de 0,32 aparece humo del capó. Se conservan hasta retirar el vehículo de la simulación. El volumen físico sigue siendo una caja. No se simulan piezas desprendidas, impulso rígido completo ni daño persistente de servidor.
+Los conductores ambientales manejan con volante y pedales ([DRIVING.md](DRIVING.md)) y emplean una curva de quinto grado al sobrepasar. Se comprueba la trayectoria con el controlador cinemático de Rapier. Los choques usan la componente normal de la velocidad relativa. A partir de 3 m/s se deforma una copia privada de las piezas de carrocería cerca del contacto. Los daños acumulados limitan la velocidad y a partir de 0,32 aparece humo del capó. Se conservan hasta retirar el vehículo de la simulación. El volumen físico sigue siendo una caja. No se simulan piezas desprendidas, impulso rígido completo ni daño persistente de servidor.
 
 Desde tools/screens ejecutar node crash.mjs prueba con Vite activo en 5180. En un navegador de prueba el script camina contra un tronco y una columna, fuerza un choque contra el árbol y otro contra el costado de una camioneta. Las capturas terminan en tools/worldgen/cache/park. Los vehículos en el césped son exclusivamente de prueba.
 

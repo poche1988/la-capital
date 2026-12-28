@@ -60,17 +60,12 @@ export function gapTo(a: Ahead, travelled: number, p: Point, halfWidth: number):
   return Infinity
 }
 
-/** Speed that takes the bends of the next metres comfortably. */
-export function bendSpeed(a: Ahead, cruise: number): number {
-  let turn = 0
-  for (let n = 2; n <= 6; n++) turn = Math.max(turn, Math.abs(wrap(a.yaws[n]! - a.yaws[0]!)))
-  return turn < 0.2 ? cruise : Math.min(cruise, Math.max(3.8, 9 - turn * 4))
-}
-
 export interface Crossing {
   /** Metres to where the two ways meet, for each. */
   readonly mine: number
   readonly theirs: number
+  /** The other one comes from the right, and by the law goes first. */
+  readonly right?: boolean
 }
 
 /** Where two cars would meet if both go on, or null. Cars going the same way are not a crossing. */
@@ -79,16 +74,19 @@ export function crossingOf(a: Ahead, b: Ahead, gap = 2.3): Crossing | null {
   if (Math.abs(a.xs[0]! - b.xs[0]!) > reach || Math.abs(a.zs[0]! - b.zs[0]!) > reach) return null
   let best = Infinity
   let mine = 0
+  let right = false
   for (let i = 0; i < CROSSING_POINTS && i < best; i++) {
     for (let j = 0; j < CROSSING_POINTS && i + j < best; j++) {
       const [dx, dz] = [a.xs[i]! - b.xs[j]!, a.zs[i]! - b.zs[j]!]
       if (dx * dx + dz * dz > gap * gap) continue
-      const angle = Math.abs(wrap(a.yaws[i]! - b.yaws[j]!))
-      if (angle > 0.45 && angle < 2.7) [best, mine] = [i + j, i]
+      const across = wrap(b.yaws[j]! - a.yaws[i]!)
+      const angle = Math.abs(across)
+      if (angle > 0.45 && angle < 2.7) [best, mine, right] = [i + j, i, across > 0]
     }
   }
-  return best === Infinity ? null : { mine: mine * STEP, theirs: (best - mine) * STEP }
+  return best === Infinity ? null : { mine: mine * STEP, theirs: (best - mine) * STEP, right }
 }
 
-/** Who waits at a crossing: whoever is further from it, and between equals the one with the higher number. */
-export const yields = (c: Crossing, me: number, other: number): boolean => (Math.abs(c.mine - c.theirs) > 1 ? c.mine > c.theirs : me > other)
+/** Who waits at a crossing: whoever is clearly further from it, and otherwise the one who has the other on the right. */
+export const yields = (c: Crossing, me: number, other: number): boolean =>
+  Math.abs(c.mine - c.theirs) > 7 ? c.mine > c.theirs : (c.right ?? me > other)

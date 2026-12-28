@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { ChunkRoad } from '../realWorld/types'
 import { buildGraph, chooseExit, extendTrip, forget, middle, placesOn, startTrip, wrap, type Exit } from './roadGraph'
 import { buildPath } from './pathFollow'
-import { bendSpeed, crossingOf, gapTo, lookAhead, newAhead, pathPose, yields } from './traffic'
+import { createCar } from './dynamics'
+import { follow, newDriver, paceFor, pedal, progress, steerAlong, turnAhead } from './driver'
+import { VEHICLES } from './kinds'
+import { crossingOf, gapTo, lookAhead, newAhead, pathPose, yields } from './traffic'
 
 const road = (id: string, points: number[], kind: ChunkRoad['kind'] = 'residential', width = 8): ChunkRoad => ({ id, kind, width, points })
 
@@ -125,8 +128,13 @@ describe('traffic manners', () => {
     const lone = buildGraph([road('a', [0, 0, 0, 80]), road('b', [0, 80, 100, 80])])
     const t = startTrip(lone, { street: lone.byId.get('a:0')!, dir: 1 }, 0)
     extendTrip(lone, t, 120)
-    expect(bendSpeed(lookAhead(newAhead(), t, 20), 10)).toBe(10)
-    expect(bendSpeed(lookAhead(newAhead(), t, 70), 10)).toBeLessThan(6)
+    const d = newDriver(1)
+    expect(paceFor(lookAhead(newAhead(), t, 20), 20, 10, d)).toBe(10)
+    const near = paceFor(lookAhead(newAhead(), t, 72), 72, 10, d)
+    expect(near).toBeLessThan(6.5)
+    expect(near).toBeGreaterThan(3)
+    expect(turnAhead(lookAhead(newAhead(), t, 62))).toBe(1)
+    expect(turnAhead(lookAhead(newAhead(), t, 10))).toBe(0)
   })
   it('one of two crossing cars waits, never both', () => {
     const [a, b] = [[80, 102, 160, 102], [98, 85, 98, 160]].map((way) => lookAhead(newAhead(), buildPath(way), 0))
@@ -134,6 +142,8 @@ describe('traffic manners', () => {
     const theirs = crossingOf(b!, a!)!
     expect(mine).not.toBeNull()
     expect(yields(mine, 1, 2)).not.toBe(yields(theirs, 2, 1))
+    // The one going south has the other on the right (it goes east), so it waits.
+    expect(yields(theirs, 2, 1)).toBe(true)
   })
 })
 
@@ -145,7 +155,8 @@ describe('a neighbourhood full of traffic', () => {
       const s = g.streets[(id * 7) % g.streets.length]!
       const t = startTrip(g, { street: s, dir: id % 2 ? 1 : -1 }, 20 + (id % 3) * 15)
       extendTrip(g, t, 90, roll)
-      return { id, t, d: 0, v: 0, waited: 0, far: 0, ahead: newAhead() }
+      const p = pathPose(t, 0)
+      return { id, t, d: 0, x: p.x, z: p.z, s: createCar(p.yaw), mind: newDriver(id), spec: VEHICLES[(['gol', 'hilux', 'moto110'] as const)[id % 3]!], waited: 0, far: 0, off: 0, ahead: newAhead() }
     })
     let hits = 0
     const dt = 1 / 20
@@ -153,31 +164,35 @@ describe('a neighbourhood full of traffic', () => {
       for (const c of cars) {
         if (c.t.length - c.d < 60) extendTrip(g, c.t, c.d + 90, roll)
         const ahead = lookAhead(c.ahead, c.t, c.d)
-        const mine = pathPose(c.t, c.d)
-        let gap = Infinity
+        let ask = follow(c.mind, c.s.speed, paceFor(ahead, c.d, 10 * c.mind.pace, c.mind), Infinity, 0)
         let gives = false
         for (const o of cars) {
           if (o === c) continue
-          const at = pathPose(o.t, o.d)
-          gap = Math.min(gap, gapTo(ahead, c.d, at, 1.9) - 4)
+          ask = Math.min(ask, follow(c.mind, c.s.speed, 10, gapTo(ahead, c.d, o, 1.9) - 4, o.s.speed * Math.max(0, Math.cos(o.s.yaw - c.s.yaw))))
           const x = c.waited < 0 ? null : crossingOf(ahead, lookAhead(o.ahead, o.t, o.d))
           if (x && (o.waited < 0 || yields(x, c.id, o.id)) && x.mine > 2) {
             gives = true
-            gap = Math.min(gap, x.mine - 3)
+            ask = Math.min(ask, follow(c.mind, c.s.speed, 10, x.mine - 3, 0))
           }
-          if (o.id > c.id && Math.hypot(at.x - mine.x, at.z - mine.z) < 1.7) hits++
+          if (o.id > c.id && Math.hypot(o.x - c.x, o.z - c.z) < 1.7) hits++
         }
         if (c.waited < 0) c.waited = Math.min(0, c.waited + dt)
-        else c.waited = gives && c.v < 0.4 ? c.waited + dt : 0
+        else c.waited = gives && c.s.speed < 0.4 ? c.waited + dt : 0
         if (c.waited > 5) c.waited = -3
-        const target = Math.max(0, Math.min(bendSpeed(ahead, 9), (gap - 2) * 1.3))
-        c.v += Math.sign(target - c.v) * Math.min(Math.abs(target - c.v), (target < c.v ? 16 : 4) * dt)
-        c.d += c.v * dt
-        c.far += c.v * dt
+        pedal(c.s, c.mind, ask, dt)
+        const next = steerAlong(c, c.s, c.mind, c.spec, c.t, c.d, 0, dt)
+        ;[c.x, c.z, c.s.yaw] = [next.x, next.z, next.yaw]
+        const step = progress(c.t, c.d, c.x, c.z, c.s.speed, dt)
+        c.d += step
+        c.far += step
+        const p = pathPose(c.t, c.d)
+        c.off = Math.max(c.off, Math.abs((c.x - p.x) * Math.cos(p.yaw) - (c.z - p.z) * Math.sin(p.yaw)))
       }
     }
     const travelled = cars.map((c) => Math.round(c.far))
     expect(Math.min(...travelled), travelled.join(' ')).toBeGreaterThan(250)
     expect(hits).toBeLessThan(40)
+    // Their own steering keeps them in the lane, corners included.
+    expect(Math.max(...cars.map((c) => c.off)), cars.map((c) => c.off.toFixed(1)).join(' ')).toBeLessThan(1.6)
   }, 30000)
 })

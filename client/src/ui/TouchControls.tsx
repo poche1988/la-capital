@@ -1,6 +1,7 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { input, lookBy, stickFromOffset, tapKey, toggleAerial } from '../game/input/input'
 import { useGunHud } from '../game/combat/gun'
+import { isSpray, useTools } from '../game/combat/tools'
 import { useCast } from '../game/player/cast'
 import { useFlyHud } from '../game/fly/fly'
 import { useVehicleHud } from '../game/vehicle/vehicleStore'
@@ -9,14 +10,6 @@ const STICK_RADIUS = 56
 /** Holding the fire button longer than this aims; a shorter tap shoots whoever is in front. */
 const TAP_MS = 190
 const AIM_SENSITIVITY = 0.0042
-
-function RevolverIcon() {
-  return (
-    <svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
-      <path d="M2 9h20v-2h2v2h3l3 4-3 2 3 11-1 2h-6l-3-9h-3c0 3-2 4-5 4h-1v-2h1c1 0 2-1 2-2h-2v-4H2z" />
-    </svg>
-  )
-}
 
 /**
  * Fire button. Tap: turns to the person in front and shoots. Hold: aims over the shoulder; dragging the same thumb
@@ -64,6 +57,40 @@ function FireButton() {
   )
 }
 
+/** Paints for as long as it is held; dragging the same thumb moves the line. */
+function SprayButton() {
+  const press = useRef<{ id: number; x: number; y: number } | null>(null)
+  const end = (id: number): void => {
+    if (press.current?.id !== id) return
+    press.current = null
+    input.sprayHeld = false
+  }
+  return (
+    <button
+      type="button"
+      className="touch-btn touch-fire touch-spray"
+      aria-label="Pintar: mantené y arrastrá"
+      onPointerDown={(e) => {
+        if (press.current) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        press.current = { id: e.pointerId, x: e.clientX, y: e.clientY }
+        input.sprayHeld = true
+      }}
+      onPointerMove={(e) => {
+        const p = press.current
+        if (!p || p.id !== e.pointerId) return
+        lookBy(e.clientX - p.x, e.clientY - p.y, AIM_SENSITIVITY)
+        p.x = e.clientX
+        p.y = e.clientY
+      }}
+      onPointerUp={(e) => end(e.pointerId)}
+      onPointerCancel={(e) => end(e.pointerId)}
+    >
+      PINTAR
+    </button>
+  )
+}
+
 function canFullscreen(): boolean {
   return typeof document !== 'undefined' && typeof document.documentElement.requestFullscreen === 'function'
 }
@@ -92,6 +119,8 @@ export function TouchControls() {
   const { nearCar, driving } = useVehicleHud()
   const flight = useFlyHud()
   const armed = useGunHud((s) => s.drawn)
+  const painting = useTools((s) => isSpray(s.held))
+  const knife = useTools((s) => s.held === 'knife')
   const bare = useCast((s) => s.bare)
   const base = useRef<HTMLDivElement>(null)
   const knob = useRef<HTMLDivElement>(null)
@@ -142,7 +171,7 @@ export function TouchControls() {
         </div>
       </div>
 
-      <div className="touch-buttons">
+      <div className={driving || flight.on ? 'touch-buttons' : 'touch-buttons touch-over-tools'}>
         {(flight.near || (flight.on && !flight.air)) && (
           <button type="button" className="touch-btn touch-action" onPointerDown={() => (input.interactQueued = true)}>
             {flight.on ? 'Dejar' : 'Volar'}
@@ -187,7 +216,7 @@ export function TouchControls() {
         {!driving && !flight.on && (
           <div className="touch-pair">
             <div className="touch-column touch-left">
-              {!armed && (
+              {!armed && !painting && (
                 <button
                   type="button"
                   className="touch-btn touch-gun"
@@ -205,22 +234,21 @@ export function TouchControls() {
               </button>
             </div>
             <div className="touch-column">
-              <button type="button" className="touch-btn touch-gun" aria-pressed={armed} aria-label={armed ? 'Guardar el revólver' : 'Sacar el revólver'} onPointerDown={() => (input.weaponQueued = true)}>
-                <RevolverIcon />
-              </button>
               {armed ? (
                 <FireButton />
+              ) : painting ? (
+                <SprayButton />
               ) : (
                 <button
                   type="button"
                   className="touch-btn touch-punch"
-                  aria-label="Piña; en el agua, mantené para bucear"
+                  aria-label="Golpe; en el agua, mantené para bucear"
                   onPointerDown={() => (input.punchQueued = input.diveHeld = true)}
                   onPointerUp={() => (input.diveHeld = false)}
                   onPointerCancel={() => (input.diveHeld = false)}
                   onPointerLeave={() => (input.diveHeld = false)}
                 >
-                  👊
+                  {knife ? '🔪' : '👊'}
                 </button>
               )}
             </div>

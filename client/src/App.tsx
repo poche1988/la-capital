@@ -31,6 +31,7 @@ import { usePlace } from './game/place'
 import { reliefAt } from './world/relief'
 import { gun } from './game/combat/gun'
 import { Gunfire } from './game/combat/Gunfire'
+import { Graffiti } from './game/combat/Graffiti'
 import { LoadingScreen } from './ui/LoadingScreen'
 import { Minimap } from './ui/Minimap'
 import { TouchControls } from './ui/TouchControls'
@@ -112,6 +113,7 @@ function RosarioScene({ index, spawn }: { index: WorldIndex; spawn: [number, num
         <BikeStations />
         <Paramotor />
         <StreetFights />
+        <Graffiti />
         <FollowCamera />
         <DogPack chunks={chunks} />
         <RealCrowd chunks={chunks} stadiums={index.stadiums} seed={WORLD_SEED} />

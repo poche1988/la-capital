@@ -1,11 +1,13 @@
 import { useGLTF } from '@react-three/drei'
 import { useLayoutEffect, useMemo } from 'react'
 import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
-import { AnimationClip, AnimationMixer, Color, LoopOnce, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3, type AnimationAction, type Object3D, SkinnedMesh } from 'three'
+import { AnimationClip, AnimationMixer, BoxGeometry, type BufferGeometry, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, LoopOnce, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3, type AnimationAction, type Object3D, SkinnedMesh } from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { gpu } from '../gpu/registry'
 import { reach, type Limb } from './limbs'
 import { useCast, type HeroId } from './cast'
+import { CLOTH_GLSL } from './clubKit'
 
 const second = import.meta.env.BASE_URL + 'park/walker_female.glb'
 useGLTF.preload(second, false, true)
@@ -27,11 +29,16 @@ export function walkerMaterial(base: MeshStandardMaterial, shirt?: Color) {
     } else {
       shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '')
     }
+    shader.vertexShader = 'varying vec3 vAsModelled;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAsModelled = position;')
+    shader.fragmentShader = 'varying vec3 vAsModelled;\n' + CLOTH_GLSL + shader.fragmentShader
+    const dyed = shirt ? 'walkerShirt' : 'vColor.rgb'
+    // The sleeves of a hooded top reach the wrists; only the rigs have their arms out as modelled.
+    const sleeves = shirt ? ' || (abs(vAsModelled.x) > 0.45 && abs(vAsModelled.x) < 0.79 && clubHood(walkerShirt))' : ''
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <map_fragment>',
       `#include <map_fragment>
-      if (vMapUv.x < 0.167 || (vMapUv.x > 0.333 && vMapUv.x < 0.5 && vMapUv.y > 0.20))
-        diffuseColor.rgb = ${shirt ? 'walkerShirt' : 'vColor.rgb'} * (0.77 + diffuseColor.r * 0.4);`,
+      if (vMapUv.x < 0.167 || (vMapUv.x > 0.333 && vMapUv.x < 0.5 && vMapUv.y > 0.20)${sleeves})
+        diffuseColor.rgb = clubCloth(${dyed}, vAsModelled) * (0.77 + diffuseColor.r * 0.4);`,
     )
   }
   return material
@@ -63,7 +70,10 @@ const gunUrl = import.meta.env.BASE_URL + 'models/revolver.glb'
 useGLTF.preload(gunUrl, false, true)
 const pistolUrl = import.meta.env.BASE_URL + 'models/pistol.glb'
 useGLTF.preload(pistolUrl, false, true)
+const pocket = new MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.4 })
 const steel = new MeshStandardMaterial({ vertexColors: true, metalness: 0.7, roughness: 0.32 })
+/** Nozzle of a spray can, in the same frame. */
+const NOZZLE = new Vector3(0, 0.105, 0.05)
 /** End of the barrel in the frame of both guns (tools/assets/revolver.py, pistol.py). */
 const MUZZLE = new Vector3(0, 0.062, 0.21)
 
@@ -92,7 +102,38 @@ const CROUCH = 0.28
 export const RISE_TIME = 1.35
 const UP = new Vector3(0, 1, 0)
 
-function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd: boolean, gun?: Object3D) {
+type Piece = readonly [geometry: BufferGeometry, colour: string]
+function piece(list: readonly Piece[], material: MeshStandardMaterial): Mesh {
+  const c = new Color()
+  const mesh = new Mesh(mergeGeometries(list.map(([g, hex]) => {
+    c.set(hex)
+    return g.setAttribute('color', new Float32BufferAttribute(Array.from({ length: g.getAttribute('position').count }, () => [c.r, c.g, c.b]).flat(), 3))
+  })), material)
+  mesh.castShadow = true
+  mesh.visible = false
+  return mesh
+}
+/** A kitchen knife: the handle in the fist, the blade forward. */
+const makeKnife = (): Mesh => piece([
+  [new BoxGeometry(0.024, 0.032, 0.115), '#1d1613'],
+  [new BoxGeometry(0.028, 0.04, 0.01).translate(0, 0, 0.06), '#8d9094'],
+  [new ConeGeometry(0.021, 0.19, 4).rotateX(Math.PI / 2).scale(0.16, 1.05, 1).translate(0, 0.004, 0.155), '#dfe5ea'],
+], steel)
+/** A can of paint, upright in the fist, its cap in the colour it paints. */
+const makeCan = (): { can: Mesh; paint: Mesh } => {
+  const can = piece([
+    [new CylinderGeometry(0.031, 0.031, 0.15, 18), '#d9dcdf'],
+    [new CylinderGeometry(0.016, 0.031, 0.018, 18).translate(0, 0.084, 0), '#9fa4a8'],
+    [new CylinderGeometry(0.008, 0.008, 0.02, 10).translate(0, 0.102, 0), '#f4f4f0'],
+  ], pocket)
+  const paint = new Mesh(new CylinderGeometry(0.032, 0.032, 0.085, 18), new MeshStandardMaterial({ roughness: 0.4 }))
+  can.add(paint)
+  return { can, paint }
+}
+
+function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd: boolean, gun?: Object3D, pockets = false) {
+  const knife = pockets ? makeKnife() : null
+  const spray = pockets ? makeCan() : null
   const model = clone(scene)
   const mixer = new AnimationMixer(model)
   const shirt = new Color()
@@ -236,6 +277,13 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
       const grip = new Vector3().setFromMatrixPosition(knuckle.matrixWorld).lerp(wrist, 0.32).applyMatrix4(toModel)
       new Matrix4().copy(toModel).multiply(hand.matrixWorld).invert().multiply(new Matrix4().makeTranslation(grip)).decompose(gun.position, gun.quaternion, gun.scale)
       hand.add(gun)
+      for (const thing of [knife, spray?.can]) {
+        if (!thing) continue
+        thing.position.copy(gun.position)
+        thing.quaternion.copy(gun.quaternion)
+        thing.scale.copy(gun.scale)
+        hand.add(thing)
+      }
       gun.visible = false
       mixer.stopAllAction()
     }
@@ -362,7 +410,21 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
     },
     /** Shows or hides the gun in the right hand. */
     wield(on: boolean) {
-      if (gun) gun.visible = on
+      this.carry(on ? 'gun' : null)
+    },
+    /** What the right hand holds. */
+    carry(thing: 'gun' | 'knife' | 'can' | null, colour?: string) {
+      if (gun) gun.visible = thing === 'gun'
+      if (knife) knife.visible = thing === 'knife'
+      if (!spray) return
+      spray.can.visible = thing === 'can'
+      if (colour) (spray.paint.material as MeshStandardMaterial).color.set(colour)
+    },
+    /** World position of the nozzle of the can. */
+    nozzle(out: Vector3): Vector3 {
+      if (!spray?.can.parent) return this.muzzle(out)
+      spray.can.updateWorldMatrix(true, false)
+      return out.copy(NOZZLE).applyMatrix4(spray.can.matrixWorld)
     },
     /** World position of the end of the barrel (the chest if there is no gun). */
     muzzle(out: Vector3): Vector3 {
@@ -391,6 +453,10 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
       mixer.stopAllAction()
       active = arms = undefined
       materials.forEach((m) => m.dispose())
+      knife?.geometry.dispose()
+      spray?.can.geometry.dispose()
+      spray?.paint.geometry.dispose()
+      ;(spray?.paint.material as MeshStandardMaterial | undefined)?.dispose()
       // Every rig owns a bone texture on the GPU.
       model.traverse((o) => {
         if (o instanceof SkinnedMesh) o.skeleton.dispose()
@@ -465,7 +531,7 @@ export function useCastHumans(name: CastName, count: number): Human[] {
         if (part instanceof Mesh) part.material = steel
       })
       // The wrapper keeps the node transform that undoes the quantisation of the file.
-      const human = makeHuman(scene, animations, false, gun)
+      const human = makeHuman(scene, animations, false, gun, name === 'logo' || name === 'chori')
       if (name === 'chorro' && i % 2) recolour(human.model)
       return human
     })

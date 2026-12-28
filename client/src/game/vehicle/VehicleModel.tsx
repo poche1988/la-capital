@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { DoubleSide, FrontSide, MeshStandardMaterial, Vector3, type BufferGeometry, type Group, type Mesh, type Object3D, type Side } from 'three'
+import { DoubleSide, FrontSide, MeshStandardMaterial, SphereGeometry, Vector3, type BufferGeometry, type Group, type Mesh, type Object3D, type Side } from 'three'
 import { GroundShade } from '../StreetKit'
 import type { Human } from '../player/humans'
 import { nightUniform } from '../timeOfDay'
@@ -28,15 +28,63 @@ function Paint({ paint, side = DoubleSide, gaps = false }: { paint: string; side
 }
 
 /** Lamps as they look switched on by day; the beams are lights of their own (VehicleFleet). */
-function Lamps({ front, rear }: { front: BufferGeometry; rear: BufferGeometry }) {
+function Lamps({ front, rear, live }: { front: BufferGeometry; rear: BufferGeometry; live: LiveVehicle | null }) {
   return (
     <>
       <mesh geometry={front}>
         <meshStandardMaterial emissive="#ffedc5" emissiveIntensity={2.3} />
       </mesh>
-      <mesh geometry={rear}>
-        <meshStandardMaterial color="#7a0d12" roughness={0.18} emissive="#ff1522" emissiveIntensity={0.55} />
-      </mesh>
+      <TailLamp geometry={rear} live={live} />
+    </>
+  )
+}
+
+/** Red behind, brighter with the foot on the brake. */
+function TailLamp({ geometry, live }: { geometry: BufferGeometry; live: LiveVehicle | null }) {
+  const lamp = useRef<MeshStandardMaterial>(null)
+  useFrame(() => {
+    if (lamp.current && live) lamp.current.emissiveIntensity = live.occupant !== 'none' && live.car.braking ? 3.4 : 0.55
+  })
+  return (
+    <mesh geometry={geometry}>
+      <meshStandardMaterial ref={lamp} color="#7a0d12" roughness={0.18} emissive="#ff1522" emissiveIntensity={0.55} />
+    </mesh>
+  )
+}
+
+const BULB = new SphereGeometry(1, 8, 6)
+const AMBER = new MeshStandardMaterial({ color: '#ff9a1f', emissive: '#ff8a10', emissiveIntensity: 3.2 })
+const WHITE = new MeshStandardMaterial({ color: '#ffffff', emissive: '#f4f6ff', emissiveIntensity: 2.4 })
+
+/** Indicators at the four corners and the reversing lamps, there only while they are lit. */
+function Signals({ spec, live }: { spec: VehicleSpec; live: LiveVehicle }) {
+  const left = useRef<Group>(null)
+  const right = useRef<Group>(null)
+  const back = useRef<Group>(null)
+  useFrame(({ clock }) => {
+    const on = live.occupant === 'npc' && !live.condition.burnt
+    const lit = on && live.driver.signal !== 0 && (clock.elapsedTime * 1.5 + live.id * 0.37) % 1 < 0.5
+    if (left.current) left.current.visible = lit && live.driver.signal === 1
+    if (right.current) right.current.visible = lit && live.driver.signal === -1
+    if (back.current) back.current.visible = live.occupant !== 'none' && live.car.speed < -0.2 && live.car.gear < 0
+  })
+  const [hw] = spec.collider.halfExtents
+  const [y, z] = [spec.lampY, spec.nose]
+  const pair = (side: number) => (
+    <>
+      <mesh geometry={BULB} material={AMBER} position={[side * (hw - 0.14), y, z - 0.2]} scale={[0.09, 0.05, 0.09]} />
+      <mesh geometry={BULB} material={AMBER} position={[side * (hw - 0.12), y + 0.14, -z + 0.12]} scale={[0.07, 0.06, 0.08]} />
+    </>
+  )
+  return (
+    <>
+      <group ref={left} visible={false}>{pair(1)}</group>
+      <group ref={right} visible={false}>{pair(-1)}</group>
+      <group ref={back} visible={false}>
+        {[1, -1].map((side) => (
+          <mesh key={side} geometry={BULB} material={WHITE} position={[side * (hw - 0.24), y + 0.08, -z + 0.08]} scale={[0.06, 0.05, 0.06]} />
+        ))}
+      </group>
     </>
   )
 }
@@ -60,7 +108,7 @@ function CarBody({ id, paint, live }: { id: CarId; paint: string; live: LiveVehi
       <mesh geometry={part.Glass}>
         <meshPhysicalMaterial {...GLASS} />
       </mesh>
-      <Lamps front={part.Front} rear={part.Rear} />
+      <Lamps front={part.Front} rear={part.Rear} live={live} />
       <mesh ref={cabin} geometry={part.Cabin} receiveShadow>
         <meshStandardMaterial vertexColors roughness={0.72} metalness={0.05} side={DoubleSide} />
       </mesh>
@@ -105,7 +153,7 @@ function CarWheel({ id, spin, flip }: { id: CarId; spin: Ref; flip: boolean }) {
 }
 
 /** The 4x4: bodywork, black parts and cabin; the closed version adds doors, roof and side windows. */
-function OffroadBody({ paint, open }: { paint: string; open: boolean }) {
+function OffroadBody({ paint, open, live }: { paint: string; open: boolean; live: LiveVehicle | null }) {
   const part = useOffroad()
   return (
     <>
@@ -118,7 +166,7 @@ function OffroadBody({ paint, open }: { paint: string; open: boolean }) {
       <mesh geometry={part.Glass}>
         <meshPhysicalMaterial {...GLASS} opacity={0.28} />
       </mesh>
-      <Lamps front={part.Front} rear={part.Rear} />
+      <Lamps front={part.Front} rear={part.Rear} live={live} />
       {!open && (
         <>
           <mesh geometry={part.Doors} castShadow receiveShadow>
@@ -336,9 +384,7 @@ function MotoModel({ spec, paint, parts, live }: { spec: VehicleSpec; paint: str
       <mesh geometry={part.Trim} castShadow receiveShadow>
         {trim}
       </mesh>
-      <mesh geometry={part.Rear}>
-        <meshStandardMaterial color="#7a0d12" roughness={0.18} emissive="#ff1522" emissiveIntensity={0.55} />
-      </mesh>
+      <TailLamp geometry={part.Rear} live={live} />
       <group position={[0, hy, hz]} rotation-x={-m.rake}>
         <group ref={parts.steerFL}>
           <group rotation-x={m.rake} position={[0, 0, 0]}>
@@ -447,9 +493,10 @@ export function VehicleModel({ spec, paint, parts, live }: { spec: VehicleSpec; 
     <group ref={root}>
       <GroundShade width={half[0] * 3.6} length={half[2] * 2.9} height={0.034} />
       <group ref={parts.body}>
-        {id ? <CarBody id={id} paint={paint} live={live} /> : <OffroadBody paint={paint} open={!!spec.open} />}
+        {id ? <CarBody id={id} paint={paint} live={live} /> : <OffroadBody paint={paint} open={!!spec.open} live={live} />}
         {id ? <CarDoor id={id} spec={spec} paint={paint} live={live} /> : !spec.open && <Door spec={spec} paint={paint} live={live} />}
         <Drivers spec={spec} live={live} />
+        {live && <Signals spec={spec} live={live} />}
         {spec.kind === 'police' && spec.roof && <LightBar live={live} roof={spec.roof} />}
         {spec.kind === 'taxi' && spec.roof && <TaxiSign roof={spec.roof} />}
       </group>

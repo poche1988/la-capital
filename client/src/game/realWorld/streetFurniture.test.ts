@@ -27,6 +27,25 @@ describe('motorway frontage', () => {
     }
   })
 
+  it('stands the benches along the kerb, on legs, off every street and house', () => {
+    const cross: ChunkRoad = { ...avenue, id: 'x', kind: 'residential', points: [-50, 128, 70, 128] }
+    const { benches } = buildFurniture([{ ...chunk(avenue), roads: [avenue, cross] }])
+    const all = benches.filter((b) => b.scale[2] > 1.5 && b.scale[1] < 0.1)
+    const seats = all.filter((b) => Math.abs(Math.sin(b.rot![1])) < 0.5)
+    const legs = benches.filter((b) => b.color === '#33373a')
+    expect(seats.length).toBeGreaterThan(1)
+    expect(legs.length).toBe(all.length * 4)
+    expect(Math.min(...legs.map((b) => b.position[1] - b.scale[1] / 2))).toBeCloseTo(0)
+    for (const s of seats) {
+      // Its length runs with the street (north to south here), wholly on the pavement.
+      expect(Math.abs(Math.sin(s.rot![1]))).toBeLessThan(0.01)
+      const off = Math.abs(s.position[0] - 10) - 7
+      expect(off - s.scale[0] / 2).toBeGreaterThan(0.7)
+      expect(off + s.scale[0] / 2).toBeLessThan(2.4)
+      expect(Math.abs(s.position[2] - 128) - 0.85).toBeGreaterThan(cross.width / 2)
+    }
+  })
+
   it('keeps footpaths and ordinary avenues in the pedestrian network', () => {
     const path: ChunkRoad = { ...avenue, id: 'w2', kind: 'footway' }
     const service: ChunkRoad = { ...avenue, id: 'w3', kind: 'service' }

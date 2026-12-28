@@ -1,10 +1,11 @@
 import { Vector3, type Camera } from 'three'
 import { sfx } from '../audio/sfx'
-import { cameraRig, consumeFire, consumeReload, consumeWeapon, input } from '../input/input'
+import { cameraRig, consumeFire, consumeReload, consumeTool, input } from '../input/input'
 import { playerRig } from '../player/rig'
 import { reliefAt } from '../../world/relief'
 import { combat } from './combat'
-import { gun, holster, pickTarget, publishGun, startReload, stepTimers, trigger } from './gun'
+import { hold, isSpray, nextTool, tools } from './tools'
+import { AIM_HOLD, gun, holster, pickTarget, publishGun, startReload, stepTimers, trigger } from './gun'
 
 const look = new Vector3()
 const eye = new Vector3()
@@ -23,18 +24,39 @@ function* people(): Generator<{ x: number; z: number; armed?: boolean }> {
 
 /** Weapon input of the frame. `able`: on foot and conscious. Returns whether the player is aiming. */
 export function stepPlayerGun(dt: number, camera: Camera, able: boolean): boolean {
-  const toggle = consumeWeapon()
+  const choice = consumeTool()
   const reload = consumeReload()
   const fire = consumeFire()
   if (!able) {
-    if (gun.drawn) holster()
+    // Out of sight while the hands are busy; back in the hand afterwards.
+    holster()
+    tools.painting = false
     publishGun()
     return false
   }
-  if (toggle) {
-    if (gun.drawn) holster()
-    else gun.drawn = true
-    sfx.draw()
+  if (choice) {
+    const tool = choice === 'next' ? nextTool(tools.held) : choice
+    if (tool !== tools.held) {
+      holster()
+      hold(tool)
+      input.sprayHeld = false
+      if (tool === 'gun') sfx.draw()
+      else if (tool === 'knife') sfx.blade(false)
+      else if (isSpray(tool)) sfx.rattle()
+    }
+  }
+  gun.drawn = tools.held === 'gun'
+  if (isSpray(tools.held)) {
+    tools.painting = input.sprayHeld || input.keys.has('KeyF')
+    input.punchQueued = false
+    gun.aimT = tools.painting ? AIM_HOLD : Math.max(0, gun.aimT - dt)
+    gun.aiming = tools.painting || input.aimHeld || gun.aimT > 0
+    if (gun.aiming) {
+      gun.yaw = wrap(cameraRig.yaw + Math.PI)
+      gun.pitch = cameraRig.pitch
+    }
+    publishGun()
+    return gun.aiming
   }
   if (gun.drawn && reload && startReload()) sfx.reload()
   if (stepTimers(dt)) sfx.cock()

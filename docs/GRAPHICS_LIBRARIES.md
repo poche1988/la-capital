@@ -15,7 +15,7 @@ The **Ultra** preset uses WebGPU (see below).
 | Library | Licence | Use |
 |---|---|---|
 | [astronomy-engine](https://github.com/cosinekitty/astronomy) 2.1 | MIT | The sun's real position over Rosario (`game/sun.ts`). It is small and has no data files. |
-| Web Audio API (browser) | none | Procedural engine, tyre, punch and city sound (`game/audio`). It ships no files. |
+| Web Audio API (browser) | none | Mixing, placing and engine synthesis (`game/audio`, see AUDIO.md). |
 | three.js WebGPU renderer + TSL nodes (`three/webgpu`, `three/tsl`, addons) | MIT | The Ultra preset (`game/gpu`). |
 
 ## Evaluated, not adopted yet

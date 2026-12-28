@@ -8,10 +8,10 @@ import { useFrame } from '@react-three/fiber'
 import { useMemo } from 'react'
 import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
 import { Color, Object3D, InstancedMesh, Frustum, Matrix4, Sphere, type Mesh, type MeshStandardMaterial, type BufferGeometry } from 'three'
-import type { Faction } from '../npc/population'
+import { KIT } from '../player/clubKit'
 import { combat, type Club, type NearbyPed } from '../combat/combat'
 import { createRng, pick, range, deriveSeed } from '../world/rng'
-import { thugShare, dangerAt } from './barrios'
+import { clubZone, thugShare, dangerAt } from './barrios'
 import { pingPong } from './paths'
 import { footprintIndex } from './streetFurniture'
 import { streetIndex, walks } from './pedestrianRoutes'
@@ -19,19 +19,19 @@ import { STADIUM_CLUB } from './stadiums'
 import type { ChunkData, StadiumInfo } from './types'
 
 const MAX_NPCS = 1200
-/** Assumption (see docs/GAME_DESIGN.md): fans cluster near their ground; elsewhere few citizens wear colours. */
+/** Assumption (see docs/GAME_DESIGN.md): fans cluster near their ground, colour the zone of their
+ * club and are seen here and there in the rest of the city. */
 const FAN_SHARE_NEAR_STADIUM = 0.6
-const FAN_SHARE_ELSEWHERE = 0.1
+const FAN_SHARE_ELSEWHERE = 0.12
+const FAN_SHARE_ZONE = 0.3
+/** Supporters in a hooded top instead of the shirt. */
+const HOODS = 0.3
 const NEAR_STADIUM = 220
 const AWAY_FAN_SHARE = 0.12
 
 const SKIN = ['#f1c9a5', '#d9a47a', '#b9805a', '#8d5a3b', '#e8b890'] as const
 const SHIRTS = ['#e8e2d0', '#6f8fa3', '#c9b26a', '#7ea17a', '#b87a8a', '#d9d9d9', '#5a6a7a', '#c8884a'] as const
 const PANTS = ['#3d4a5c', '#2f2f35', '#5a4a3a', '#6a6f78'] as const
-const LOOK: Record<Exclude<Faction, 'neutral'>, { shirt: string; legs: string }> = {
-  fiebre: { shirt: '#c8222a', legs: '#161616' },
-  guerreros: { shirt: '#2a4fa8', legs: '#e0b72a' },
-}
 
 interface Walker {
   readonly id: string
@@ -59,7 +59,7 @@ function walkersForChunk(chunk: ChunkData, stadiums: readonly StadiumInfo[], see
     const d = Math.hypot(s.x - centre.x, s.z - centre.z)
     if (STADIUM_CLUB[s.id] && d < nearestDist) [nearest, nearestDist] = [s, d]
   }
-  const fanShare = nearestDist < NEAR_STADIUM ? FAN_SHARE_NEAR_STADIUM : FAN_SHARE_ELSEWHERE
+  const fanShare = nearestDist < NEAR_STADIUM ? FAN_SHARE_NEAR_STADIUM : 0
   // Separate dice, so the rest of the crowd stays as it was.
   const trouble = createRng(deriveSeed(seed, chunk.cx * 6151 + chunk.cz * 3079 + 5))
   const count = Math.min(46, 14 + Math.floor(chunk.buildings.length / 2), roads.length * 3)
@@ -78,11 +78,12 @@ function walkersForChunk(chunk: ChunkData, stadiums: readonly StadiumInfo[], see
     if (!road) continue
     let look: { shirt: string; legs: string } = { shirt: pick(rng, SHIRTS), legs: pick(rng, PANTS) }
     let club: Club | null = null
-    if (nearest && rng() < fanShare) {
-      const home = STADIUM_CLUB[nearest.id] ?? 'fiebre'
-      const team = rng() < AWAY_FAN_SHARE ? (home === 'fiebre' ? 'guerreros' : 'fiebre') : home
-      look = LOOK[team]
-      club = team
+    const turf = clubZone(road[0]!, road[1]!)
+    if (rng() < (fanShare || FAN_SHARE_ELSEWHERE + FAN_SHARE_ZONE * turf.strength)) {
+      const home = (fanShare && nearest && STADIUM_CLUB[nearest.id]) || turf.club
+      const visitors = fanShare ? AWAY_FAN_SHARE : 0.5 - 0.46 * turf.strength
+      club = rng() < visitors ? (home === 'fiebre' ? 'guerreros' : 'fiebre') : home
+      look = { shirt: trouble() < HOODS ? KIT[club].hood : KIT[club].shirt, legs: '#161616' }
     }
     const female = rng() < .5
     const thug = !female && !club && trouble() < thugShare(dangerAt(road[0]!, road[1]!))

@@ -81,8 +81,10 @@ describe('combat rules', () => {
     expect(queuePunch()).toBe(false)
   })
 
-  it('starts brawls between rival fans first, and street fights only by chance and up close', () => {
-    const peds = [ped('a', 0, 0, 'fiebre'), ped('b', 12, 0, 'guerreros'), ped('c', 1, 1), ped('d', 2, 1)]
+  it('starts brawls between the lads of a club and rival fans first, and street fights only by chance and up close', () => {
+    const peds = [{ ...ped('a', 0, 0, 'fiebre'), barra: true }, ped('b', 12, 0, 'guerreros'), ped('c', 1, 1), ped('d', 2, 1)]
+    // Two supporters going about their business leave each other alone.
+    expect(pickBrawl([ped('a', 0, 0, 'fiebre'), ped('b', 2, 0, 'guerreros')], 0, 0, 45, 0)).toBeNull()
     expect(pickBrawl(peds, 0, 0, 45, 0.9)?.map((p) => p.id)).toEqual(['a', 'b'])
     const calm = [ped('c', 1, 1), ped('d', 2, 1), ped('e', 30, 0)]
     expect(pickBrawl(calm, 0, 0, 45, 0.9)).toBeNull()

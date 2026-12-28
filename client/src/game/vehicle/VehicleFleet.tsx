@@ -162,15 +162,27 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
     }
   }, [home, spawn])
 
+  const { world, rapier } = useRapier()
+  const sights = useMemo(() => new Map<number, { left: number; seen: boolean }>(), [])
   const patrol = useMemo(
     () => (v: LiveVehicle, dt: number) => {
       const target = drive.driving ? drive.car : playerRig.position
-      return patrolControls(v, { x: target.x, z: target.z, driving: drive.driving, calm: starsFor(wanted.heat) === 0 }, dt)
+      let sight = sights.get(v.id)
+      if (!sight) sights.set(v.id, (sight = { left: 0, seen: false }))
+      if ((sight.left -= dt) < 0) {
+        sight.left = 0.3
+        const [dx, dz] = [target.x - v.x, target.z - v.z]
+        const d = Math.hypot(dx, dz)
+        const still = rapier.QueryFilterFlags.EXCLUDE_DYNAMIC | rapier.QueryFilterFlags.EXCLUDE_KINEMATIC | rapier.QueryFilterFlags.EXCLUDE_SENSORS
+        sight.seen = d < 12 || (d < 110 && world.castRay(new rapier.Ray({ x: v.x, y: v.y + 1.1, z: v.z }, { x: dx / d, y: 0, z: dz / d }), d, true, still, undefined, undefined, playerRig.body ?? undefined) === null)
+        if (sights.size > 40) sights.clear()
+      }
+      const along = drive.driving ? drive.car.speed : 0
+      return patrolControls(v, { x: target.x, z: target.z, driving: drive.driving, calm: starsFor(wanted.heat) === 0, seen: sight.seen, vx: Math.sin(drive.car.yaw) * along, vz: Math.cos(drive.car.yaw) * along }, dt)
     },
-    [],
+    [world, rapier, sights],
   )
 
-  const { world, rapier } = useRapier()
   const probe = useMemo<Probe>(() => {
     const still = rapier.QueryFilterFlags.EXCLUDE_DYNAMIC | rapier.QueryFilterFlags.EXCLUDE_KINEMATIC | rapier.QueryFilterFlags.EXCLUDE_SENSORS
     return {

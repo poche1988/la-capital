@@ -1,13 +1,16 @@
 /**
- * Procedural sound with the Web Audio API: no audio files, so nothing to license or download. The context starts on
- * the first user gesture (browsers require it). Everything goes through one master gain that the HUD can mute.
+ * The sounds of the game by name. They are recordings (bank.ts, docs/AUDIO.md); until those have arrived, and for the few
+ * that have none, they are synthesised here. The audio context starts on the first user gesture (browsers require it).
+ * Everything goes through one master gain that the HUD can mute.
  */
 
+import { ears, loadBank, play, type Spot } from './bank'
 import { becomePlayer } from './unlock'
 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
 let noise: AudioBuffer | null = null
+let hiss: GainNode | null = null
 let muted = (() => {
   try {
     return globalThis.localStorage?.getItem('la-capital.muted') === '1'
@@ -35,7 +38,14 @@ export function unlockAudio(): void {
   ctx = new Ctor()
   master = ctx.createGain()
   master.gain.value = muted ? 0 : MASTER
-  master.connect(ctx.destination)
+  // A shot next to an engine and a siren adds up: hold the peaks instead of clipping.
+  const limiter = ctx.createDynamicsCompressor()
+  limiter.threshold.value = -9
+  limiter.knee.value = 8
+  limiter.ratio.value = 8
+  limiter.attack.value = 0.002
+  limiter.release.value = 0.18
+  master.connect(limiter).connect(ctx.destination)
   // Two seconds of white noise, reused by every noisy sound.
   noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
   const data = noise.getChannelData(0)
@@ -46,6 +56,7 @@ export function unlockAudio(): void {
   first.connect(ctx.destination)
   first.start(0)
   if (ctx.state !== 'running') void ctx.resume().catch(() => undefined)
+  loadBank(ctx, master)
 }
 
 export function isMuted(): boolean {
@@ -109,39 +120,66 @@ export function falloff(distance: number): number {
 export const sfx = {
   /** The arm swinging through the air. */
   swing(): void {
+    if (play('swing', { v: 0.5 })) return
     noiseBurst('bandpass', 900, 0.9, 0.22, 0.04, 0.16, 2600)
   },
   /** A fist landing; `strength` 0..1. */
   punch(strength = 0.6, v = 1): void {
     if (v < 0.03) return
+    if (play('punch', { v: (0.55 + strength * 0.45) * v })) {
+      if (strength > 0.7) play('heavy', { v: 0.7 * v })
+      return
+    }
     thump(150, 55, (0.55 + strength * 0.35) * v, 0.16)
     noiseBurst('lowpass', 2400, 0.7, (0.35 + strength * 0.25) * v, 0.003, 0.08, 600)
   },
   /** A blow stopped by the forearms; turned aside, it slaps. */
   block(clean: boolean): void {
+    if (play('block', { v: clean ? 0.8 : 0.55, rate: clean ? 1.12 : 0.95 })) return
     thump(clean ? 260 : 190, 90, 0.35, 0.07)
     noiseBurst('bandpass', clean ? 2300 : 1100, 1.1, clean ? 0.5 : 0.3, 0.002, 0.07, 500)
   },
   /** Someone hitting the ground. */
   fall(v = 1): void {
     if (v < 0.03) return
+    if (play('fall', { v: 0.9 * v })) return
     thump(90, 38, 0.6 * v, 0.25)
     noiseBurst('lowpass', 700, 0.5, 0.3 * v, 0.005, 0.22, 200)
   },
-  /** A car hitting a pedestrian at `speed` m/s. */
-  carHit(speed: number): void {
-    const s = Math.min(1, Math.abs(speed) / 20)
+  /** Metal against something at `speed` m/s: a knock, a crash, and glass when it is a bad one. */
+  carHit(speed: number, at: Spot | null = null): void {
+    const s = Math.min(1, Math.abs(speed) / 14)
+    if (play(s < 0.4 ? 'bump' : 'crash', { at, v: 0.4 + s * 0.75, rate: 1.12 - s * 0.2, reach: 45 })) {
+      if (s > 0.62) play('glass', { at, v: 0.55 * s, delay: 0.05, reach: 35 })
+      return
+    }
     thump(120, 40, 0.7 + s * 0.3, 0.3)
     noiseBurst('bandpass', 1400, 0.6, 0.45 + s * 0.4, 0.004, 0.3, 300)
     noiseBurst('highpass', 3500, 0.5, 0.15 + s * 0.2, 0.01, 0.4, 2000)
   },
+  /** A car running into a person. */
+  runOver(speed: number, at: Spot | null = null): void {
+    const s = Math.min(1, Math.abs(speed) / 16)
+    if (!play('heavy', { at, v: 0.6 + s * 0.5, rate: 0.85 })) return void sfx.carHit(speed)
+    play('bump', { at, v: 0.35 + 0.4 * s })
+  },
+  /** Somebody screaming in pain or fear. */
+  scream(at: Spot | null, female: boolean, v = 0.8): void {
+    play(female ? 'screamF' : 'screamM', { at, v, reach: 34 })
+  },
   /** The player getting hit. */
   hurt(): void {
+    if (play('grunt', { v: 0.7 })) return void play('heavy', { v: 0.45 })
     thump(110, 45, 0.6, 0.2)
   },
   /** A revolver shot: a sharp crack, the boom of the charge and the street answering; `v` 0..1 by distance. */
-  gunshot(v = 1): void {
+  gunshot(v = 1, at: Spot | null = null, police = false): void {
     if (v < 0.03) return
+    if (at && play(v < 0.22 ? 'shotFar' : police ? 'pistol' : 'shot', { at, v: 1.1, reach: 110 })) return
+    if (!at && play('shot', { v: 1.05 * v })) {
+      play('casing', { v: 0.18, delay: 0.42 })
+      return
+    }
     noiseBurst('highpass', 1800, 0.4, 0.9 * v, 0.001, 0.07, 900)
     noiseBurst('lowpass', 3200, 0.5, 1.1 * v, 0.002, 0.2, 180)
     thump(170, 36, 1.0 * v, 0.22)
@@ -149,21 +187,53 @@ export const sfx = {
   },
   /** Taking the gun out or putting it away. */
   draw(): void {
+    if (play('cock', { v: 0.4, rate: 1.1 })) return
     noiseBurst('bandpass', 2600, 1.5, 0.12, 0.02, 0.09, 1400)
+  },
+  /** A knife: pulled out, or cutting. */
+  blade(cut: boolean): void {
+    noiseBurst('bandpass', cut ? 3000 : 5200, cut ? 0.9 : 7, cut ? 0.35 : 0.16, 0.004, cut ? 0.1 : 0.22, cut ? 900 : 7600)
+    if (cut) noiseBurst('lowpass', 900, 0.7, 0.3, 0.004, 0.12, 260)
+  },
+  /** Shaking a can: the ball knocks inside. */
+  rattle(): void {
+    for (let i = 0; i < 6; i++) globalThis.setTimeout(() => noiseBurst('bandpass', 2700 + (i % 2) * 700, 9, 0.24, 0.001, 0.045), i * 85)
+  },
+  /** The can spraying, for as long as it is on. */
+  spray(on: boolean): void {
+    const a = audio()
+    if (!a) return
+    if (!hiss) {
+      if (!on) return
+      const src = a.ctx.createBufferSource()
+      src.buffer = a.noise
+      src.loop = true
+      const filter = a.ctx.createBiquadFilter()
+      filter.type = 'highpass'
+      filter.frequency.value = 4300
+      hiss = a.ctx.createGain()
+      hiss.gain.value = 0
+      src.connect(filter).connect(hiss).connect(a.out)
+      src.start()
+    }
+    hiss.gain.setTargetAtTime(on ? 0.13 : 0, a.ctx.currentTime, on ? 0.015 : 0.03)
   },
   /** Cylinder open, cartridges in. */
   reload(): void {
+    if (play('reload', { v: 0.7 })) return void play('casing', { v: 0.25, delay: 0.25 })
     noiseBurst('bandpass', 3400, 4, 0.22, 0.002, 0.05)
     for (const [ms, hz] of [[350, 2800], [620, 3000], [880, 2900]] as const) globalThis.setTimeout(() => noiseBurst('bandpass', hz, 5, 0.12, 0.002, 0.04), ms)
   },
   /** The cylinder snapping shut. */
   cock(): void {
+    if (play('spin', { v: 0.5 })) return void play('cock', { v: 0.6, delay: 0.16 })
     noiseBurst('bandpass', 2300, 5, 0.3, 0.001, 0.05)
     thump(420, 180, 0.12, 0.05)
   },
   /** A bullet hitting a wall or a car. */
   ricochet(v: number, metal: boolean): void {
     if (v < 0.05) return
+    if (metal && play('hitMetal', { v: 0.7 * v })) return
     noiseBurst('bandpass', metal ? 4200 : 1500, metal ? 9 : 1, 0.3 * v, 0.001, metal ? 0.22 : 0.09, metal ? 2600 : 500)
   },
   /** Something going into the water; `force` 0..1. */
@@ -179,7 +249,10 @@ export const sfx = {
     noiseBurst('bandpass', 700, 0.6, 0.13, 0.12, 0.3, 1500)
   },
   /** A bark or a yelp: a rough falling voice through the shape of a muzzle. `hz` is the size of the dog. */
-  bark(hz: number, distance = 0, growl = false): void {
+  bark(hz: number, distance = 0, growl = false, at: Spot | null = null, flat = false): void {
+    const small = hz > 370
+    const name = growl ? 'growl' : flat ? 'barkFlat' : small ? 'barkSmall' : hz < 215 ? 'barkBig' : 'bark'
+    if (at && play(name, { at, v: growl ? 0.5 : 0.8, rate: Math.max(0.8, Math.min(1.3, hz / (small ? 420 : hz < 215 ? 190 : flat ? 330 : 255))), reach: 38 })) return
     const a = audio()
     const v = falloff(distance * 1.4) * 0.5
     if (!a || v < 0.02) return
@@ -209,9 +282,14 @@ export const sfx = {
     osc.stop(t + long + 0.03)
     if (!growl) noiseBurst('bandpass', hz * 4, 1.2, 0.3 * v, 0.006, long * 0.8, hz * 2)
   },
+  /** A dog that got hurt. */
+  yelp(at: Spot): void {
+    play('yelp', { at, v: 0.8, reach: 34 })
+  },
   /** A ball being kicked. */
   kick(v = 1): void {
     if (v < 0.03) return
+    if (play('ball', { v: 0.8 * v })) return
     thump(210, 90, 0.4 * v, 0.09)
     noiseBurst('lowpass', 1500, 0.8, 0.18 * v, 0.002, 0.05, 500)
   },
@@ -223,6 +301,7 @@ export const sfx = {
   land(force: number, distance = 0): void {
     const v = falloff(distance) * force
     if (v < 0.03) return
+    if (play('bump', { v: 0.9 * v, rate: 0.8 })) return
     thump(85, 34, 0.9 * v, 0.24)
     noiseBurst('bandpass', 1900, 1.4, 0.4 * v, 0.004, 0.18, 700)
   },
@@ -230,6 +309,10 @@ export const sfx = {
   explosion(distance: number): void {
     const v = 1 / (1 + distance / 45)
     if (v < 0.05) return
+    if (play(distance > 90 ? 'boomFar' : 'boom', { v: 1.3 * v })) {
+      if (distance < 60) play('glass', { v: 0.5 * v, delay: 0.12 })
+      return
+    }
     thump(110, 24, 1.3 * v, 0.9)
     noiseBurst('lowpass', 2600, 0.4, 1.5 * v, 0.004, 1.1, 90)
     noiseBurst('lowpass', 420, 0.5, 0.9 * v, 0.1, 2.4, 60)
@@ -245,11 +328,27 @@ export const sfx = {
     noiseBurst('highpass', 3200, 0.5, 0.2, 0.15, 1.3, 4200)
     for (const ms of [250, 620, 1000]) globalThis.setTimeout(() => thump(520, 260, 0.2, 0.08), ms)
   },
-  /** A car horn, quieter with distance (m). */
-  horn(distance: number): void {
+  /** The door of a car. */
+  door(open: boolean, at: Spot | null = null): void {
+    play(open ? 'doorOpen' : 'doorClose', { at, v: 0.6 })
+  },
+  /** The handbrake being pulled. */
+  handbrake(): void {
+    play('handbrake', { v: 0.45 })
+  },
+  /** A step; `pace` m/s. */
+  step(grass: boolean, pace: number, at: Spot | null = null): void {
+    play(grass ? 'stepGrass' : 'step', { at, v: Math.min(0.5, 0.09 + pace * 0.045), reach: 12 })
+  },
+  /** A horn: `big` for lorries and motorbikes, which have theirs; angry drivers lean on it. */
+  horn(at: Spot, big = false, angry = false): void {
+    if (play(big ? 'hornBig' : 'horn', { at, v: angry ? 0.75 : 0.55, reach: 45 })) {
+      if (angry) play(big ? 'hornBig' : 'horn', { at, v: 0.7, reach: 45, delay: 0.45 })
+      return
+    }
     const a = audio()
     if (!a) return
-    const v = falloff(distance) * 0.18
+    const v = falloff(Math.hypot(at.x - ears.x, at.z - ears.z)) * 0.18
     if (v < 0.02) return
     const t = a.ctx.currentTime
     const env = a.ctx.createGain()

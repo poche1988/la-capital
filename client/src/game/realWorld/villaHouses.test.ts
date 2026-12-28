@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { pointInRing } from './areas'
 import { buildChunk } from './chunkBuild'
-import { clubAt, dangerAt, gangEvery, nameAt, ringBox, VILLAS, villaAt } from './barrios'
+import { clubAt, clubZone, dangerAt, gangEvery, nameAt, ringBox, VILLAS, villaAt } from './barrios'
 import { applyRules } from './landmarkRules'
 import { splitVillas } from './villaHouses'
 import type { ChunkData } from './types'
@@ -28,6 +28,37 @@ describe('barrios', () => {
     }
     expect(share(-2750, 900, 'fiebre')).toBeGreaterThan(0.65)
     expect(share(-4000, -3700, 'guerreros')).toBeGreaterThan(0.65)
+  })
+  it('gives the south and the west to one club, the north to the other and the centre to nobody', () => {
+    for (const [x, z] of [[-2750, 900], [-2500, 4500], [-1000, 5000], [-6000, 1500]] as const) expect(clubZone(x, z)).toMatchObject({ club: 'fiebre', strength: 1 })
+    for (const [x, z] of [[-4000, -3700], [-3500, -6000], [-6000, -4500]] as const) expect(clubZone(x, z)).toMatchObject({ club: 'guerreros', strength: 1 })
+    expect(clubZone(-700, -100).strength).toBe(0)
+  })
+})
+
+describe.skipIf(!mapped)('painted walls', () => {
+  const colours = (cx: number, cz: number): { walls: number; own: number; rival: number } => {
+    const b = buildChunk(applyRules(JSON.parse(fs.readFileSync(file(cx, cz), 'utf8'))), { chunkSize: 250, exclusions: [] })
+    const walls = b.murals.index!.length / 6
+    const club = clubZone((cx + 0.5) * 250, (cz + 0.5) * 250).club
+    let [own, rival] = [0, 0]
+    for (let i = 0; i < walls; i++) {
+      const [u, v] = [b.murals.uv![i * 8]!, b.murals.uv![i * 8 + 1]!]
+      const design = Math.round((1 - v) * 12 - 1) * 2 + Math.round(u * 2)
+      if (design >= 16) continue
+      if (design < 8 === (club === 'fiebre')) own++
+      else rival++
+    }
+    return { walls, own, rival }
+  }
+  it('wear the colours of whoever rules the zone', () => {
+    for (const [cx, cz] of [[-18, -14], [-10, 13], [-12, 8]] as const) {
+      const { walls, own, rival } = colours(cx, cz)
+      expect(walls, `${cx}_${cz}`).toBeGreaterThan(14)
+      expect(own / walls).toBeGreaterThan(0.7)
+      expect(rival / walls).toBeLessThan(0.05)
+    }
+    expect(colours(-3, -1).walls).toBeLessThan(colours(-18, -14).walls)
   })
 })
 

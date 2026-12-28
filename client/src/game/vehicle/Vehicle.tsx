@@ -8,8 +8,10 @@ import { playerRig } from '../player/rig'
 import { weather } from '../weather/weather'
 import { combat } from '../combat/combat'
 import { sfx } from '../audio/sfx'
+import { shout } from '../audio/voices'
 import { applyCar, useCarParts } from './carParts'
-import { forward, leanFor, stepCar, travelYaw } from './dynamics'
+import { bodyOf, follow, paceFor, pedal, progress, steerAlong, turnAhead } from './driver'
+import { forward, stepCar, travelYaw } from './dynamics'
 import { boarding, createLive, fleet, KERB, useFleet, type FleetEntry, type LiveVehicle } from './fleet'
 import { floorAt, floorHandles } from '../realWorld/bridgeData'
 import { cityGround } from '../realWorld/cityGround'
@@ -27,7 +29,7 @@ import { exchange, push, shoved, slide } from './shove'
 import { judgeJump, newOneWheel, wheelStep, type Jump } from './stunts'
 import { heightAt, passOffset } from './pathFollow'
 import { extendTrip, forget, laneOf } from './roadGraph'
-import { bendSpeed, crossingOf, gapTo, lookAhead, pathPose, yields } from './traffic'
+import { crossingOf, gapTo, lookAhead, yields } from './traffic'
 import { drive } from './vehicleStore'
 import { blockedStep, pedestrianGap, streetPeople } from './yield'
 import { EASY_PEDAL, HARD_PEDAL } from './kinds'
@@ -38,7 +40,6 @@ import { VehicleModel } from './VehicleModel'
 const STOREY = 2.5
 const AXLE = 1.3
 const offFloor = (c: RapierCollider): boolean => !floorHandles.has(c.handle)
-const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
 /** Rear wheel contact points in the car frame, for skid marks and smoke. */
 const REAR_X = 0.74
 /** Lean of a motorbike on its side stand (to the left). */
@@ -95,6 +96,8 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
   const blast = useRef(newestBlast())
   const jump = useRef<Jump | null>(null)
   const oneWheel = useRef(newOneWheel())
+  const door = useRef(0)
+  const shutting = useRef(false)
 
   useEffect(() => {
     fleet.live.set(live.id, live)
@@ -117,6 +120,15 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
     if (!body || !collider || !cc) return
     const dt = Math.min(delta, 0.05)
     const s = live.car
+    if (live.doorTarget !== door.current) {
+      if (live.doorTarget > door.current) sfx.door(true, live)
+      else shutting.current = true
+      door.current = live.doorTarget
+    }
+    if (shutting.current && live.door < 0.18) {
+      shutting.current = false
+      sfx.door(false, live)
+    }
     live.door += (live.doorTarget - live.door) * (1 - Math.exp(-7.5 * dt))
     const { condition, flood, flight, shove } = live
 
@@ -150,7 +162,7 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
       live.down = true
       live.fall = null
       live.lift = 0
-      s.speed = s.steer = s.pitch = s.roll = s.slip = s.skid = 0
+      s.speed = s.steer = s.pitch = s.roll = s.slip = s.skid = s.yawRate = s.revs = 0
       applyCar(parts, s)
     }
     const w = wreck.current
@@ -201,6 +213,11 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
         const closing=(ox-vx)*nx+(oz-vz)*nz
         if(closing<=0)continue
         const {x,z}=hit.witness1
+        if(live.role==='player' && !other && !spec.moto && closing<4){
+          // Along a wall.
+          const slide=Math.hypot(vx,vz)-closing
+          if(slide>2)drive.fx.scrape=Math.max(drive.fx.scrape,Math.min(1,slide/12))
+        }
         const force=closing*(other && other.occupant !== 'none' ? .78 : 1)
         if(closing>3){
           harm(condition,crashCost(closing)*(other ? Math.min(1.5,2*other.spec.mass/(other.spec.mass+spec.mass)) : 1),other?.role==='player')
@@ -210,14 +227,14 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
         if(other?.spec.moto && force>KNOCK_SPEED){
           const push={x:ox*.35+vx*.85,z:oz*.35+vz*.85}
           spill(other,{...push,byPlayer:live.role==='player'},push,(Math.random()-.5)*5)
-          sfx.carHit(Math.min(16,force*.7))
+          sfx.carHit(Math.min(16,force*.7),{x,z})
           if(live.role==='player')combat.shake=Math.max(combat.shake,Math.min(.4,force*.02))
           if(!spec.moto){s.speed*=.93;continue}
         }
         if(spec.moto){
           if(closing>CRASH_SPEED*(live.role==='player' ? holdOn() : 1)){
             spill(live,{x:vx*.72+nx*closing*.2,z:vz*.72+nz*closing*.2,byPlayer:other?.role==='player'},{x:vx*.3+nx*closing*.45,z:vz*.3+nz*closing*.45},(Math.random()-.5)*6)
-            sfx.carHit(Math.min(16,closing*.8))
+            sfx.carHit(Math.min(16,closing*.8),{x,z})
             return
           }
           if(other)dent(other,hit.witness1.x,hit.witness1.z,-nx,-nz,force*.4)
@@ -236,7 +253,10 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
         const damaged=dent(live,x,z,nx,nz,force)
         const damagedOther=other && dent(other,x,z,-nx,-nz,force)
         if(damaged || damagedOther){
-          sfx.carHit(Math.min(16,force*.7))
+          sfx.carHit(Math.min(16,force*.7),{x,z})
+          // Whoever was hit has something to say about it.
+          if(other && live.role==='player' && other.occupant==='npc' && closing>2)shout('crash',other,other.id,{reach:26})
+          if(other && other.role==='player' && live.occupant==='npc')shout('crash',live,live.id,{reach:26})
           if(live.role==='player')combat.shake=Math.max(combat.shake,Math.min(.4,force*.019))
         }
       }
@@ -256,29 +276,44 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
         live.lane = laneOf(p.at.street.width) + (spec.bike ? KERB : 0)
       }
       const remaining = p.ended ? p.length - live.travelled : Infinity
-      // Gap to whatever is ahead along the way, bumper to bumper: the player, or another vehicle.
+      const d = live.driver
+      const before = s.speed
+      const v = Math.max(0, s.speed)
       const myHalf = spec.collider.halfExtents[2]
       const ahead = lookAhead(live.ahead, p, live.travelled)
+      const rank = p.at.street.rank
+      const speedLimit = live.cruise * (live.gang || spec.bike ? 1 : d.pace * (rank === 3 ? 1.3 : rank === 2 ? 1.12 : 1)) * (1 - live.damage.severity * 0.84) * tyres(condition.flat).speed * (1 - 0.15 * weather.wet)
+      const limit = paceFor(ahead, live.travelled, speedLimit, d)
+      let ask = follow(d, v, limit, Infinity, 0)
+      const mind = (gap: number, theirs: number): void => void (ask = Math.min(ask, follow(d, v, limit, gap, theirs)))
+      // The player first: on foot, or at the wheel (bumper to bumper, like any other car).
       const playerHere = Math.abs(playerRig.position.y - live.y) < STOREY
-      let gap = playerHere ? gapTo(ahead, live.travelled, playerRig.position, 1.6) - myHalf - 0.5 : Infinity
+      const me = playerHere ? gapTo(ahead, live.travelled, playerRig.position, 1.6) - myHalf - 0.5 : Infinity
+      const mySpeed = drive.driving ? Math.max(0, drive.car.speed * Math.cos(drive.car.yaw - s.yaw)) : 0
+      let gap = Infinity
       let stoppedAhead = false
       let givesWay = false
       for (const o of fleet.live.values()) {
-        if (o === live || Math.abs(o.y - live.y) > STOREY || Math.hypot(o.x - live.x, o.z - live.z) > 45) continue
+        if (o === live || Math.abs(o.y - live.y) > STOREY || Math.hypot(o.x - live.x, o.z - live.z) > 50) continue
         const g = gapTo(ahead, live.travelled, o, 1.9) - myHalf - o.spec.collider.halfExtents[2]
-        if (g < gap) [gap, stoppedAhead] = [g, (Math.abs(o.car.speed) < 0.5 && o.role !== 'traffic') || (!!o.spec.bike && !spec.bike)]
+        if (g < 40) {
+          const still = (Math.abs(o.car.speed) < 0.5 && o.role !== 'traffic') || (!!o.spec.bike && !spec.bike)
+          if (g < gap) [gap, stoppedAhead] = [g, still]
+          // Overtaking it, what matters is what comes after.
+          if (!(still && live.reversing > 0)) mind(g, Math.max(0, o.car.speed * Math.cos(o.car.yaw - s.yaw)))
+        }
         // Paths that cross at a corner: one of the two waits before it.
         if (live.waited < 0 || o.role !== 'traffic' || !o.path || o.occupant !== 'npc') continue
         const c = crossingOf(ahead, lookAhead(o.ahead, o.path, o.travelled))
         if (c && (o.waited < 0 || yields(c, live.id, o.id)) && c.mine > myHalf) {
           givesWay = true
-          gap = Math.min(gap, c.mine - myHalf - 1)
+          mind(c.mine - myHalf - 1, 0)
         }
       }
       if (live.waited < 0) live.waited = Math.min(0, live.waited + dt)
-      else live.waited = givesWay && s.speed < 0.4 ? live.waited + dt : 0
+      else live.waited = givesWay && v < 0.4 ? live.waited + dt : 0
       if (live.waited > PATIENCE) live.waited = -INSIST
-      // Ease to a stop about two metres behind; overtake a car that is parked or abandoned in the lane.
+      // Overtake a car that is parked or abandoned in the lane, once nobody comes the other way.
       live.stuck = gap < 6 && stoppedAhead ? live.stuck + dt : 0
       if (live.stuck > PASS_AFTER && remaining > 15 && live.lane>1.25 && live.reversing<=0 &&
           !Array.from(fleet.live.values()).some(o=>o!==live && o.role==='traffic' &&
@@ -288,29 +323,31 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
       }
       const passing = live.reversing > 0
       if (passing) live.reversing -= dt
-      if (passing && stoppedAhead) gap = Infinity
-      gap = Math.min(gap, pedestrianGap(live, s.yaw, width, length, groups),
-        playerHere ? gapTo(ahead, live.travelled, playerRig.position, 1.6) - myHalf - .5 : Infinity)
-      const speedLimit = live.cruise*(1-live.damage.severity*.84)*tyres(condition.flat).speed
-      const target = live.hold ? 0 : Math.max(0, Math.min(bendSpeed(ahead, speedLimit), Math.max(0, remaining - 1) * .85, (gap - 2) * 1.3))
-      if (target < 1 && s.speed > 4 && Math.random() < dt * 0.8) sfx.horn(Math.hypot(live.x - playerRig.position.x, live.z - playerRig.position.z))
-      s.speed += Math.sign(target - s.speed) * Math.min(Math.abs(target - s.speed), (target < s.speed ? 16 : 4) * dt)
+      const people = pedestrianGap(live, s.yaw, width, length, groups)
+      mind(Math.min(me, people), me < people ? mySpeed : 0)
+      if (p.ended) mind(remaining + 1, 0)
+      if (live.hold) ask = Math.min(ask, -5)
+      pedal(s, d, ask, dt)
+
+      // Indicators before a corner and while overtaking.
+      // It stays on until the wheel is straight again.
+      d.signal = spec.bike ? 0 : passing ? (live.reversing > PASS_TIME / 2 ? 1 : -1) : turnAhead(ahead) || (Math.abs(s.steer) > 0.1 ? d.signal : 0)
+      // Whoever stands in the way hears about it.
+      d.hush -= dt
+      const blocker = Math.min(me, stoppedAhead ? gap : Infinity)
+      d.held = v < 0.6 && blocker < 5 && !live.hold ? d.held + dt : Math.max(0, d.held - 3 * dt)
+      const fright = d.acc < -6.5 && v > 4 && Math.min(me, people) < 9
+      if (d.hush <= 0 && !spec.bike && (d.held > 1.2 || fright)) {
+        d.hush = fright ? 4 : 2.2 + Math.random() * 4
+        sfx.horn(live, spec.mass > 1700, fright || d.held > 6)
+        if (me < 9 && Math.random() < (fright ? 0.6 : 0.45)) shout(fright ? 'near' : 'jam', live, live.id)
+      }
 
       // Overtaking: swing out across the centre line.
       const aside = passing ? passOffset(live.lane,PASS_TIME-live.reversing) - live.lane : 0
-      const desired = pathPose(p,live.travelled,aside)
-      // Bound sideways travel at sharp corners instead of snapping across the road.
-      const dx = desired.x-live.x, dz = desired.z-live.z
-      const fraction = Math.min(1, (s.speed+3)*dt / Math.max(.001, Math.hypot(dx,dz)))
-      const pos = {x:live.x+dx*fraction, z:live.z+dz*fraction}
-      const tangent = Math.atan2(dx,dz)
-      const heading = Math.hypot(dx,dz)>.03 ? tangent : desired.yaw
-      const turn = Math.max(-1.55,Math.min(1.55,wrap(heading-s.yaw)*6))
-      const yaw = s.yaw + turn*dt
-      s.steer += (Math.atan2(turn*spec.config.wheelBase,Math.max(4,s.speed))-s.steer)*(1-Math.exp(-7*dt))
-      s.roll += ((spec.moto ? leanFor(turn*s.speed) : turn*s.speed*.009)-s.roll)*(1-Math.exp(-5*dt))
-      if (blockedStep(live,pos,yaw,width,length,groups)) {
-        s.speed = 0
+      const pos = steerAlong(live, s, d, spec, p, live.travelled, aside, dt)
+      if (blockedStep(live,pos,pos.yaw,width,length,groups)) {
+        s.speed = d.acc = 0
         pos.x = live.x
         pos.z = live.z
       } else {
@@ -318,16 +355,19 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
         const step=Math.hypot(mx,mz)
         cc.computeColliderMovement(collider,{x:mx,y:0,z:mz},rapier.QueryFilterFlags.EXCLUDE_DYNAMIC,undefined,offFloor)
         const moved=cc.computedMovement()
-        // Route correction is not kinetic energy. Use the pre-contact speed along the
-        // direction of travel even when a slow frame leaves the route ahead of the car.
-        if(step>.0001)resolveImpact(mx*s.speed/step,mz*s.speed/step)
+        if(step>.0001)resolveImpact(mx/dt,mz/dt)
         pos.x=live.x+moved.x
         pos.z=live.z+moved.z
-        const progress=step>.0001 ? Math.min(1,Math.hypot(moved.x,moved.z)/step) : 1
-        if(progress<.85) s.speed*=progress
-        live.travelled += s.speed * dt * fraction * progress
-        s.yaw = yaw
+        const free=step>.0001 ? Math.min(1,Math.hypot(moved.x,moved.z)/step) : 1
+        if(free<.85) {
+          s.speed*=free
+          // Against something it does not see: back out and try again.
+          if (free < 0.3 && d.backing <= 0 && (d.jam += dt) > 1.2) [d.jam, d.backing] = [0, 1.4]
+        } else d.jam = 0
+        live.travelled += progress(p, live.travelled, pos.x, pos.z, s.speed, dt)
+        s.yaw = pos.yaw
       }
+      bodyOf(s, d, spec, before, dt)
       s.wheelSpin += (s.speed * dt) / spec.wheelRadius
       live.x = pos.x
       live.z = pos.z
@@ -373,6 +413,12 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
         s.wheelSpin += ((s.speed + throttle * 6) * dt) / spec.wheelRadius
         s.pitch += (Math.max(-0.12, Math.min(0.26, -flight.vy * 0.018)) - s.pitch) * (1 - Math.exp(-2.5 * dt))
         s.roll *= Math.exp(-2 * dt)
+        // The wheels hang and the engine races.
+        s.pitchRate = s.rollRate = 0
+        s.heave += (0.05 - s.heave) * (1 - Math.exp(-9 * dt))
+        s.heaveRate = 0
+        s.revs += ((throttle > 0 ? 1 : 0.2) - s.revs) * (1 - Math.exp(-5 * dt))
+        s.load = Math.max(0, throttle)
       } else stepCar(s, controls, spec.config, dt)
       const limit=spec.config.maxSpeed*(1-.86*live.damage.severity)*rubber.speed
       s.speed=Math.min(limit,Math.max(-limit,s.speed))
@@ -474,7 +520,11 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
           harm(condition, landingCost(blow), driving)
           if (blow > 5) {
             sfx.land(Math.min(1, blow / 20), Math.hypot(live.x - playerRig.position.x, live.z - playerRig.position.z))
-            s.pitch = Math.min(0.12, blow * 0.007)
+            if (spec.moto) s.pitch = Math.min(0.12, blow * 0.007)
+            else {
+              s.heaveRate -= Math.min(1.3, blow * 0.12)
+              s.pitchRate += Math.min(0.9, blow * 0.06)
+            }
             if (driving) combat.shake = Math.max(combat.shake, Math.min(0.35, blow * 0.016))
           }
           const over = spec.moto && driving && blow > 15 * holdOn()
@@ -520,6 +570,9 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
         slope = Math.max(-0.6, Math.min(0.6, (floorAt(live.x + ax, live.z + az, live.y) - floorAt(live.x - ax, live.z - az, live.y)) / (2 * AXLE)))
       } else if (inWater) slope = trim(flood)
       else if (flight.air) slope = live.slope
+      // Every change of slope goes through the springs, and so does the street, which is never quite flat.
+      const pace = Math.min(30, Math.abs(s.speed))
+      if (!flight.air && !inWater) s.heaveRate += Math.max(-0.5, Math.min(0.5, (slope - live.slope) * pace * 0.16)) + (Math.random() - 0.5) * pace * 0.0045
       live.slope += (slope - live.slope) * (1 - Math.exp(-14 * dt))
       body.setNextKinematicTranslation({ x: live.x, y: live.y, z: live.z })
       raised = rear
@@ -550,6 +603,7 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
       c.z = live.z
       c.yaw = s.yaw
       c.speed = s.speed
+      c.slip = s.slip
       c.halfWidth = spec.collider.halfExtents[0] + 0.15
       c.halfLength = spec.collider.halfExtents[2] + 0.25
       const inside = !boarding.onFoot && boarding.carId === live.id

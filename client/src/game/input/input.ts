@@ -1,4 +1,5 @@
 import { gun } from '../combat/gun'
+import { isSpray, TOOLS, tools, type Tool } from '../combat/tools'
 import { changeStation } from '../audio/radio'
 import { useCast } from '../player/cast'
 import { useSkills } from '../player/skills'
@@ -14,8 +15,10 @@ export const input = {
   diveHeld: false,
   /** Fists up, from the button of a phone (X or the right mouse button otherwise). */
   guardHeld: false,
-  /** Draw or put away the revolver, reload it, take the shirt off. */
-  weaponQueued: false,
+  /** Something else to hold ('next': the following one), and reload the revolver. */
+  toolQueued: null as Tool | 'next' | null,
+  /** The can is being pressed. */
+  sprayHeld: false,
   reloadQueued: false,
   /** 'aimed' goes where the camera looks; 'auto' (a tap on a phone) picks the person in front. */
   fireQueued: null as 'aimed' | 'auto' | null,
@@ -112,9 +115,9 @@ export function consumePunch(): boolean {
   return queued
 }
 
-export function consumeWeapon(): boolean {
-  const queued = input.weaponQueued
-  input.weaponQueued = false
+export function consumeTool(): Tool | 'next' | null {
+  const queued = input.toolQueued
+  input.toolQueued = null
   return queued
 }
 
@@ -154,7 +157,8 @@ export function attachInput(canvas: HTMLElement): () => void {
     if (e.code === 'KeyE' && !e.repeat) input.interactQueued = true
     if (e.code === 'KeyF' && !e.repeat) input.punchQueued = true
     if (e.code === 'KeyV' && !e.repeat) toggleAerial()
-    if (e.code === 'KeyQ' && !e.repeat) input.weaponQueued = true
+    if (e.code === 'KeyQ' && !e.repeat) input.toolQueued = 'next'
+    if (/^Digit[1-5]$/.test(e.code) && !e.repeat) input.toolQueued = TOOLS[Number(e.code[5]) - 1]!
     if (e.code === 'KeyR' && !e.repeat) {
       if (drive.driving) changeStation(1)
       else input.reloadQueued = true
@@ -173,16 +177,17 @@ export function attachInput(canvas: HTMLElement): () => void {
   const onBlur = (): void => {
     input.keys.clear()
     input.stick.x = input.stick.z = 0
-    input.aimHeld = input.diveHeld = input.guardHeld = false
+    input.aimHeld = input.diveHeld = input.guardHeld = input.sprayHeld = false
   }
   let dragged = false
   const onMouseDown = (e: MouseEvent): void => {
     dragged = false
     if (document.pointerLockElement !== canvas) return
-    // With the mouse captured, the left button fires the revolver if it is out, and throws a punch otherwise.
+    // With the mouse captured, the left button uses whatever is in the hand.
     if (e.button === 0) {
       input.diveHeld = true
-      if (gun.drawn) input.fireQueued = 'aimed'
+      if (isSpray(tools.held)) input.sprayHeld = true
+      else if (gun.drawn) input.fireQueued = 'aimed'
       else input.punchQueued = true
     }
     if (e.button === 2) {
@@ -192,7 +197,7 @@ export function attachInput(canvas: HTMLElement): () => void {
   }
   const onMouseUp = (e: MouseEvent): void => {
     if (e.button === 2) input.aimHeld = false
-    if (e.button === 0) input.diveHeld = false
+    if (e.button === 0) input.diveHeld = input.sprayHeld = false
   }
   const onContextMenu = (e: Event): void => e.preventDefault()
   const onClick = async (): Promise<void> => {

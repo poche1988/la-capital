@@ -1,123 +1,117 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
-import { input, readAxes } from '../input/input'
+import { cameraRig, input } from '../input/input'
 import { drive } from '../vehicle/vehicleStore'
 import { nightUniform } from '../timeOfDay'
 import { weather } from '../weather/weather'
-import { fleet, playerCar } from '../vehicle/fleet'
+import { fleet, playerCar, type LiveVehicle } from '../vehicle/fleet'
 import { playerRig } from '../player/rig'
-import { audio, falloff, unlockAudio } from './sfx'
+import { audio, sfx, unlockAudio } from './sfx'
 import { fly } from '../fly/fly'
-import { engineNote } from './engine'
+import { bankReady, doppler, ears, loop, placed, type Loop } from './bank'
+import { blend, firing, LAYERS, tone, type EngineKind } from './engine'
 import { radioFor, readyRadio } from './radio'
+import { stepStreetVoices, surroundings } from './streetVoices'
 import { GESTURES } from './unlock'
 
-interface Loops {
-  engineA: OscillatorNode
-  engineB: OscillatorNode
-  engineFilter: BiquadFilterNode
-  engineGain: GainNode
-  roadFilter: BiquadFilterNode
-  roadGain: GainNode
-  squeal: OscillatorNode
-  squealGain: GainNode
+/** Weather and the far city have no recording: filtered noise does them well. */
+interface Air {
   cityGain: GainNode
   rainGain: GainNode
   windFilter: BiquadFilterNode
   windGain: GainNode
-  siren: OscillatorNode
-  sirenGain: GainNode
+  roadFilter: BiquadFilterNode
+  roadGain: GainNode
 }
 
-function startLoops(): Loops | null {
+function startAir(): Air | null {
   const a = audio()
   if (!a) return null
   const { ctx, out, noise } = a
-  const loopNoise = (): AudioBufferSourceNode => {
+  const band = (type: BiquadFilterType, hz: number, q = 0.7): BiquadFilterNode => {
+    const f = ctx.createBiquadFilter()
+    f.type = type
+    f.frequency.value = hz
+    f.Q.value = q
+    return f
+  }
+  const layer = (...filters: BiquadFilterNode[]): GainNode => {
     const src = ctx.createBufferSource()
     src.buffer = noise
     src.loop = true
     src.start(0, Math.random() * 1.9)
-    return src
+    const g = ctx.createGain()
+    g.gain.value = 0
+    let node: AudioNode = src
+    for (const f of filters) node = node.connect(f)
+    node.connect(g).connect(out)
+    return g
   }
-  // Engine: a sawtooth and a square an octave down, through a low-pass that opens with the throttle.
-  const engineFilter = ctx.createBiquadFilter()
-  engineFilter.type = 'lowpass'
-  engineFilter.Q.value = 2
-  const engineGain = ctx.createGain()
-  engineGain.gain.value = 0
-  const engineA = ctx.createOscillator()
-  engineA.type = 'sawtooth'
-  const engineB = ctx.createOscillator()
-  engineB.type = 'square'
-  const bGain = ctx.createGain()
-  bGain.gain.value = 0.5
-  engineA.connect(engineFilter)
-  engineB.connect(bGain).connect(engineFilter)
-  engineFilter.connect(engineGain).connect(out)
-  engineA.start()
-  engineB.start()
-  // Tyres on asphalt.
-  const roadFilter = ctx.createBiquadFilter()
-  roadFilter.type = 'bandpass'
-  roadFilter.Q.value = 0.6
-  const roadGain = ctx.createGain()
-  roadGain.gain.value = 0
-  loopNoise().connect(roadFilter).connect(roadGain).connect(out)
-  // Tyre squeal in hard turns.
-  const squeal = ctx.createOscillator()
-  squeal.type = 'sawtooth'
-  squeal.frequency.value = 820
-  const squealFilter = ctx.createBiquadFilter()
-  squealFilter.type = 'bandpass'
-  squealFilter.frequency.value = 1300
-  squealFilter.Q.value = 3
-  const squealGain = ctx.createGain()
-  squealGain.gain.value = 0
-  squeal.connect(squealFilter).connect(squealGain).connect(out)
-  squeal.start()
-  // Distant city: low rumble of traffic and wind.
-  const cityFilter = ctx.createBiquadFilter()
-  cityFilter.type = 'lowpass'
-  cityFilter.frequency.value = 260
-  const cityGain = ctx.createGain()
-  cityGain.gain.value = 0
-  loopNoise().connect(cityFilter).connect(cityGain).connect(out)
-  // Rain: hiss of drops on pavement, roofs and leaves.
-  const rainHigh = ctx.createBiquadFilter()
-  rainHigh.type = 'highpass'
-  rainHigh.frequency.value = 700
-  const rainLow = ctx.createBiquadFilter()
-  rainLow.type = 'lowpass'
-  rainLow.frequency.value = 7000
-  const rainGain = ctx.createGain()
-  rainGain.gain.value = 0
-  loopNoise().connect(rainHigh).connect(rainLow).connect(rainGain).connect(out)
-  // Wind: a resonant band that wanders.
-  const windFilter = ctx.createBiquadFilter()
-  windFilter.type = 'bandpass'
-  windFilter.Q.value = 1.4
-  windFilter.frequency.value = 400
-  const windGain = ctx.createGain()
-  windGain.gain.value = 0
-  loopNoise().connect(windFilter).connect(windGain).connect(out)
-  // Police siren: a wailing sawtooth through a band-pass, like a horn speaker.
-  const siren = ctx.createOscillator()
-  siren.type = 'sawtooth'
-  const sirenFilter = ctx.createBiquadFilter()
-  sirenFilter.type = 'bandpass'
-  sirenFilter.frequency.value = 1100
-  sirenFilter.Q.value = 1.2
-  const sirenGain = ctx.createGain()
-  sirenGain.gain.value = 0
-  siren.connect(sirenFilter).connect(sirenGain).connect(out)
-  siren.start()
-  return { engineA, engineB, engineFilter, engineGain, roadFilter, roadGain, squeal, squealGain, cityGain, rainGain, windFilter, windGain, siren, sirenGain }
+  const windFilter = band('bandpass', 400, 1.4)
+  const roadFilter = band('bandpass', 300, 0.6)
+  return {
+    cityGain: layer(band('lowpass', 260)),
+    rainGain: layer(band('highpass', 700), band('lowpass', 7000)),
+    windFilter,
+    windGain: layer(windFilter),
+    roadFilter,
+    roadGain: layer(roadFilter),
+  }
 }
 
-/** Engine, tyres and city ambience. Parameters glide with setTargetAtTime so nothing clicks; no React state per frame. */
+/** All the recordings of a kind of engine, silent but the ones the revs ask for. */
+class Engine {
+  private readonly layers: Readonly<Record<EngineKind, readonly (Loop | null)[]>> = {
+    car: LAYERS.car.map((n) => loop(n)),
+    moto: LAYERS.moto.map((n) => loop(n)),
+  }
+  run(kind: EngineKind | null, volume = 0, revs = 0, load = 0, pan = 0, pitch = 1): void {
+    const { gain, cutoff } = tone(revs, load)
+    for (const k of ['car', 'moto'] as const) {
+      const parts = k === kind && volume > 0.003 ? blend(k, firing(k, revs)) : null
+      this.layers[k].forEach((l, i) => l?.set(parts ? parts[i]!.gain * gain * volume : 0, parts ? parts[i]!.rate * pitch : 1, cutoff, pan))
+    }
+  }
+}
+
+/** Other vehicles heard at the same time; beyond that the city hum covers them. */
+const OTHERS = 4
+const HEARD = 60
+
+interface Recorded {
+  mine: Engine
+  others: { engine: Engine; of: number | null }[]
+  squeal: Loop | null
+  burnout: Loop | null
+  gravel: Loop | null
+  scrape: Loop | null
+  siren: Loop | null
+  market: Loop | null
+  crowd: Loop | null
+  party: Loop | null
+  people: Loop | null
+}
+const startRecorded = (): Recorded => ({
+  mine: new Engine(),
+  others: Array.from({ length: OTHERS }, () => ({ engine: new Engine(), of: null })),
+  squeal: loop('squeal'),
+  burnout: loop('burnout'),
+  gravel: loop('gravel'),
+  scrape: loop('scrape', 0.04),
+  siren: loop('siren', 0.12),
+  market: loop('market', 0.8),
+  crowd: loop('crowd', 0.8),
+  party: loop('party', 0.8),
+  people: loop('people', 0.8),
+})
+
+const near: { v: LiveVehicle; d: number }[] = []
+
+/** Engines, tyres, sirens, the crowd and the weather. Volumes glide, so nothing clicks; no React state per frame. */
 export function Soundscape() {
-  const loops = useRef<Loops | null>(null)
+  const air = useRef<Air | null>(null)
+  const recorded = useRef<Recorded | null>(null)
+  const before = useRef({ hand: false })
 
   useEffect(() => {
     const unlock = (): void => {
@@ -131,44 +125,100 @@ export function Soundscape() {
     }
   }, [])
 
-  useFrame(() => {
-    radioFor(drive.driving && !playerCar()?.spec.bike && !playerCar()?.flood.drowned)
+  useFrame((_, dt) => {
+    const mine = playerCar()
+    radioFor(drive.driving && !mine?.spec.bike && !mine?.flood.drowned)
     const a = audio()
     if (!a) return
-    loops.current ??= startLoops()
-    const l = loops.current
-    if (!l) return
+    const me = playerRig.position
+    const k = dt > 0 ? Math.min(1, 6 * dt) : 0
+    if (dt > 0 && Math.hypot(me.x - ears.x, me.z - ears.z) < 20) {
+      ears.vx += ((me.x - ears.x) / dt - ears.vx) * k
+      ears.vz += ((me.z - ears.z) / dt - ears.vz) * k
+    } else ears.vx = ears.vz = 0
+    ears.x = me.x
+    ears.z = me.z
+    ears.yaw = cameraRig.yaw
+
     const t = a.ctx.currentTime
     const speed = Math.abs(drive.car.speed)
-    const throttle = drive.driving ? Math.max(0, Math.abs(readAxes(input.keys).z)) : 0
-    // The paramotor: a small two-stroke that never changes gear.
-    const note = fly.on ? engineNote(3 + fly.glide.power * 9, fly.glide.power) : engineNote(speed, throttle)
-    // One small cylinder sings higher than a car.
-    const spec = fleet.live.get(fleet.playerCarId ?? -1)?.spec
-    const pitch = fly.on ? 2.1 : spec?.moto ? 1.5 : 1
-    const motor = fly.on || (drive.driving && !spec?.bike)
-    l.engineA.frequency.setTargetAtTime(note.hz * pitch, t, 0.05)
-    l.engineB.frequency.setTargetAtTime((note.hz * pitch) / 2, t, 0.05)
-    l.engineFilter.frequency.setTargetAtTime(note.cutoff, t, 0.08)
-    l.engineGain.gain.setTargetAtTime(motor ? note.gain : 0, t, 0.12)
+    const motor = drive.driving && !!mine && !mine.spec.bike && !mine.flood.drowned && !mine.condition.burnt
+    const l = (air.current ??= startAir())
+    if (l) {
+      l.roadFilter.frequency.setTargetAtTime(300 + speed * 22, t, 0.1)
+      l.roadGain.gain.setTargetAtTime(fly.on ? Math.min(0.14, fly.glide.v * 0.009) : drive.driving && !mine?.flight.air ? Math.min(0.15, speed * 0.0055) : 0, t, 0.1)
+      l.cityGain.gain.setTargetAtTime(0.11 - nightUniform.value * 0.05, t, 0.5)
+      l.rainGain.gain.setTargetAtTime(weather.rain * 0.16, t, 0.8)
+      const gust = Math.max(0, weather.wind - 4) / 10
+      l.windFilter.frequency.setTargetAtTime(300 + Math.sin(t * 0.7) * 120 + Math.sin(t * 0.23) * 90 + gust * 300, t, 0.4)
+      l.windGain.gain.setTargetAtTime(Math.min(0.12, gust * 0.1) * (0.7 + 0.3 * Math.sin(t * 0.5)), t, 0.6)
+    }
 
-    l.roadFilter.frequency.setTargetAtTime(300 + speed * 22, t, 0.1)
-    l.roadGain.gain.setTargetAtTime(fly.on ? Math.min(0.14, fly.glide.v * 0.009) : drive.driving ? Math.min(0.16, speed * (motor ? 0.008 : 0.005)) : 0, t, 0.1)
+    stepStreetVoices(dt)
+    if (!bankReady()) return
+    const r = (recorded.current ??= startRecorded())
 
-    // Tyres squeal while they slide or lock (dynamics.ts skid); wet tyres hiss instead.
-    const squeal = drive.driving ? drive.fx.skid * (1 - weather.wet * 0.7) : 0
-    l.squeal.frequency.setTargetAtTime(760 + squeal * 260 + Math.sin(t * 31) * 25, t, 0.03)
-    l.squealGain.gain.setTargetAtTime(squeal * 0.09, t, 0.06)
+    // ---- My engine; the paramotor is a small two-stroke that never changes gear ----
+    if (fly.on) r.mine.run('moto', 0.6, 0.12 + fly.glide.power * 0.8, fly.glide.power)
+    else if (motor) r.mine.run(mine.spec.moto ? 'moto' : 'car', 0.55, mine.car.revs, mine.car.load)
+    else r.mine.run(null)
 
-    l.cityGain.gain.setTargetAtTime(0.11 - nightUniform.value * 0.05, t, 0.5)
-    l.rainGain.gain.setTargetAtTime(weather.rain * 0.16, t, 0.8)
-    let nearest = Infinity
-    for (const v of fleet.live.values()) if (v.siren) nearest = Math.min(nearest, Math.hypot(v.x - playerRig.position.x, v.z - playerRig.position.z))
-    l.siren.frequency.setTargetAtTime(720 + 480 * (0.5 + 0.5 * Math.sin(t * 2.4)), t, 0.03)
-    l.sirenGain.gain.setTargetAtTime(Number.isFinite(nearest) ? falloff(nearest / 3) * 0.07 : 0, t, 0.2)
-    const gust = Math.max(0, weather.wind - 4) / 10
-    l.windFilter.frequency.setTargetAtTime(300 + Math.sin(t * 0.7) * 120 + Math.sin(t * 0.23) * 90 + gust * 300, t, 0.4)
-    l.windGain.gain.setTargetAtTime(Math.min(0.12, gust * 0.1) * (0.7 + 0.3 * Math.sin(t * 0.5)), t, 0.6)
+    // ---- Tyres ----
+    const skid = drive.driving ? drive.fx.skid : 0
+    const grass = drive.driving && surroundings.grass
+    const spinning = motor && mine.car.load > 0.6 && speed < 8 ? skid : 0
+    const dry = (1 - weather.wet * 0.65) * (grass ? 0 : 1)
+    r.squeal?.set((skid - spinning * 0.7) * 0.42 * dry * Math.min(1, speed / 6), 0.86 + Math.min(0.3, speed * 0.011), 16000)
+    r.burnout?.set(spinning * 0.45 * dry, 0.95 + speed * 0.01)
+    r.gravel?.set(grass ? Math.min(0.5, speed * 0.035 + skid * 0.3) : 0, 0.85 + Math.min(0.4, speed * 0.02))
+    r.scrape?.set(drive.driving ? drive.fx.scrape * 0.55 : 0, 0.8 + Math.min(0.5, speed * 0.025))
+    drive.fx.scrape *= Math.exp(-9 * dt)
+    const hand = drive.driving && !mine?.spec.moto && input.keys.has('Space')
+    if (hand && !before.current.hand) sfx.handbrake()
+    before.current.hand = hand
+
+    // ---- The engines around: each keeps its place until it is out of the picture ----
+    near.length = 0
+    let siren: LiveVehicle | null = null
+    let sirenD = Infinity
+    for (const v of fleet.live.values()) {
+      const d = Math.hypot(v.x - me.x, v.z - me.z)
+      if (v.siren && d < sirenD) [siren, sirenD] = [v, d]
+      if (d < HEARD && !v.spec.bike && (v.occupant === 'npc' || v.occupant === 'cop') && !v.condition.burnt) near.push({ v, d })
+    }
+    near.sort((x, y) => x.d - y.d)
+    const chosen = near.slice(0, OTHERS)
+    for (const slot of r.others) if (!chosen.some((c) => c.v.id === slot.of)) slot.of = null
+    for (const { v } of chosen) {
+      if (r.others.some((s) => s.of === v.id)) continue
+      const free = r.others.find((s) => s.of === null)
+      if (free) free.of = v.id
+    }
+    for (const slot of r.others) {
+      const v = slot.of === null ? undefined : fleet.live.get(slot.of)
+      if (!v) {
+        slot.engine.run(null)
+        continue
+      }
+      const p = placed(v, 26)
+      const { car, spec } = v
+      // Big ones growl lower.
+      const size = spec.moto ? 1 : 1 - Math.min(0.2, Math.max(0, spec.mass - 1150) / 5000)
+      const pitch = doppler(v, Math.sin(car.yaw) * car.speed, Math.cos(car.yaw) * car.speed) * size
+      slot.engine.run(spec.moto ? 'moto' : 'car', p.gain * (drive.driving ? 0.3 : 0.42), car.revs, car.load, p.pan, pitch)
+    }
+
+    // ---- Siren, and the people around ----
+    if (siren) {
+      const p = placed(siren, 70)
+      const pitch = doppler(siren, Math.sin(siren.car.yaw) * siren.car.speed, Math.cos(siren.car.yaw) * siren.car.speed)
+      r.siren?.set(p.gain * 0.4, pitch, 9000 * (1 - p.far) + 900, p.pan)
+    } else r.siren?.set(0)
+    const quiet = drive.driving ? 0.45 : 1
+    r.market?.set(surroundings.busy * 0.2 * quiet)
+    r.crowd?.set(surroundings.stadium * 0.26 * quiet)
+    r.party?.set(surroundings.party * 0.2 * quiet, 1, 2600)
+    r.people?.set(surroundings.park * 0.2 * quiet)
   })
 
   return null

@@ -5,10 +5,13 @@ import { create } from 'zustand'
  * and list it here; the selector, the avatar and the driver at the wheel pick it up from this table.
  */
 export const HEROES = [
-  { id: 'logo', name: 'Logo', line: 'Rubio, brazo tatuado y la rojinegra puesta' },
-  { id: 'chori', name: 'Chori', line: 'Medio pecho tatuado y la azul y amarilla a rayas' },
+  { id: 'logo', club: 'fiebre', name: 'Logo', line: 'Rubio, brazo tatuado y la rojinegra puesta' },
+  { id: 'chori', club: 'guerreros', name: 'Chori', line: 'Medio pecho tatuado y la azul y amarilla a rayas' },
 ] as const
 export type HeroId = (typeof HEROES)[number]['id']
+
+/** The club on the chest of the player, for the others to see: none with the shirt off. */
+export const coloursOf = (id: HeroId, bare: boolean): 'fiebre' | 'guerreros' | null => (bare ? null : HEROES.find((h) => h.id === id)!.club)
 
 const isHero = (id: unknown): id is HeroId => HEROES.some((h) => h.id === id)
 

@@ -77,9 +77,13 @@ interface Drive {
   readonly accel?: number
   readonly brake?: number
   readonly lateralGrip?: number
+  readonly rear?: number
+  readonly tall?: number
+  readonly spring?: number
+  readonly damper?: number
 }
-const PICKUP: Drive = { maxSpeed: 26, accel: 7.4, brake: 14, lateralGrip: 26 }
-const SUV: Drive = { maxSpeed: 26, accel: 7.6, brake: 15, lateralGrip: 28 }
+const PICKUP: Drive = { maxSpeed: 31, accel: 8, brake: 13, lateralGrip: 12.8, rear: 0.8, tall: 0.27, spring: 1.35, damper: 0.27 }
+const SUV: Drive = { maxSpeed: 32, accel: 7.8, brake: 13.5, lateralGrip: 13.4, rear: 0.2, tall: 0.26, spring: 1.4, damper: 0.29 }
 
 /** Kerb weight plus a driver. Anything not listed is a small car. */
 const MASS: Partial<Record<VehicleKind, number>> = { bora: 1390, a3: 1380, corolla: 1420, cronos: 1210, prisma: 1160, bj30: 1650, commander: 1850, amarok: 2180, hilux: 2130, ranger: 2250, kangoo: 1420, ecosport: 1380, taxi: 1240, police: 1560, jeep: 1880, baqueano: 1720, moto110: 175, moto150: 215, bici: 88, playera: 92, publica: 96 }
@@ -127,7 +131,7 @@ const offroad = (kind: VehicleKind, open: boolean, paints: readonly string[]): V
   axleFront: 1.47,
   axleRear: -1.47,
   track: 0.79,
-  config: { ...COMPACT_CAR, maxSpeed: 25, accel: 8, brake: 15, lateralGrip: 27, wheelBase: 2.94, wheelRadius: 0.44 },
+  config: { ...COMPACT_CAR, maxSpeed: 30, accel: 8.6, brake: 13.5, lateralGrip: 13.4, rear: 0.62, tall: 0.27, spring: 1.25, damper: 0.24, wheelBase: 2.94, wheelRadius: 0.44 },
   mass: massOf(kind),
   door: { front: 0.56, length: 0.9, bottom: 0.79, top: 1.8, side: 0.8 },
   seat: [0.38, 0.5, -0.1],
@@ -152,7 +156,7 @@ function moto(kind: MotoId, drive: Drive, paints: readonly string[]): VehicleSpe
     axleFront: c.axleFront,
     axleRear: c.axleRear,
     track: 0,
-    config: { ...COMPACT_CAR, maxReverse: 2, brake: 13, rolling: 1, maxSteer: 0.62, lateralGrip: 26, wheelBase: c.axleFront - c.axleRear, wheelRadius: c.wheelRadius, leans: true, ...drive },
+    config: { ...COMPACT_CAR, maxReverse: 2, brake: 13, rolling: 1, maxSteer: 0.62, steerRate: 7, lateralGrip: 26, wheelBase: c.axleFront - c.axleRear, wheelRadius: c.wheelRadius, leans: true, ...drive },
     mass: massOf(kind),
     door: { front: 0.4, length: 0.8, bottom: 0.1, top: 1, side: 0.3 },
     seat: c.seat as P3,
@@ -194,29 +198,29 @@ function bike(kind: BikeId, paints: readonly string[]): VehicleSpec {
 
 export const VEHICLES: Readonly<Record<VehicleKind, VehicleSpec>> = {
   c3: car('c3'),
-  '208': car('208', { maxSpeed: 27 }, ['#eceeee', '#f4f4f1', '#a9adb1', '#565b61', '#121316', '#b3232a', '#1d4f9c', '#d98e1f']),
-  bora: car('bora', { maxSpeed: 27, accel: 8.4 }, ['#b9bdc1', '#a9adb1', '#121316', '#33373c', '#1c2c44', '#5b1f24', '#eceeee', '#2c4a3f']),
-  gol: car('gol', { maxSpeed: 25, accel: 7.4 }),
+  '208': car('208', { maxSpeed: 33, accel: 8.2 }, ['#eceeee', '#f4f4f1', '#a9adb1', '#565b61', '#121316', '#b3232a', '#1d4f9c', '#d98e1f']),
+  bora: car('bora', { maxSpeed: 35, accel: 8.8, lateralGrip: 15 }, ['#b9bdc1', '#a9adb1', '#121316', '#33373c', '#1c2c44', '#5b1f24', '#eceeee', '#2c4a3f']),
+  gol: car('gol', { maxSpeed: 30, accel: 7.6, lateralGrip: 14 }),
   polo: car('polo'),
-  fox: car('fox', { maxSpeed: 25, accel: 7.4 }),
-  a3: car('a3', { maxSpeed: 31, accel: 10, brake: 18, lateralGrip: 33 }, ['#f4f4f1', '#121316', '#33373c', '#a9adb1', '#9c1418', '#16294a']),
+  fox: car('fox', { maxSpeed: 30, accel: 7.6, tall: 0.22 }),
+  a3: car('a3', { maxSpeed: 38, accel: 10.2, brake: 16, lateralGrip: 16.5, rear: 0.35, tall: 0.17, spring: 1.9, damper: 0.42 }, ['#f4f4f1', '#121316', '#33373c', '#a9adb1', '#9c1418', '#16294a']),
   bj30: car('bj30', SUV, ['#eceeee', '#8a9199', '#121316', '#4f5a4a', '#a38f6d']),
   commander: car('commander', SUV, ['#f4f4f1', '#121316', '#4a4f55', '#8f9499', '#2a3a4f', '#5b2a26']),
-  prisma: car('prisma', { accel: 7.6 }),
-  cronos: car('cronos', { accel: 7.6 }),
-  etios: car('etios', { maxSpeed: 25, accel: 7.6 }),
-  corolla: car('corolla', { maxSpeed: 28, accel: 8.6 }),
-  amarok: car('amarok', { maxSpeed: 30, accel: 9.6, brake: 15, lateralGrip: 27 }, ['#f4f4f1', '#eceeee', '#121316', '#4a4f55', '#a9adb1', '#1f3a5c', '#8f1a1d']),
+  prisma: car('prisma', { accel: 7.8 }),
+  cronos: car('cronos', { accel: 7.8 }),
+  etios: car('etios', { maxSpeed: 30, accel: 7.7 }),
+  corolla: car('corolla', { maxSpeed: 34, accel: 8.6, lateralGrip: 14.8 }),
+  amarok: car('amarok', { ...PICKUP, maxSpeed: 35, accel: 9.4, brake: 14, lateralGrip: 13.6 }, ['#f4f4f1', '#eceeee', '#121316', '#4a4f55', '#a9adb1', '#1f3a5c', '#8f1a1d']),
   hilux: car('hilux', PICKUP, ['#f4f4f1', '#eceeee', '#b9bdc1', '#4a4f55', '#121316', '#9c1418']),
   ranger: car('ranger', PICKUP, ['#eceeee', '#4a4f55', '#121316', '#b9bdc1', '#1f4a86', '#a5521f']),
-  sandero: car('sandero', { maxSpeed: 25, accel: 7.6 }),
-  kangoo: car('kangoo', { maxSpeed: 23, accel: 6.6, lateralGrip: 26 }, ['#f4f4f1', '#eceeee', '#eceeee', '#b9bdc1', '#7d8287', '#9c1418']),
+  sandero: car('sandero', { maxSpeed: 30, accel: 7.6 }),
+  kangoo: car('kangoo', { maxSpeed: 28, accel: 6.8, lateralGrip: 12.8, tall: 0.26, spring: 1.4, damper: 0.28 }, ['#f4f4f1', '#eceeee', '#eceeee', '#b9bdc1', '#7d8287', '#9c1418']),
   ecosport: car('ecosport', SUV),
   taxi: car('taxi', { accel: 7.8 }, ['#111214']),
-  police: car('police', { maxSpeed: 31, accel: 10, lateralGrip: 34 }, ['#eef0f2']),
+  police: car('police', { maxSpeed: 37, accel: 10, brake: 16, lateralGrip: 16.2, rear: 0.4, spring: 1.8, damper: 0.4 }, ['#eef0f2']),
   jeep: offroad('jeep', false, ['#55613f', '#2d3a2a', '#8c7a55', '#a63a2b', '#e2ddd0', '#353e4a', '#998470', '#e2a641', '#536678', '#353836']),
-  moto110: moto('moto110', { maxSpeed: 23, accel: 8.6 }, ['#1d4f9c', '#b3232a', '#121316', '#eceeee', '#7d8287', '#1f6b4a']),
-  moto150: moto('moto150', { maxSpeed: 28, accel: 10.5 }, ['#b3232a', '#121316', '#1f3f73', '#33373c', '#d98e1f']),
+  moto110: moto('moto110', { maxSpeed: 25, accel: 8.6 }, ['#1d4f9c', '#b3232a', '#121316', '#eceeee', '#7d8287', '#1f6b4a']),
+  moto150: moto('moto150', { maxSpeed: 32, accel: 10.5 }, ['#b3232a', '#121316', '#1f3f73', '#33373c', '#d98e1f']),
   bici: bike('bici', ['#1f3f73', '#121316', '#b3232a', '#2f6b3a', '#d98e1f', '#5b2a6b']),
   playera: bike('playera', ['#7fb7b0', '#b3232a', '#e8ded0', '#1f3f73', '#d86a8a', '#121316']),
   publica: bike('publica', ['#ff9433']),

@@ -892,3 +892,106 @@ canvas {
 .touch-left .touch-jump {
   margin-bottom: 24px;
 }
+
+/* ---- What the player holds ---- */
+.tool-bar {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: 62px;
+  display: grid;
+  grid-template-columns: repeat(5, 46px);
+  gap: 5px;
+  pointer-events: auto;
+}
+.tool {
+  position: relative;
+  height: 46px;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-radius: 9px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.tool[aria-pressed='true'] {
+  border-color: #ffd68a;
+  background: rgba(255, 170, 60, 0.45);
+}
+.tool svg {
+  width: 28px;
+  height: 28px;
+  display: block;
+  margin: auto;
+}
+.tool small {
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  font: 700 10px system-ui, sans-serif;
+  opacity: 0.75;
+}
+.tool-name {
+  grid-column: 1 / -1;
+  color: #fff;
+  font: 600 12px system-ui, sans-serif;
+  text-align: right;
+  text-shadow: 0 1px 3px #000;
+}
+.hud-touch .tool-bar {
+  right: auto;
+  left: 50%;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  grid-template-columns: repeat(5, 44px);
+  gap: 4px;
+}
+.hud-touch .tool { height: 44px; }
+.hud-touch .tool-name { display: none; }
+.hud-touch .gun-rounds { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 52px); }
+.touch-spray { background: rgba(60, 60, 66, 0.75); }
+
+/* ---- Who is playing ---- */
+.hud-hero {
+  position: absolute;
+  left: 10px;
+  top: 78px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 13px 5px 5px;
+  border: 2px solid #ffd68a;
+  border-radius: 12px;
+  color: #fff;
+  font: 600 13px/1.2 system-ui, sans-serif;
+  text-align: left;
+  background: rgba(0, 0, 0, 0.62);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.hud-hero:hover { background: rgba(120, 80, 20, 0.8); }
+.hud-hero strong { display: block; color: #ffd68a; font-size: 14px; }
+.hud-hero img {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  object-fit: cover;
+  object-position: 50% 8%;
+}
+.hud-touch .hud-hero { top: 58px; padding: 3px 9px 3px 3px; font-size: 11px; }
+.hud-touch .hud-hero img { width: 38px; height: 38px; }
+
+/* A phone held upright: everything in its own row, the tools under the thumbs. */
+@media (max-width: 480px) and (orientation: portrait) {
+  .hud-touch .hud-stats { font-size: 11px; padding: 5px 8px; }
+  .touch-top { left: 10px; right: auto; top: calc(max(12px, env(safe-area-inset-top)) + 40px); }
+  .hud-touch .hud-hero { top: calc(max(12px, env(safe-area-inset-top)) + 84px); }
+  .hud-touch .hud-health { left: 10px; top: calc(max(12px, env(safe-area-inset-top)) + 142px); transform: none; }
+  .hud-touch .hud-weather { left: 10px; top: calc(max(12px, env(safe-area-inset-top)) + 160px); transform: none; }
+  .hud-touch .hud-bars { left: 10px; top: calc(max(12px, env(safe-area-inset-top)) + 190px); transform: none; }
+  .hud-touch .hud-tip { top: calc(max(12px, env(safe-area-inset-top)) + 200px); max-width: calc(100vw - 24px); }
+  .hud-touch .hud-radio { top: calc(max(12px, env(safe-area-inset-top)) + 190px); }
+  .touch-over-tools { bottom: calc(max(20px, env(safe-area-inset-bottom)) + 50px); }
+  .touch-over-tools .touch-action { position: absolute; right: 4px; bottom: 176px; margin: 0; }
+  .touch-stick:not(.touch-stick-on) { translate: 0 -50px; }
+}

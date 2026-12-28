@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COMPACT_CAR, createCar, forward, stepCar, type CarControls } from './dynamics'
+import { COMPACT_CAR, createCar, forward, stepCar, type CarConfig, type CarControls, type CarState } from './dynamics'
 
 const drive = (controls: CarControls, seconds: number, car = createCar()) => {
   for (let t = 0; t < seconds; t += 1 / 60) stepCar(car, controls, COMPACT_CAR, 1 / 60)
@@ -54,7 +54,8 @@ describe('car dynamics', () => {
   })
   it('holds its line on dry asphalt at gentle speeds', () => {
     const car = drive({ throttle: 0, steer: 0.3 }, 1, { ...createCar(), speed: 8 })
-    expect(Math.abs(car.slip)).toBeLessThan(0.02)
+    // The middle of the car always cuts the bend a little: only that, no slide.
+    expect(Math.abs(car.slip)).toBeLessThan(0.13)
     expect(car.skid).toBe(0)
   })
   it('slides and skids in a full-lock turn at speed, more on a wet street', () => {
@@ -74,5 +75,46 @@ describe('car dynamics', () => {
     const dry = drive({ throttle: -1, steer: 0 }, 1, { ...createCar(), speed: 20 })
     const wet = drive({ throttle: -1, steer: 0, grip: 0.6 }, 1, { ...createCar(), speed: 20 })
     expect(wet.speed).toBeGreaterThan(dry.speed)
+  })
+})
+
+describe('what each layout does', () => {
+  const run = (cfg: CarConfig, from: number, c: CarControls, seconds: number): CarState => {
+    const s = { ...createCar(), speed: from }
+    for (let i = 0; i < seconds * 60; i++) stepCar(s, c, cfg, 1 / 60)
+    return s
+  }
+  it('turns round on the handbrake at speed and keeps sliding the way it was going', () => {
+    const s = run(COMPACT_CAR, 24, { throttle: 0, steer: 1, handbrake: true }, 1)
+    expect(Math.abs(s.slip)).toBeGreaterThan(0.6)
+    expect(Math.abs(s.speed)).toBeGreaterThan(8)
+  })
+  it('steps out at the back under power with rear-wheel drive, and not with front-wheel drive', () => {
+    const c = { throttle: 1, steer: 1 }
+    expect(run({ ...COMPACT_CAR, rear: 1, accel: 10 }, 12, c, 1.6).slip).toBeLessThan(-0.15)
+    expect(Math.abs(run(COMPACT_CAR, 12, c, 1.6).slip)).toBeLessThan(0.1)
+  })
+  it('straightens out by itself once the wheel is let go', () => {
+    const s = run(COMPACT_CAR, 20, { throttle: 0.6, steer: 1 }, 1.5)
+    for (let i = 0; i < 60; i++) stepCar(s, { throttle: 0.5, steer: 0 }, COMPACT_CAR, 1 / 60)
+    expect(Math.abs(s.yawRate)).toBeLessThan(0.05)
+    expect(Math.abs(s.slip)).toBeLessThan(0.03)
+  })
+  it('changes up through the gears and the revs drop at each change', () => {
+    const s = createCar()
+    let [top, drops, last] = [1, 0, 0]
+    for (let i = 0; i < 900; i++) {
+      stepCar(s, { throttle: 1, steer: 0 }, COMPACT_CAR, 1 / 60)
+      if (s.gear > top) [top, last] = [s.gear, s.revs]
+      if (last && s.revs < last - 0.08) [drops, last] = [drops + 1, 0]
+    }
+    expect(top).toBe(5)
+    expect(drops).toBeGreaterThan(2)
+  })
+  it('dives under braking and settles afterwards', () => {
+    const s = run(COMPACT_CAR, 22, { throttle: -1, steer: 0 }, 0.5)
+    expect(s.pitch).toBeGreaterThan(0.03)
+    for (let i = 0; i < 240; i++) stepCar(s, { throttle: 0, steer: 0 }, COMPACT_CAR, 1 / 60)
+    expect(Math.abs(s.pitch)).toBeLessThan(0.01)
   })
 })

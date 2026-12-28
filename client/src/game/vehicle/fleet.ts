@@ -8,6 +8,7 @@ import type { Human, LimbName } from '../player/humans'
 import { create } from 'zustand'
 import { createCar, type CarState } from './dynamics'
 import { VEHICLES, type VehicleKind, type VehicleSpec } from './kinds'
+import { newDriver, type Driver } from './driver'
 import { newAhead, type Ahead } from './traffic'
 import { laneOf, type RoadGraph, type Trip } from './roadGraph'
 
@@ -64,6 +65,8 @@ export interface LiveVehicle {
   /** Traffic route state. */
   path: Trip | null
   readonly ahead: Ahead
+  /** Whoever drives it when it is not the player: temper, right foot and indicators. */
+  readonly driver: Driver
   /** Seconds given way at a crossing; negative while it insists on going first. */
   waited: number
   travelled: number
@@ -172,6 +175,7 @@ export function createLive(e: FleetEntry, roll = Math.random()): LiveVehicle {
     siren: e.role === 'police' || !!e.block,
     path,
     ahead: newAhead(),
+    driver: newDriver(e.id + roll),
     waited: 0,
     travelled: 0,
     lane: path ? laneOf(path.at.street.width) + (spec.bike ? KERB : 0) : 2,

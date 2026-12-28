@@ -1,9 +1,10 @@
 import { createRng, deriveSeed } from '../world/rng'
 import type { Box } from '../world/types'
 import { hashString } from './mesh'
-import { isPedestrianRoute } from './pedestrianRoutes'
+import { inPark } from './parkRules'
+import { isPedestrianRoute, streetIndex } from './pedestrianRoutes'
 import { addTree, nearRoad } from './trees'
-import { clubAt, dangerAt } from './barrios'
+import { clubZone, dangerAt } from './barrios'
 import type { ForestTree } from './forestLod'
 import type { ChunkData, RoadKind } from './types'
 
@@ -26,6 +27,9 @@ const BENCH_EVERY = 4
 const KINDS: ReadonlySet<RoadKind> = new Set(['primary', 'secondary', 'residential'])
 const SIDEWALK_OFFSET = 1.3
 const CELL = 32
+const WOOD = '#7a5a38'
+const IRON = '#33373a'
+const BENCH = { long: 1.7, deep: 0.46 } as const
 
 function insidePolygon(fp: readonly number[], x: number, z: number): boolean {
   let inside = false
@@ -74,6 +78,8 @@ export function buildFurniture(chunks: readonly ChunkData[]): Furniture {
     const chunk = grid.get(Math.floor(x / 250) + ',' + Math.floor(z / 250))
     return chunk && nearRoad(chunk, x, z, 0.35)
   }
+  // Benches are long: every corner has to be off every carriageway, those of the sectors next door included.
+  const offStreets = streetIndex([...roads.values()])
   const blocked = (x: number, z: number): boolean => onRoad(x, z) || occupied(x,z)
 
   for (const road of roads.values()) {
@@ -99,8 +105,9 @@ export function buildFurniture(chunks: readonly ChunkData[]): Furniture {
         if (blocked(x, z)) continue
         out.poles.push({ position: [x, 3.6, z], scale: [0.16, 7.2, 0.16], color: '#3b3f44' })
         // In the neighbourhoods the posts wear the colours of the club.
-        if (dangerAt(x, z) > 0.3 && (seed + lampIndex) % 5 < 3) {
-          const [low, high] = clubAt(x, z) === 'fiebre' ? ['#a3181c', '#191613'] : ['#1b3f9c', '#e9bd1f']
+        const zone = clubZone(x, z)
+        if ((dangerAt(x, z) > 0.3 && (seed + lampIndex) % 5 < 3) || (zone.strength > 0.5 && (seed + lampIndex) % 7 < 6)) {
+          const [low, high] = zone.club === 'fiebre' ? ['#a3181c', '#191613'] : ['#1b3f9c', '#e9bd1f']
           out.benches.push({ position: [x, 0.55, z], scale: [0.25, 1.1, 0.25], color: low! }, { position: [x, 1.6, z], scale: [0.24, 1, 0.24], color: high! })
         }
         // arm reaches over the street; head hangs at its end
@@ -116,11 +123,21 @@ export function buildFurniture(chunks: readonly ChunkData[]): Furniture {
         if (blocked(x, z)) continue
         const rng = createRng(deriveSeed(seed, treeIndex * 7919 + 1))
         if (treeIndex % BENCH_EVERY === 0) {
-          const bx = x + nx * side * 1.2
-          const bz = z + nz * side * 1.2
-          const yaw = Math.atan2(nx * side, nz * side)
-          out.benches.push({ position: [bx, 0.45, bz], scale: [0.5, 0.08, 1.7], color: '#7a5a38', rot: [0, yaw, 0] })
-          out.benches.push({ position: [bx + nx * side * 0.22, 0.8, bz + nz * side * 0.22], scale: [0.08, 0.5, 1.7], color: '#7a5a38', rot: [0, yaw, 0] })
+          // Lengthwise along the kerb, back to the houses, on two iron legs.
+          const yaw = Math.atan2(dx, dz)
+          const spot = (along: number, out: number): [number, number] => [x + dx * along + nx * side * out, z + dz * along + nz * side * out]
+          const corners = [-1, 0, 1].flatMap((a) => [-1, 1].map((b) => spot((a * BENCH.long) / 2, (b * BENCH.deep) / 2)))
+          if (inPark(x, z) || corners.some(([cx, cz]) => !offStreets(cx, cz) || occupied(cx, cz))) continue
+          const part = (along: number, y: number, back: number, scale: [number, number, number], color: string): void => {
+            const [px, pz] = spot(along, back)
+            out.benches.push({ position: [px, y, pz], scale, color, rot: [0, yaw, 0] })
+          }
+          part(0, 0.45, 0, [BENCH.deep, 0.06, BENCH.long], WOOD)
+          part(0, 0.76, BENCH.deep / 2, [0.05, 0.32, BENCH.long], WOOD)
+          for (const end of [-0.65, 0.65]) {
+            part(end, 0.21, 0, [BENCH.deep - 0.04, 0.42, 0.07], IRON)
+            part(end, 0.5, BENCH.deep / 2 + 0.03, [0.06, 0.8, 0.07], IRON)
+          }
           continue
         }
         addTree(out, x, z, rng)

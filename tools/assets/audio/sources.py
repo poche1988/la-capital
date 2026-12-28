@@ -1,0 +1,72 @@
+"""What each sound of the game is cut from. Freesound clips are CC0 1.0: https://freesound.org/s/<id>/"""
+
+# name: [(freesound id, from s, to s), ...]. Each cut is tightened to where the sound begins and dies away.
+FX = {
+    'crash': [(237375, .38, 3.4), (592388, 0, 2.2), (426021, 1.36, 3.0), (675469, .45, 2.2)],
+    'bump': [(340539, .07, .42), (321482, .15, 1.1), (151624, 0, .54), (395040, 1.0, 2.5)],
+    'glass': [(587928, 0, 1.0), (378568, .22, 1.8), (221528, .26, 1.0)],
+    'punch': [(118513, .02, .3), (390462, 0, .35), (517744, .44, .8), (380616, .08, .5), (348242, 0, .37)],
+    'heavy': [(564230, .42, 1.1), (104183, .34, .78)],
+    'block': [(321810, .07, .32)],
+    'fall': [(417994, .2, 1.25), (504626, .33, 1.35), (187136, .34, .98), (504617, .25, 1.09)],
+    'swing': [(59988, 0, .28), (395368, 0, .3)],
+    'shot': [(541818, 0, .75), (541818, 1.9, 2.75), (541818, 3.85, 4.75), (683186, .02, .9)],
+    'pistol': [(392229, 0, 1.6)],
+    'shotFar': [(541164, 0, 3.0), (385812, 0, 1.4)],
+    'reload': [(693125, 0, 1.4), (652631, 0, 1.4)],
+    'spin': [(652631, 2.55, 3.1)],
+    'cock': [(540065, 1.05, 1.55)],
+    'casing': [(210102, 0, 1.2)],
+    'hitMetal': [(144444, 5.2, 5.75), (144444, 7.9, 8.4), (144444, 9.4, 9.9)],
+    'barkSmall': [(361544, .1, .75), (361544, 1.45, 2.1), (361544, 4.8, 5.5), (270586, .15, .7), (270586, .8, 1.35), (270586, 1.9, 2.5)],
+    'barkFlat': [(273689, .6, 1.2), (273689, 1.65, 2.35)],
+    'bark': [(386766, 0, .3), (386766, .55, .9), (386766, .9, 1.35), (332176, .1, .55), (332176, 1.0, 1.6)],
+    'barkBig': [(735687, .05, .75), (735687, 1.15, 1.62), (735687, 2.05, 2.7), (735687, 3.85, 4.5), (485991, 3.75, 4.3), (485991, 4.55, 5.15)],
+    'growl': [(13789, .03, 1.6)],
+    'yelp': [(350593, 0, .95), (735365, .22, .75)],
+    'ball': [(813402, .5, .9), (555042, 0, .16)],
+    'horn': [(434878, 0, .85), (461679, .42, .9), (423990, .08, .65), (436589, 0, 1.0)],
+    'hornBig': [(513741, .08, .6)],
+    'doorOpen': [(118248, 0, .72), (433585, .2, .6)],
+    'doorClose': [(556689, 3.2, 3.8), (125960, 2.3, 3.0)],
+    'handbrake': [(126043, .05, .5)],
+    'boom': [(235968, .35, 5.5), (182429, 0, 2.0)],
+    'boomFar': [(784660, 2.25, 6.0)],
+    'step': [(813622, 0, .5), (813622, .95, 1.5), (813622, 2.1, 2.7), (813622, 3.35, 3.9), (813622, 4.7, 5.25), (813622, 6.0, 6.6)],
+    'stepGrass': [(521587, 0, .5), (521587, .7, 1.2), (521587, 1.4, 1.95), (521587, 2.2, 2.75), (521587, 3.0, 3.5), (521587, 3.75, 4.2)],
+    'screamM': [(203594, .05, .95), (272023, .03, .6), (356313, 0, 1.4)],
+    'screamF': [(219856, .4, 1.1), (609973, .1, 1.7)],
+    'grunt': [(50924, 0, .38), (536372, 0, .7), (874592, .18, .6)],
+    'skid': [(71741, 5.0, 7.4), (76806, 7.1, 8.9)],
+}
+
+# name: (freesound id, from s, length s, high-pass Hz). Cross-faded into themselves.
+LOOPS = {
+    'squeal': (71739, 4.0, 4.0, 420),
+    'burnout': (71740, 3.35, 1.7, 180),
+    'gravel': (251661, 2.0, 3.0, 60),
+    'scrape': (385939, .5, 2.6, 120),
+    'siren': (52906, 4.0, 5.0, 300),
+    'market': (90033, 6.0, 13.0, 90),
+    'crowd': (245770, 12.0, 11.0, 90),
+    'party': (722993, 30.0, 11.0, 120),
+    'people': (478248, 30.0, 11.0, 110),
+}
+
+# Shouts, spoken by Piper's Argentinian voice (trained on OpenSLR 61, CC BY-SA 4.0). m = lowered to a man's pitch.
+SHOUTS = {
+    'crash': ['¡Eh! ¡Fijate por dónde vas!', '¡Mirá lo que hiciste, animal!', '¡Aprendé a manejar, che!', '¿Dónde aprendiste a manejar, nene?', '¡Me hiciste mierda el auto!'],
+    'near': ['¡Pará, loco, que me pisás!', '¡Cuidado, que hay gente!', '¡Frená, loco, frená!', '¡Eh! ¡Más despacio!'],
+    'hey': ['¡Eh! ¿Qué hacés?', '¡Pará un poco, che!', '¿Qué te pasa a vos?'],
+    'flee': ['¡Tiene un arma! ¡Corran!', '¡Llamen a la policía!', '¡Dios mío, ayuda!', '¡Vámonos, vámonos de acá!'],
+    'fight': ['¡Dale, vení para acá!', '¿Qué mirás, gato?', '¡Ahora vas a ver, eh!'],
+    'rob': ['Dame el teléfono, rápido.', 'Quedate quieto, eh. No te hagás el vivo.', '¡La plata, dame toda la plata!'],
+    'police': ['¡Alto! ¡Policía!', '¡No te muevas de ahí!', '¡Manos arriba!'],
+    'jam': ['¡Movete, loco, movete!', '¡Avanzá, dale, avanzá!', '¡Dale, papá, dale!'],
+    'robbed': ['¡Eh, mi auto! ¡Me robaron el auto!', '¡Bajate de ahí! ¡Ladrón!'],
+    'hello': ['¿Qué hacés? ¿Todo bien?', 'Buenas, ¿cómo va?', '¡Chau, nos vemos!'],
+    'football': ['¡Pasala, pasala!', '¡Pasame la pelota!', '¡Gooool! ¡Vamos, carajo!', '¡Uy, casi entra!'],
+    'seller': ['¡Churros! ¡Hay churros calentitos!', '¡Chipá, chipá! ¡Calentito el chipá!'],
+    'red': ['¡Aguante la lepra!', '¡El parque es rojo y negro!', '¡Eh, canalla! ¿Qué hacés acá?', '¡Canalla, volvé a tu barrio!'],
+    'blue': ['¡Aguante central, papá!'.replace('central', 'el canalla'), '¡Este barrio es azul y amarillo!', '¡Eh, leproso! ¿Qué hacés acá?', '¡Leproso, volvé a tu barrio!'],
+}

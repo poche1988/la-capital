@@ -31,7 +31,7 @@ const AERIAL_TIME = 1.1
 /** Orbiting third-person camera that pulls in when geometry is between it and the player. */
 export function FollowCamera() {
   const { world, rapier } = useRapier()
-  const state = useRef({ distance: cameraRig.distance, target: new Vector3(), initialised: false, aim: 0, room: 0, sky: 0, aerial: 0, lead: new Vector3() })
+  const state = useRef({ distance: cameraRig.distance, target: new Vector3(), initialised: false, aim: 0, room: 0, sky: 0, aerial: 0, lead: new Vector3(), speed: 0, push: 0 })
   const glide = useRef(createGlide())
   const direction = useRef(new Vector3())
 
@@ -47,7 +47,10 @@ export function FollowCamera() {
     // Chase camera: while driving, swing back behind the car once the player stops aiming the camera.
     const flying = fly.on && fly.glide.phase === 'air'
     if (((drive.driving && Math.abs(drive.car.speed) > 2) || flying) && performance.now() - cameraRig.lastLook > RECENTRE_DELAY_MS) {
-      cameraRig.yaw += wrapAngle(chaseYaw(flying ? fly.glide.yaw : drive.car.yaw) - cameraRig.yaw) * (1 - Math.exp(-RECENTRE_RATE * dt))
+      // In a slide it looks where the car is going, not where it points.
+      const slide = flying || drive.car.speed < 0 ? 0 : Math.max(-0.9, Math.min(0.9, drive.car.slip * 0.75))
+      const hurry = flying ? 1 : 1 + Math.min(0.9, Math.abs(drive.car.speed) / 24)
+      cameraRig.yaw += wrapAngle(chaseYaw(flying ? fly.glide.yaw : drive.car.yaw + slide) - cameraRig.yaw) * (1 - Math.exp(-RECENTRE_RATE * hurry * dt))
     }
 
     // Getting in or out moves the point to follow from the feet to the car and back: glide there instead of jumping.
@@ -60,6 +63,12 @@ export function FollowCamera() {
     s.target.x += (goal.x - s.target.x) * near
     s.target.y += (goal.y - s.target.y) * near
     s.target.z += (goal.z - s.target.z) * near
+    // Speed: the view opens, the car pulls away under power and comes back under the brakes.
+    const v = drive.driving ? Math.abs(drive.car.speed) : 0
+    const gained = dt > 0 ? clamp((v - s.speed) / dt, -14, 10) : 0
+    s.push += (gained * 0.055 - s.push) * (1 - Math.exp(-3.2 * dt))
+    s.speed = v
+    const rush = clamp((v - 6) / 28, 0, 1)
     const focus = s.target.clone()
     focus.y += HEAD_HEIGHT
 
@@ -67,7 +76,7 @@ export function FollowCamera() {
     // Far enough back for the wing to be in the picture.
     s.sky += ((fly.on ? (flying ? 1 : 0.45) : 0) - s.sky) * (1 - Math.exp(-1.6 * dt))
     s.aerial = clamp(s.aerial + (drive.driving && cameraRig.aerial ? dt : -dt) / AERIAL_TIME, 0, 1)
-    const view = aerialView(s.aerial, drive.driving ? drive.car.speed : 0, cameraRig.distance * (1 + (CAR_ROOM - 1) * s.room + 1.05 * s.sky), cameraRig.pitch)
+    const view = aerialView(s.aerial, drive.driving ? drive.car.speed : 0, cameraRig.distance * (1 + (CAR_ROOM - 1) * s.room + 1.05 * s.sky) + s.push * s.room + 0.5 * rush, cameraRig.pitch)
     focus.y += 2.2 * s.sky
     const ahead = 1 - Math.exp(-2.5 * dt)
     s.lead.x += (Math.sin(drive.car.yaw) * view.lead - s.lead.x) * ahead
@@ -91,7 +100,7 @@ export function FollowCamera() {
       focus.y += 0.12 * s.aim
     }
     const lens = camera as PerspectiveCamera
-    const zoom = 1 + (AIM_ZOOM - 1) * Math.max(0, (s.aim - 0.35) / 0.65)
+    const zoom = 1 + (AIM_ZOOM - 1) * Math.max(0, (s.aim - 0.35) / 0.65) - 0.17 * rush * (1 - s.aerial)
     if (Math.abs(lens.zoom - zoom) > 1e-3) {
       lens.zoom = zoom
       lens.updateProjectionMatrix()
@@ -108,8 +117,9 @@ export function FollowCamera() {
 
     camera.position.copy(focus).addScaledVector(dir, s.distance)
     // Impacts (punches landing, run-overs, getting hit) shake the camera briefly.
-    if (combat.shake > 0) {
-      const k = combat.shake * 0.5
+    const tremble = combat.shake + (drive.driving && s.aerial === 0 ? 0.035 * Math.max(0, rush - 0.45) + 0.03 * drive.fx.scrape : 0)
+    if (tremble > 0) {
+      const k = tremble * 0.5
       camera.position.x += (Math.random() - 0.5) * k
       camera.position.y += (Math.random() - 0.5) * k
       camera.position.z += (Math.random() - 0.5) * k

@@ -5,9 +5,11 @@
 
 import { create } from 'zustand'
 import type { Human } from '../player/humans'
-import { MOVES, nextMove, type MoveName } from './moves'
+import { tools } from './tools'
+import { MOVES, nextCut, nextMove, type MoveName } from './moves'
 
-export type Club = 'fiebre' | 'guerreros'
+import type { Club } from '../player/clubKit'
+export type { Club }
 
 /** Low-frequency copy for the HUD: written only when the rounded health or the banner changes. */
 export const useCombatHud = create<{ health: number; banner: string; note: string }>(() => ({ health: 100, banner: '', note: '' }))
@@ -27,6 +29,8 @@ export interface NearbyPed {
   club: Club | null
   /** Looks like trouble and carries a gun (player/cast: 'thug'). */
   thug?: boolean
+  /** One of the lads of the club on the corner. */
+  barra?: boolean
 }
 
 /** Someone put on the street by another system: a driver yanked out of a car, or an officer out of a patrol car. */
@@ -102,6 +106,8 @@ export const combat = {
   downed: [] as { x: number; z: number }[],
   /** Walker ids that left the crowd (fighting, fleeing, knocked down) with the time they may return. */
   removed: new Map<string, number>(),
+  /** Lads of a club who go for the player this frame, by id. */
+  riled: [] as string[],
   /** People to put on the street this frame (StreetFights takes them). */
   spawns: [] as Spawned[],
   /** Officers on foot standing within 40 m of the player. */
@@ -164,22 +170,23 @@ export const STREET_BRAWL_RANGE = 7
 export const STREET_BRAWL_CHANCE = 0.15
 
 /**
- * Picks two pedestrians to start a fight near the player, or null. Rival fans first; otherwise, with probability
+ * Picks two pedestrians to start a fight near the player, or null. Fans keep the peace unless
+ * one of the lads of the corner is there with a rival; otherwise, with probability
  * STREET_BRAWL_CHANCE (`roll`), any two people standing close together.
  */
 export function pickBrawl(peds: readonly NearbyPed[], px: number, pz: number, radius: number, roll: number): [NearbyPed, NearbyPed] | null {
   // Friends having mate or a game do not come to blows.
-  const near = peds.filter((p) => !p.id.startsWith('social') && Math.hypot(p.x - px, p.z - pz) < radius)
+  const near = peds.filter((p) => (p.barra || !p.id.startsWith('social')) && Math.hypot(p.x - px, p.z - pz) < radius)
   for (const a of near) {
     if (!a.club) continue
-    for (const b of near) if (b.club && b.club !== a.club && Math.hypot(a.x - b.x, a.z - b.z) < RIVAL_BRAWL_RANGE) return [a, b]
+    for (const b of near) if (b.club && b.club !== a.club && (a.barra || b.barra) && Math.hypot(a.x - b.x, a.z - b.z) < RIVAL_BRAWL_RANGE) return [a, b]
   }
   if (roll >= STREET_BRAWL_CHANCE) return null
   for (let i = 0; i < near.length; i++) {
     for (let j = i + 1; j < near.length; j++) {
       const a = near[i]!
       const b = near[j]!
-      if (Math.hypot(a.x - b.x, a.z - b.z) < STREET_BRAWL_RANGE) return [a, b]
+      if (!a.club && !b.club && Math.hypot(a.x - b.x, a.z - b.z) < STREET_BRAWL_RANGE) return [a, b]
     }
   }
   return null
@@ -202,7 +209,7 @@ export function hurtPlayer(amount: number, knockout = 'TE DESMAYASTE'): void {
 export function queuePunch(running = false): boolean {
   const p = combat.player
   if (p.downT >= 0) return false
-  const move = nextMove(p.move, p.moveT, running)
+  const move = tools.held === 'knife' ? nextCut(p.move, p.moveT) : nextMove(p.move, p.moveT, running)
   if (!move) return false
   p.punchT = p.moveT = 0
   p.move = move

@@ -7,7 +7,9 @@ import { CHARGE, DODGE } from '../combat/moves'
 import { climbAt, climbTime, CLIMB_MAX, CLIMB_MIN, grip, newJumper, stepJump } from './jump'
 import { gun } from '../combat/gun'
 import { stepPlayerGun } from '../combat/playerGun'
+import { isSpray, tools } from '../combat/tools'
 import { sfx } from '../audio/sfx'
+import { surroundings } from '../audio/streetVoices'
 import type { Vec3 } from '../world/types'
 import { Avatar } from './Avatar'
 import { applyPose, useAvatarParts } from './avatarParts'
@@ -66,7 +68,7 @@ export function PlayerController({ spawn }: Props) {
   const controllerRef = useRef<CharacterController | null>(null)
   const parts = useAvatarParts()
   const { world, rapier } = useRapier()
-  const motion = useRef({ vx: 0, vy: 0, vz: 0, facing: 0, grounded: false, wet: false, stroke: 0 })
+  const motion = useRef({ vx: 0, vy: 0, vz: 0, facing: 0, grounded: false, wet: false, stroke: 0, stride: 0 })
   const locomotion = useRef(createLocomotion())
   const aim = useRef(0)
   const jumper = useRef(newJumper())
@@ -413,7 +415,7 @@ export function PlayerController({ spawn }: Props) {
     }
     // ---- Fists up: slow and square to whoever is in front; a jump from there is a dodge ----
     const foe = combat.foe && combat.foe.dist < SQUARE_UP ? combat.foe : null
-    const guard = !down && !swim.on && !gun.drawn && !punching && m.grounded && (input.aimHeld || input.guardHeld || input.keys.has('KeyX'))
+    const guard = !down && !swim.on && !gun.drawn && !isSpray(tools.held) && !punching && m.grounded && (input.aimHeld || input.guardHeld || input.keys.has('KeyX'))
     P.guardT = guard ? Math.max(0, P.guardT) + (P.guardT < 0 ? 0 : dt) : -1
     if (guard && P.dodgeT > DODGE + 0.15 && input.jumpQueued) {
       input.jumpQueued = false
@@ -521,6 +523,14 @@ export function PlayerController({ spawn }: Props) {
     }
 
     const horizontalSpeed = Math.hypot(m.vx, m.vz)
+    // Feet on the pavement or on the grass, one stride after another.
+    if (m.grounded && !wading && !swim.on && !down && horizontalSpeed > 0.6) {
+      m.stride += (horizontalSpeed * dt) / (0.5 + 0.17 * horizontalSpeed)
+      if (m.stride > 1) {
+        m.stride = 0
+        sfx.step(surroundings.grass, horizontalSpeed)
+      }
+    } else m.stride = 0.7
     let legs = 0
     if (aiming) {
       m.facing += wrapAngle(gun.yaw - m.facing) * (1 - Math.exp(-24 * dt))

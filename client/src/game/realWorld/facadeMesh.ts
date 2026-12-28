@@ -3,7 +3,7 @@ import { Color, ShapeUtils, Vector2 } from 'three'
 import { Bay, BAY_WIDTH, Era, facadeEra, facadeFinish, Finish, packCode, STOREY_HEIGHT, type BayType, type FinishType } from './facadeAtlas'
 import { FACADES, HOUSES, hashString, pitchedRoof, RIDGE_HEIGHT, ridgeAcross } from './mesh'
 import { Surroundings } from './surroundings'
-import { clubAt, dangerAt } from './barrios'
+import { clubZone, dangerAt } from './barrios'
 import { designFor, MURAL_ASPECT } from './murals'
 import type { ChunkBuilding, ChunkRoad } from './types'
 
@@ -212,8 +212,11 @@ export function buildFacades(buildings: readonly ChunkBuilding[], roads?: readon
       }
       // Low houses of the quieter streets have a stretch of wall somebody painted.
       const written = (seed >>> 3) ^ Math.imul(e + 1, 40503)
-      const rough = modules?.murals && front < 2 && storeys <= 3 && length > 5 ? dangerAt(a[0], a[1]) : 0
-      const paredon = front === 1 && !trade && !plant && written % 100 < rough * 34
+      const paintable = modules?.murals !== undefined && front < 2 && storeys <= 8 && length > 5
+      const rough = paintable && storeys <= 3 ? dangerAt(a[0], a[1]) : 0
+      // In the streets of a club, one low wall in two, and the ground floor of some blocks of flats.
+      const own = paintable ? clubZone(a[0], a[1]).strength : 0
+      const paredon = front === 1 && !trade && !plant && written % 100 < Math.max(rough * 34, own * (storeys <= 3 ? 50 : 24))
       let run = 0
       let best = [0, 0]
       let party = false
@@ -222,7 +225,8 @@ export function buildFacades(buildings: readonly ChunkBuilding[], roads?: readon
         if (w < 3 || tall < 0.7) return
         const h = Math.min(tall, w / MURAL_ASPECT * 1.35)
         const [x, z] = at((from + to) / 2 / count)
-        modules!.murals!.push(x + n[0] * 0.03, y + Math.max(0, tall - h) * 0.3, z + n[1] * 0.03, yaw, Math.min(w, h * MURAL_ASPECT * 1.1), h, designFor(clubAt(x, z), written >>> 2), lift)
+        const turf = clubZone(x, z)
+        modules!.murals!.push(x + n[0] * 0.03, y + Math.max(0, tall - h) * 0.3, z + n[1] * 0.03, yaw, Math.min(w, h * MURAL_ASPECT * 1.1), h, designFor(turf.club, written >>> 2, turf.strength), lift)
       }
       for (let k = 0; k < count; k++) {
         const [p, q] = [at(k / count), at((k + 1) / count)]
@@ -280,7 +284,7 @@ export function buildFacades(buildings: readonly ChunkBuilding[], roads?: readon
           }
         }
       }
-      if (best[1]! > best[0]! && (paredon || (rough > 0 && written % 100 < 12 + rough * 30))) paintOn(best[0]!, best[1]!, 0.3, Math.min(b.height, 3.4) - 0.6)
+      if (best[1]! > best[0]! && (paredon || (paintable && written % 100 < Math.max(rough && 12 + rough * 30, own * 60)))) paintOn(best[0]!, best[1]!, 0.3, Math.min(b.height, 3.4) - 0.6)
       if (length < 0.5) return
       if (villa) {
         // Sheet metal laid over the walls, held down with bricks.

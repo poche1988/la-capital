@@ -4,13 +4,15 @@ import { Vector3, type Group } from 'three'
 import { useEffect, useRef, type RefObject } from 'react'
 import { GroundShade } from '../StreetKit'
 import { combat } from '../combat/combat'
-import { MOVES } from '../combat/moves'
+import { isCut, MOVES } from '../combat/moves'
 import { guardPose, kickPose } from '../combat/poses'
 import { playerRig } from './rig'
 import type { AvatarParts } from './avatarParts'
 import type { LocomotionState } from './locomotion'
 import { RISE_TIME, useHero, type UpperBody } from './humans'
 import { gun } from '../combat/gun'
+import { isSpray, paintOf, tools } from '../combat/tools'
+import { coloursOf, useCast } from './cast'
 import { sfx } from '../audio/sfx'
 import { waterAt } from '../realWorld/waterField'
 import { splash } from '../realWorld/splashes'
@@ -167,7 +169,11 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
       human.model.rotation.set(0, 0, 0)
       human.model.position.set(0, LIFT, 0)
     }
-    human.wield(gun.drawn)
+    const tool = tools.held
+    const spray = isSpray(tool)
+    const pointing = gun.drawn || (spray && gun.aiming)
+    if (boardingBusy() || p.climb || p.downT >= 0) human.wield(false)
+    else human.carry(tool === 'hands' ? null : spray ? 'can' : tool, spray ? paintOf(tool, coloursOf(useCast.getState().id, false)!)[1] : undefined)
     if (boardingBusy() && boarding.clip) {
       human.aim(0, boarding.lean)
       applyHolds(human, boarding.holds)
@@ -200,7 +206,8 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
       if (move === 'kick' || move === 'flying') {
         kickPose(human, human.model, p.punchT, MOVES[move])
         human.animate(move === 'flying' ? 'Jump_Loop' : 'Idle_Loop', step)
-      } else human.animate(move === 'cross' ? 'Punch_Cross' : 'Punch_Jab', step, move === 'cross' ? CROSS_RATE : JAB_RATE, restart)
+      } else if (isCut(move)) human.animate('Punch_Cross', step, 1 / MOVES[move].time, restart)
+      else human.animate(move === 'cross' ? 'Punch_Cross' : 'Punch_Jab', step, move === 'cross' ? CROSS_RATE : JAB_RATE, restart)
       return
     }
     if (p.rollT < ROLL_TIME) {
@@ -212,7 +219,7 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
       return
     }
     const { air, speed } = locomotion.current
-    if (!gun.drawn) {
+    if (!pointing) {
       if (p.jumpT < 0.22 && speed < 6) {
         human.animate('Jump_Start', dt, 2.4, p.jumpT === 0)
         return
@@ -233,7 +240,8 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
             : speed < 5
               ? 'Jog_Fwd_Loop'
               : 'Sprint_Loop'
-    if (!gun.drawn) {
+    if (!pointing) {
+      human.aim(0, 0)
       human.animate(name, dt, p.backwards ? -1 : 1)
       return
     }
@@ -253,7 +261,8 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
     l.pitch += ((gun.aiming ? gun.pitch : 0) - l.pitch) * (1 - Math.exp(-16 * dt))
     human.aim(-gun.legs, l.pitch)
     human.animate(name, dt, gun.aiming && gun.back ? -1 : 1, false, upper)
-    human.muzzle(gun.muzzle)
+    if (spray) human.nozzle(tools.nozzle)
+    else human.muzzle(gun.muzzle)
   })
   return (
     <group ref={parts.root}>

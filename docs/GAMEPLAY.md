@@ -55,6 +55,14 @@ Inside a vehicle, R and T change between ten real stations of Rosario, live (`au
 - **Guard and dodge**: X or the right button covers up, and a guard raised at the last moment parries. With Space it dodges.
 - **Other people** (`combat/brawler.ts`): they keep their distance, circle, come in one or two at a time, throw one to three blows and get out. The better ones cover up or step back. Beaten ones run away.
 
+## What the player holds
+
+Keys 1 to 5, Q to go round them, or the bar on the screen: hands, revolver, knife and two spray cans (`combat/tools.ts`). The cans carry the colours of the player's club: red and black for Logo, blue and yellow for Chori.
+
+- **Knife**: about twice the damage of a punch, a guard does not stop it, and it brings the police.
+- **Spray cans** (`combat/Graffiti.tsx`): hold the left button or F to paint freehand on walls and ground, up to four metres away. Held still, the paint runs. Patrols that see it react. The paint lasts until the page is closed and only this player sees it: it gives no points or money. Shared paint has to be decided by the server.
+- In water, at the wheel or in the air the hands are busy, and the same thing is back in them afterwards.
+
 ## Body and skills
 
 Running flat out uses stamina. Falls hurt from about four metres. Four skills go from 0 to 1000 with practice (`player/skills.ts`): stamina, lungs, driving and motorbikes. Better drivers have more grip, better riders are harder to throw off.
@@ -71,6 +79,7 @@ Running flat out uses stamina. Falls hurt from about four metres. Four skills go
 | F or left click | punch and kick |
 | X or right click | guard; with Space, dodge |
 | Space | jump or climb |
+| 1 – 5, Q | choose what to hold |
 | R / T | in a vehicle, next and previous station |
 
 On touch screens the same actions use the existing buttons.
@@ -85,7 +94,7 @@ On touch screens the same actions use the existing buttons.
 
 ## Tests
 
-`waterField.test.ts`, `floating.test.ts`, `physics.test.ts`, `swim.test.ts`, `skills.test.ts`, `bikes.test.ts`, `glider.test.ts`, `jump.test.ts`, `fighting.test.ts` and `radio.test.ts`.
+`waterField.test.ts`, `floating.test.ts`, `physics.test.ts`, `swim.test.ts`, `skills.test.ts`, `bikes.test.ts`, `glider.test.ts`, `jump.test.ts`, `fighting.test.ts`, `tools.test.ts` and `radio.test.ts`.
 
 ## Sources
 

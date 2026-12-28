@@ -1,11 +1,12 @@
 import { reliefAt } from '../../world/relief'
 import { pointInRing } from '../realWorld/areas'
-import { ringBox } from '../realWorld/barrios'
+import { clubZone, ringBox, type Club } from '../realWorld/barrios'
+import { isPedestrianRoute } from '../realWorld/pedestrianRoutes'
 import type { ChunkData } from '../realWorld/types'
 import { FIELD } from './football'
 
-/** Where people get together in the parks: a kick-about, a round of mate on deck chairs, a barbecue, a chat. */
-export type Kind = 'picado' | 'mate' | 'asado' | 'charla'
+/** Where people get together in the parks: a kick-about, a round of mate on deck chairs, a barbecue, a chat; and on the corners, the lads of the club. */
+export type Kind = 'picado' | 'mate' | 'asado' | 'charla' | 'barra'
 export interface Gathering {
   readonly id: string
   readonly kind: Kind
@@ -13,6 +14,8 @@ export interface Gathering {
   readonly z: number
   readonly yaw: number
   readonly seed: number
+  /** Whose lads they are. */
+  readonly club?: Club
 }
 /** Trunks and posts of the loaded sectors, [x, z, radius, height], left here by RealWorld. */
 export const planted: { posts: readonly (readonly [number, number, number, number])[]; version: number; park: readonly (readonly [number, number, number, number])[] } = { posts: [], park: [], version: 0 }
@@ -38,7 +41,7 @@ export function trunkTest(posts: typeof planted.posts): (x: number, z: number, y
 }
 
 const STEP = 27
-const ROOM: Record<Kind, readonly [number, number]> = { picado: [FIELD.long + 2, FIELD.wide + 1.5], mate: [2.8, 2.8], asado: [3, 3], charla: [1.6, 1.6] }
+const ROOM: Record<Kind, readonly [number, number]> = { picado: [FIELD.long + 2, FIELD.wide + 1.5], mate: [2.8, 2.8], asado: [3, 3], charla: [1.6, 1.6], barra: [2.2, 0.45] }
 const LAWNS = new Set(['park', 'grass', 'pitch'])
 const noise = (a: number, b: number, c: number): number => Math.abs(Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453) % 1
 
@@ -102,6 +105,43 @@ export function findGatherings(chunks: readonly ChunkData[], w: Around): Gatheri
           break
         }
       }
+  }
+  return out
+}
+
+/** Metres from the kerb to the line where the lads stand, their backs to the houses. */
+const AGAINST_WALL = 1.7
+/** Groups of the clubs, on the pavements of the streets each one rules: about one every two sectors, more around the grounds. */
+export function findBarras(chunks: readonly ChunkData[], w: Around, others: readonly Gathering[]): Gathering[] {
+  const out: Gathering[] = []
+  for (const c of chunks) {
+    const [mx, mz] = [(c.cx + 0.5) * 250, (c.cz + 0.5) * 250]
+    const near = Math.min(Math.hypot(mx + 2750, mz - 900), Math.hypot(mx + 4000, mz + 3700)) < 900
+    if (noise(c.cx, c.cz, 31) > (near ? 0.85 : 0.5)) continue
+    const streets = c.roads.filter((r) => isPedestrianRoute(r) && r.kind !== 'footway')
+    if (!streets.length) continue
+    for (let k = 0; k < 24; k++) {
+      const road = streets[Math.floor(noise(c.cx, c.cz, 40 + k) * streets.length)]!
+      const i = 2 * (1 + Math.floor(noise(c.cx, c.cz, 70 + k) * (road.points.length / 2 - 1)))
+      const [x0, z0, x1, z1] = [road.points[i - 2]!, road.points[i - 1]!, road.points[i]!, road.points[i + 1]!]
+      const len = Math.hypot(x1 - x0, z1 - z0)
+      if (len < 14) continue
+      const [dx, dz] = [(x1 - x0) / len, (z1 - z0) / len]
+      const side = noise(c.cx, c.cz, 100 + k) < 0.5 ? 1 : -1
+      const [d, off] = [6 + noise(c.cx, c.cz, 130 + k) * (len - 12), side * (road.width / 2 + AGAINST_WALL)]
+      const [x, z] = [x0 + dx * d - dz * off, z0 + dz * d + dx * off]
+      const zone = clubZone(x, z)
+      if (zone.strength < 0.45 || Math.floor(x / 250) !== c.cx || Math.floor(z / 250) !== c.cz) continue
+      if ([...others, ...out].some((g) => Math.hypot(g.x - x, g.z - z) < 40)) continue
+      const spots = [-2.2, -1.1, 0, 1.1, 2.2].map((u) => [x + dx * u, z + dz * u] as const)
+      if (spots.some(([px, pz]) => w.occupied(px, pz) || w.onRoad(px, pz) || w.wet(px, pz) || w.taken(px, pz) || Math.abs(reliefAt(px, pz) - reliefAt(x, z)) > 0.5)) continue
+      const yaw = Math.atan2(dx, dz)
+      const [long, wide] = ROOM.barra
+      if (!w.free(x, z, yaw, long, wide)) continue
+      // Local +x looks at the street.
+      out.push({ id: `social-${Math.round(x)}_${Math.round(z)}`, kind: 'barra', x, z, yaw: side > 0 ? yaw : yaw + Math.PI, seed: noise(c.cx, c.cz, 160), club: zone.club })
+      break
+    }
   }
   return out
 }

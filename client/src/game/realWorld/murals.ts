@@ -39,10 +39,10 @@ const DESIGNS: readonly Design[] = [
   { club: null, text: 'ESCUELITA DE FÚTBOL · SÁBADOS 10 HS', look: 'lime' },
   { club: null, text: 'EL BARRIO NO SE RINDE', look: 'spray' },
 ]
-/** Design for a wall: mostly the club that owns the block, now and then the rival or anybody else. */
-export function designFor(club: Club, seed: number): number {
+/** Design for a wall: mostly the club that owns the block, now and then anybody else, and the rival only where neither rules. */
+export function designFor(club: Club, seed: number, strength = 0): number {
   const roll = seed % 100
-  const from = roll < 74 ? (club === 'fiebre' ? 0 : 8) : roll < 82 ? (club === 'fiebre' ? 8 : 0) : 16
+  const from = roll < 74 + 14 * strength ? (club === 'fiebre' ? 0 : 8) : roll < 82 + 6 * strength ? (club === 'fiebre' ? 8 : 0) : 16
   return from + ((seed >>> 8) % 8)
 }
 

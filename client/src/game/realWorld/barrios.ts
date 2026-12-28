@@ -1,6 +1,7 @@
 import data from './barrios.json'
 import { urbanFalloff } from '../../world/urbanZone'
 import { pointInRing } from './areas'
+import type { Club } from '../player/clubKit'
 
 /** Neighbourhoods, written by tools/worldgen/barrios.mjs. Metres; x east, z south of the Monumento. */
 export interface Villa {
@@ -57,13 +58,32 @@ export function nameAt(x: number, z: number): string {
   return best
 }
 
-export type Club = 'fiebre' | 'guerreros'
-/** Whose colours the walls and the lamp posts wear: each club around its ground, block by block elsewhere. */
-export function clubAt(x: number, z: number): Club {
+export type { Club }
+export interface Turf {
+  readonly club: Club
+  /** 0 nobody's … 1 its own streets. */
+  readonly strength: number
+}
+const ramp = (v: number, from: number, to: number): number => {
+  const k = Math.max(0, Math.min(1, (v - from) / (to - from)))
+  return k * k * (3 - 2 * k)
+}
+/**
+ * Whose streets these are. Red and black around the Parque de la Independencia and from there to the south and the west;
+ * blue and yellow around the ground in Arroyito and the whole north. The centre belongs to nobody, and along the border
+ * the blocks are mixed.
+ */
+export function clubZone(x: number, z: number): Turf {
+  const park = 1 - ramp(Math.hypot(x + 2750, z - 900), 700, 1700)
+  const south = ramp(z, 700, 1700)
+  const west = (1 - ramp(x, -3300, -2700)) * ramp(z, -900, 100)
+  const ground = 1 - ramp(Math.hypot(x + 4000, z + 3700), 1100, 2100)
+  const north = 1 - ramp(z, -2500, -1500)
+  const [red, blue] = [Math.max(park, south, west), Math.max(ground, north)]
   const [i, j] = [Math.floor(x / 420), Math.floor(z / 420)]
   const roll = Math.abs(Math.sin(i * 127.1 + j * 311.7) * 43758.5453) % 1
-  const toPark = Math.hypot(x + 2750, z - 900)
-  const toArroyito = Math.hypot(x + 4000, z + 3700)
-  const pull = Math.max(-0.45, Math.min(0.45, (toArroyito - toPark) / 7000))
-  return roll < 0.5 + pull ? 'fiebre' : 'guerreros'
+  const club = roll < 0.5 + (red - blue) * 0.5 ? 'fiebre' : 'guerreros'
+  return { club, strength: Math.max(0, club === 'fiebre' ? red - blue : blue - red) }
 }
+/** Whose colours the walls and the lamp posts wear. */
+export const clubAt = (x: number, z: number): Club => clubZone(x, z).club
