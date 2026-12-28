@@ -151,6 +151,48 @@ export const sfx = {
     if (v < 0.05) return
     noiseBurst('bandpass', metal ? 4200 : 1500, metal ? 9 : 1, 0.3 * v, 0.001, metal ? 0.22 : 0.09, metal ? 2600 : 500)
   },
+  /** Something going into the water; `force` 0..1. */
+  splash(force: number, distance = 0): void {
+    const v = falloff(distance) * (0.25 + 0.75 * force)
+    if (v < 0.03) return
+    noiseBurst('lowpass', 1500 + 1200 * force, 0.4, 0.75 * v, 0.02, 0.35 + 0.5 * force, 260)
+    noiseBurst('highpass', 2600, 0.4, 0.25 * v, 0.06, 0.5 + 0.4 * force, 4200)
+    if (force > 0.35) thump(95, 40, 0.5 * v, 0.28)
+  },
+  /** One stroke of a swimmer. */
+  stroke(): void {
+    noiseBurst('bandpass', 700, 0.6, 0.13, 0.12, 0.3, 1500)
+  },
+  /** Coming up for air. */
+  gasp(): void {
+    noiseBurst('bandpass', 1500, 1.2, 0.3, 0.12, 0.28, 2500)
+  },
+  /** A car coming down on its wheels. */
+  land(force: number, distance = 0): void {
+    const v = falloff(distance) * force
+    if (v < 0.03) return
+    thump(85, 34, 0.9 * v, 0.24)
+    noiseBurst('bandpass', 1900, 1.4, 0.4 * v, 0.004, 0.18, 700)
+  },
+  /** A car blowing up. */
+  explosion(distance: number): void {
+    const v = 1 / (1 + distance / 45)
+    if (v < 0.05) return
+    thump(110, 24, 1.3 * v, 0.9)
+    noiseBurst('lowpass', 2600, 0.4, 1.5 * v, 0.004, 1.1, 90)
+    noiseBurst('lowpass', 420, 0.5, 0.9 * v, 0.1, 2.4, 60)
+    noiseBurst('bandpass', 3000, 0.8, 0.35 * v, 0.08, 0.9, 900)
+  },
+  /** A tyre bursting. */
+  puncture(v = 1): void {
+    noiseBurst('bandpass', 1300, 0.7, 0.7 * v, 0.001, 0.12, 400)
+    noiseBurst('highpass', 3800, 0.6, 0.18 * v, 0.02, 0.7, 2600)
+  },
+  /** The workshop: a compressor, a spray gun and a couple of knocks. */
+  workshop(): void {
+    noiseBurst('highpass', 3200, 0.5, 0.2, 0.15, 1.3, 4200)
+    for (const ms of [250, 620, 1000]) globalThis.setTimeout(() => thump(520, 260, 0.2, 0.08), ms)
+  },
   /** A car horn, quieter with distance (m). */
   horn(distance: number): void {
     const a = audio()

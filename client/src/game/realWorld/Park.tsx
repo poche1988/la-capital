@@ -30,6 +30,7 @@ import { useQualitySettings } from '../quality/quality'
 import { shoreReflection } from './shoreReflection'
 import { makeTriplanarMaterial } from './triplanar'
 import { glowTexture, waterMaterial } from './water'
+import { setLake } from './waterField'
 
 const root = import.meta.env.BASE_URL + 'park/'
 const urls = ['park', 'street_lamp_01', 'shrub_01'].map((name) => root + name + '.glb')
@@ -162,6 +163,7 @@ function populate(layout: Layout, scenes: Group[], far: number) {
   batch(footprint, shade, shadows, far * 1.15, 0, false)
   // Shared triangle edges are internal. Dress only the lake perimeter in separate coping stones.
   const water = layout.layers.water ?? []
+  setLake(water)
   const edges = new Map<string,number[]>()
   for(let i=0;i<water.length;i+=6)for(let k=0;k<6;k+=2){
     const j=i+(k+2)%6

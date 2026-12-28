@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { DoubleSide, FrontSide, MeshStandardMaterial, Vector3, type BufferGeometry, type Group, type Mesh, type Side } from 'three'
+import { DoubleSide, FrontSide, MeshStandardMaterial, Vector3, type BufferGeometry, type Group, type Mesh, type Object3D, type Side } from 'three'
 import { GroundShade } from '../StreetKit'
 import type { Human } from '../player/humans'
 import { nightUniform } from '../timeOfDay'
@@ -14,9 +14,10 @@ import { rideAsDriver, rideAsPassenger } from './moto'
 import { driveSeated } from './driving'
 import { doorHandle } from './boardPath'
 import type { CarParts, Ref } from './carParts'
-import { boarding, playerCar, type LiveVehicle } from './fleet'
+import { boarding, fleet, playerCar, type LiveVehicle } from './fleet'
 import type { CarId, MotoId, VehicleSpec } from './kinds'
 
+const SOOT = new MeshStandardMaterial({ color: '#17130f', roughness: 0.96, metalness: 0.1, side: DoubleSide })
 const GLASS = { color: '#14262f', metalness: 0.35, roughness: 0.06, transparent: true, opacity: 0.5, depthWrite: false } as const
 
 /** `gaps`: the vertex colours darken the panel gaps. */
@@ -367,6 +368,7 @@ export function PlayerAtWheel() {
     const car = playerCar()
     const seat = car?.occupant === 'player' ? car.seat : null
     self.model.visible = seat !== null
+    fleet.hero = self
     if (!seat) return
     if (self.model.parent !== seat) {
       self.model.scale.setScalar(0.91)
@@ -391,17 +393,38 @@ export function PlayerAtWheel() {
 
 /** Any vehicle kind, origin on the ground under its centre, nose towards +z. */
 export function VehicleModel({ spec, paint, parts, live }: { spec: VehicleSpec; paint: string; parts: CarParts; live: LiveVehicle | null }) {
+  const root = useRef<Group>(null)
+  const charred = useRef(false)
   const panels = useMemo(bodyPanels, [])
   useDisposeOnUnmount(panels, p => p.dispose())
   useFrame(() => {
-    if (live) panels.update(parts.body.current, live.damage.dents)
+    if (!live) return
+    panels.update(parts.body.current, live.damage.dents)
+    // Burnt out: every painted, plastic and glass part goes black. The figures in it are not part of the car.
+    if (live.condition.burnt && !charred.current && root.current) {
+      charred.current = true
+      const people = new Set<Object3D>(live.riders.map((h) => h.model))
+      if (fleet.hero) people.add(fleet.hero.model)
+      const burn = (o: Object3D): void => {
+        if (people.has(o)) return
+        const mesh = o as Mesh
+        if (mesh.isMesh) {
+          // The glass is gone and the lamps are out.
+          const m = mesh.material as MeshStandardMaterial
+          if (m.transparent) mesh.visible = false
+          else mesh.material = SOOT
+        }
+        o.children.forEach(burn)
+      }
+      burn(root.current)
+    }
   })
   const [fl, fr, rl, rr] = parts.spin
   const r = spec.wheelRadius
   const half = spec.collider.halfExtents
   if (spec.moto)
     return (
-      <group>
+      <group ref={root}>
         <GroundShade width={half[0] * 3} length={half[2] * 2.4} height={0.034} />
         <MotoModel spec={spec} paint={paint} parts={parts} live={live} />
       </group>
@@ -409,7 +432,7 @@ export function VehicleModel({ spec, paint, parts, live }: { spec: VehicleSpec; 
   const id = spec.body === 'car' ? (spec.kind as CarId) : null
   const wheel = (spin: Ref, right: boolean) => (id ? <CarWheel id={id} spin={spin} flip={right} /> : <OffroadWheel spin={spin} flip={right} />)
   return (
-    <group>
+    <group ref={root}>
       <GroundShade width={half[0] * 3.6} length={half[2] * 2.9} height={0.034} />
       <group ref={parts.body}>
         {id ? <CarBody id={id} paint={paint} live={live} /> : <OffroadBody paint={paint} open={!!spec.open} />}

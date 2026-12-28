@@ -28,10 +28,10 @@ function hash(s: string): number {
 }
 
 /** The Paraná and the mouths of its creeks: 4 m above sea level, with y = 0 at 25 m (tools/worldgen/relief.py). */
-const RIVER = -21
+export const RIVER = -21
 
 /** Water is level: the river everywhere at its own height, a pond at the lowest point of its shore. */
-function waterLevel(ring: readonly number[]): number {
+export function waterLevel(ring: readonly number[]): number {
   let low = Infinity
   for (let i = 0; i + 1 < ring.length; i += 2) low = Math.min(low, reliefAt(ring[i]!, ring[i + 1]!))
   return relief() && low < -15.5 ? RIVER : Math.min(low, 1e3)

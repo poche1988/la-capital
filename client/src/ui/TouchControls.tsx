@@ -176,7 +176,15 @@ export function TouchControls() {
               {armed ? (
                 <FireButton />
               ) : (
-                <button type="button" className="touch-btn touch-punch" aria-label="Piña" onPointerDown={() => (input.punchQueued = true)}>
+                <button
+                  type="button"
+                  className="touch-btn touch-punch"
+                  aria-label="Piña; en el agua, mantené para bucear"
+                  onPointerDown={() => (input.punchQueued = input.diveHeld = true)}
+                  onPointerUp={() => (input.diveHeld = false)}
+                  onPointerCancel={() => (input.diveHeld = false)}
+                  onPointerLeave={() => (input.diveHeld = false)}
+                >
                   👊
                 </button>
               )}

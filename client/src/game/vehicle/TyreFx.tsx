@@ -1,8 +1,6 @@
-import { fleet } from './fleet'
 import { useFrame } from '@react-three/fiber'
 import { useMemo } from 'react'
 import {
-  CanvasTexture,
   Group,
   InstancedMesh,
   MeshBasicMaterial,
@@ -10,9 +8,9 @@ import {
   PlaneGeometry,
   Sprite,
   SpriteMaterial,
-  type Texture,
 } from 'three'
 import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
+import { puffTexture } from '../fx/puff'
 import { weather } from '../weather/weather'
 import { drive } from './vehicleStore'
 
@@ -31,20 +29,6 @@ interface Puff {
   vz: number
   grow: number
   alpha: number
-}
-
-/** Soft round blob for smoke and spray, drawn once on a canvas (no texture file). */
-function puffTexture(): Texture {
-  const c = document.createElement('canvas')
-  c.width = c.height = 64
-  const g = c.getContext('2d')!
-  const grad = g.createRadialGradient(32, 32, 2, 32, 32, 31)
-  grad.addColorStop(0, 'rgba(255,255,255,0.9)')
-  grad.addColorStop(0.5, 'rgba(255,255,255,0.35)')
-  grad.addColorStop(1, 'rgba(255,255,255,0)')
-  g.fillStyle = grad
-  g.fillRect(0, 0, 64, 64)
-  return new CanvasTexture(c)
 }
 
 interface TyreField {
@@ -139,24 +123,6 @@ function createTyreField(): TyreField {
           owed[w] = owed[w]! - 1
           emit(x, y, z, wet)
         }
-      }
-      for (const car of fleet.live.values()) {
-        const damage = car.damage
-        if (damage.severity < .32) continue
-        damage.smoke += dt * (3 + 8*damage.severity)
-        if (damage.smoke < 1) continue
-        damage.smoke -= 1
-        const fx = Math.sin(car.car.yaw), fz = Math.cos(car.car.yaw)
-        const p = puffs[nextPuff]!
-        const hood = car.spec.nose * .71
-        emit(car.x + fx*hood, car.y + car.spec.lampY, car.z + fz*hood, false)
-        p.material.color.set(damage.severity > .75 ? '#292726' : '#959897')
-        p.alpha = .32 + .53*damage.severity
-        p.vy = 1.35 + Math.random()*.7
-        p.vx = .32 + fx*car.car.speed*.15
-        p.vz = .14 + fz*car.car.speed*.15
-        p.max = 2.4
-        p.grow = 2.2
       }
       for (const p of puffs) {
         if (!p.sprite.visible) continue

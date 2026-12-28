@@ -1,8 +1,8 @@
 import { useFrame } from '@react-three/fiber'
 import { CapsuleCollider, RigidBody, useRapier, type RapierCollider, type RapierRigidBody } from '@react-three/rapier'
 import { Suspense, useEffect, useLayoutEffect, useRef } from 'react'
-import { cameraRig, consumeJump, consumePunch, input, isSprinting, readAxes } from '../input/input'
-import { combat, inFront, PLAYER_MAX_HEALTH, queuePunch } from '../combat/combat'
+import { cameraRig, consumeJump, consumePunch, input, isSprinting, readAxes, STICK_RUN } from '../input/input'
+import { combat, hurtPlayer, inFront, PLAYER_MAX_HEALTH, queuePunch } from '../combat/combat'
 import { gun } from '../combat/gun'
 import { stepPlayerGun } from '../combat/playerGun'
 import { sfx } from '../audio/sfx'
@@ -13,7 +13,13 @@ import { createPlayerController } from './characterController'
 import { computePose, createLocomotion, updateLocomotion } from './locomotion'
 import { locomotionDebug, playerRig } from './rig'
 import { drive } from '../vehicle/vehicleStore'
-import { boarding, boardingBusy } from '../vehicle/fleet'
+import { boarding, boardingBusy, playerCar } from '../vehicle/fleet'
+import { footCost } from '../vehicle/flight'
+import { cityGround } from '../realWorld/cityGround'
+import { HOLE, waterAt } from '../realWorld/waterField'
+import { splash, wake } from '../realWorld/splashes'
+import { body as stamina, lungSeconds, practise, run } from './skills'
+import { breathe, MOUTH, publishBody, swim, SWIM_FAST, SWIM_SPEED, swims, swimStep } from './swim'
 
 const WALK_SPEED = 4.5
 const SPRINT_SPEED = 8
@@ -51,7 +57,7 @@ export function PlayerController({ spawn }: Props) {
   const controllerRef = useRef<CharacterController | null>(null)
   const parts = useAvatarParts()
   const { world, rapier } = useRapier()
-  const motion = useRef({ vx: 0, vy: 0, vz: 0, facing: 0, grounded: false })
+  const motion = useRef({ vx: 0, vy: 0, vz: 0, facing: 0, grounded: false, wet: false, stroke: 0 })
   const locomotion = useRef(createLocomotion())
   const aim = useRef(0)
   const placedAt = useRef(spawn)
@@ -94,7 +100,10 @@ export function PlayerController({ spawn }: Props) {
     const wakeUp = (): void => {
       body.setTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] }, true)
       body.setNextKinematicTranslation({ x: spawn[0], y: spawn[1], z: spawn[2] })
-      Object.assign(combat.player, { downT: -1, health: PLAYER_MAX_HEALTH, hurtT: 99, fall: null })
+      Object.assign(combat.player, { downT: -1, health: PLAYER_MAX_HEALTH, hurtT: 99, rollT: 99, fall: null })
+      Object.assign(swim, { on: false, deep: 0, vy: 0, under: false, breath: 1 })
+      stamina.stamina = 1
+      stamina.spent = false
       m.vx = m.vy = m.vz = 0
     }
 
@@ -112,6 +121,21 @@ export function PlayerController({ spawn }: Props) {
       m.vx = m.vy = m.vz = 0
     }
     const fallen = combat.player.fall
+    /** Air in the lungs, for somebody whose mouth is under water or not. */
+    const lungs = (under: boolean): void => {
+      if (combat.player.downT >= 0) return
+      const was = swim.under
+      const before = swim.breath
+      const lost = breathe(swim, under, lungSeconds(), dt)
+      if (under) practise('lung', dt)
+      else if (was && before < 0.7) sfx.gasp()
+      if (lost > 0) {
+        hurtPlayer(lost, 'TE AHOGASTE')
+        sfx.hurt()
+      }
+    }
+    publishBody(stamina.stamina)
+    if (fallen || boarding.phase !== 'none') swim.on = false
     // In or on a vehicle, or tumbling, the capsule must not get in the way of anything.
     const solid = boarding.phase === 'none' && !fallen
     if (collider.isEnabled() !== solid) collider.setEnabled(solid)
@@ -147,6 +171,10 @@ export function PlayerController({ spawn }: Props) {
       body.setNextKinematicTranslation({ x: c.x, y: c.y + 60, z: c.z })
       if (parts.root.current) parts.root.current.visible = false
       m.vx = m.vy = m.vz = 0
+      run(false, dt)
+      // Shut in a car that goes under, the air runs out as well.
+      const v = playerCar()
+      lungs(!!v && v.flood.draft > v.spec.seat[1] + 1.15 && (!!v.spec.open || v.flood.water > 0.6))
       return
     }
     if (boardingBusy()) {
@@ -173,7 +201,29 @@ export function PlayerController({ spawn }: Props) {
       if (P.downT > KNOCKOUT_TIME) wakeUp()
     }
     const down = P.downT >= 0
-    const aiming = stepPlayerGun(dt, camera, !down)
+    P.rollT += dt
+
+    // ---- In the water: wading while it is shallow, swimming once it is not ----
+    const here0 = body.translation()
+    const feet = here0.y - FEET_OFFSET
+    const water = waterAt(here0.x, here0.z)
+    const deep = water ? water.surface - feet : 0
+    const wading = water !== null && deep > 0
+    const swam = swim.on
+    swim.on = wading && swims(swam, swam ? swim.deep : deep, water.depth)
+    if (wading && !m.wet && m.vy < -4) {
+      splash(here0.x, here0.z, water.surface, Math.min(1, -m.vy / 20))
+      sfx.splash(Math.min(1, -m.vy / 18))
+    }
+    m.wet = wading
+    if (swim.on && !swam) {
+      swim.deep = deep
+      swim.vy = m.vy * 0.4
+      P.punchT = -1
+    }
+    lungs(wading && deep > MOUTH)
+    const aiming = stepPlayerGun(dt, camera, !down && !swim.on)
+    if (swim.on) input.punchQueued = input.jumpQueued = false
     if (!down && consumePunch() && queuePunch()) {
       sfx.swing()
       // Light auto-aim: turn to the closest pedestrian roughly ahead (makes touch fighting workable).
@@ -213,8 +263,11 @@ export function PlayerController({ spawn }: Props) {
       dirX /= length
       dirZ /= length
     }
-    const speed = (aiming ? AIM_SPEED : isSprinting(input.keys) ? SPRINT_SPEED : WALK_SPEED) * (punching ? 0.25 : 1)
-    const accel = punching ? ACCELERATION * 0.35 : ACCELERATION
+    const wants = length > 0.1 && !aiming && (swim.on ? input.keys.has('ShiftLeft') || input.keys.has('ShiftRight') || Math.hypot(input.stick.x, input.stick.z) >= STICK_RUN : isSprinting(input.keys))
+    const fast = run(wants, dt, swim.on ? 1.4 : 1)
+    const slowed = wading ? 1 - 0.55 * Math.min(1, deep / 1.2) : 1
+    const speed = swim.on ? (fast ? SWIM_FAST : SWIM_SPEED) : (aiming ? AIM_SPEED : fast ? SPRINT_SPEED : WALK_SPEED) * (punching ? 0.25 : 1) * slowed
+    const accel = swim.on ? 2.6 : punching ? ACCELERATION * 0.35 : ACCELERATION
     const blend = 1 - Math.exp(-accel * dt)
     m.vx += (dirX * speed - m.vx) * blend
     m.vz += (dirZ * speed - m.vz) * blend
@@ -223,13 +276,46 @@ export function PlayerController({ spawn }: Props) {
     m.vy -= GRAVITY * dt
 
     const desired = { x: m.vx * dt, y: m.vy * dt, z: m.vz * dt }
-    controller.computeColliderMovement(collider, desired, rapier.QueryFilterFlags.EXCLUDE_DYNAMIC)
+    const ahead = wading ? waterAt(here0.x + desired.x, here0.z + desired.z) : null
+    if (swim.on && water) {
+      const dive = down ? 0 : input.diveHeld || input.keys.has('KeyF') ? 1 : input.keys.has('Space') ? -1 : 0
+      swimStep(swim, dive, water.depth, dt)
+      desired.y = (ahead ?? water).surface - swim.deep - feet
+      m.vy = 0
+      const pace = Math.hypot(m.vx, m.vz)
+      if (!swim.under) wake(-1, here0.x, here0.z, water.surface, pace * 0.5, dt)
+      m.stroke += dt * (0.4 + pace * 0.2)
+      if (m.stroke > 1) {
+        m.stroke = 0
+        if (pace > 0.6) sfx.stroke()
+      }
+    } else if (!wading && feet < 0) desired.y = Math.max(desired.y, 0.01 - feet) // stepping out of a pond
+    // The city stands on one flat plane; where there is water it has a hole, with a bed of its own.
+    controller.computeColliderMovement(collider, desired, rapier.QueryFilterFlags.EXCLUDE_DYNAMIC, undefined, water && deep > -HOLE ? (c) => c.handle !== cityGround.handle : undefined)
     const move = controller.computedMovement()
     const p = body.translation()
-    body.setNextKinematicTranslation({ x: p.x + move.x, y: p.y + move.y, z: p.z + move.z })
-
+    const next = { x: p.x + move.x, y: p.y + move.y, z: p.z + move.z }
     m.grounded = controller.computedGrounded()
-    if (m.grounded && m.vy < 0) m.vy = 0
+    if (wading) {
+      const bed = (ahead?.bed ?? 0) + FEET_OFFSET
+      if (next.y <= bed + 0.01) {
+        next.y = Math.max(next.y, bed)
+        m.grounded = true
+      }
+      if (swim.on) m.grounded = false
+    }
+    body.setNextKinematicTranslation(next)
+
+    if (m.grounded && m.vy < 0) {
+      if (!wading && m.vy < -11.5) {
+        // A high jump ends in a roll; a higher one hurts.
+        P.rollT = 0
+        sfx.fall(0.7)
+        const cost = footCost(-m.vy)
+        if (cost > 0) hurtPlayer(cost)
+      }
+      m.vy = 0
+    }
     if (move.y < desired.y - 1e-4 && m.vy > 0) m.vy = 0 // bumped a ceiling
 
     if (p.y < FALL_LIMIT) {
@@ -252,7 +338,7 @@ export function PlayerController({ spawn }: Props) {
       m.facing += wrapAngle(target - m.facing) * (1 - Math.exp(-12 * dt))
     }
     gun.legs += (legs - gun.legs) * (1 - Math.exp(-10 * dt))
-    updateLocomotion(locomotion.current, locomotionDebug.override ?? { speed: horizontalSpeed, grounded: m.grounded, vy: m.vy }, dt)
+    updateLocomotion(locomotion.current, locomotionDebug.override ?? { speed: horizontalSpeed, grounded: m.grounded || swim.on, vy: m.vy }, dt)
     applyPose(parts, computePose(locomotion.current), m.facing + gun.legs)
     P.facing = m.facing
 

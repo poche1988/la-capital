@@ -145,6 +145,12 @@ H = H * (1 - k) + axis[None, :] * k
 
 # ---- Water: the river and what joins it at one level, every other sheet at the lowest ground around it ----
 wide = np.zeros((NZ, NX), bool)
+low = np.zeros((NZ, NX), bool)     # water that is at the level of the river beyond doubt
+for parts in waters.values():
+    m = mask(parts.values())
+    if m.any() and np.percentile(H[m], 10) < 9.5:
+        low |= m
+low = nd.binary_dilation(low, iterations=3)
 for ident, parts in waters.items():
     m = mask(parts.values())
     if not m.any():
@@ -154,7 +160,12 @@ for ident, parts in waters.items():
     area = m.sum() * STEP * STEP
     if area < 1500:   # fountains and pools stand on the ground as it is
         continue
-    flat = RIVER if floor < 9.5 else floor - (0.8 if area > 3000 else 0.3)
+    # The mouth of a creek lies in a cut the surface model is too coarse to see: it is as low as the river it opens into.
+    mouth = 9.5 <= floor < 12.5 and (m & low).any()
+    if mouth:
+        print('mouth', ident, round(floor, 1), int(area))
+        level(around, RIVER, 16)
+    flat = RIVER if mouth or floor < 9.5 else floor - (0.8 if area > 3000 else 0.3)
     if flat > RIVER:
         H[nd.binary_dilation(m)] = flat
         level(around, flat, 25)
@@ -179,7 +190,8 @@ soft = np.clip(blur(cover, SIGMA), 1e-4, 1 - 1e-4)
 near_shore = ndtri(soft) * SIGMA * STEP
 far = nd.distance_transform_edt(wide) * STEP - STEP / 2
 inward = np.where(np.abs(near_shore) < 6, near_shore, np.where(wide, np.maximum(far, 6), -6))
-bed = RIVER - 1.5
+# Waist-deep by the shore, then sloping down to seven metres: enough to dive, and for a car to vanish.
+bed = RIVER - 1.5 - np.clip((inward - 8) * 0.12, 0, 5.5)
 slope = np.clip(1 - (inward - 1) / 11, 0, 1)
 beside = nd.binary_dilation(wide, iterations=2)
 H = np.where(beside, np.minimum(H, bed + (H - bed) * slope), H)

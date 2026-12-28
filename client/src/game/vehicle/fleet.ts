@@ -1,4 +1,8 @@
+import { newCondition, type Condition } from './condition'
 import { newDamage } from './damage'
+import { newFlight, type Flight } from './flight'
+import { newFlood, type Flood } from './floating'
+import type { Shove } from './shove'
 import { Vector3, type Group } from 'three'
 import type { Human, LimbName } from '../player/humans'
 import { create } from 'zustand'
@@ -25,6 +29,8 @@ export interface FleetEntry {
   readonly yaw: number
   readonly role: Role
   readonly gang?: boolean
+  /** A patrol car parked across the street to stop the player. */
+  readonly block?: boolean
   /** Traffic: its drive through the streets, which grows ahead of it. */
   readonly route?: { readonly trip: Trip; readonly speed: number }
 }
@@ -43,6 +49,12 @@ export interface LiveVehicle {
   z: number
   readonly car: CarState
   readonly damage: ReturnType<typeof newDamage>
+  readonly condition: Condition
+  readonly flood: Flood
+  readonly flight: Flight
+  readonly shove: Shove
+  /** Traffic: seconds the driver has lost control after a hit. */
+  stun: number
   /** 0 closed … 1 open; the door eases towards doorTarget. */
   door: number
   doorTarget: number
@@ -91,6 +103,10 @@ let nextId = 1
 
 export const fleet = {
   live: new Map<number, LiveVehicle>(),
+  /** The vehicle of a Rapier collider (by handle). */
+  handles: new Map<number, LiveVehicle>(),
+  /** The player's figure at the wheel, for whatever takes over from it when they are thrown out. */
+  hero: null as Human | null,
   /** The streets around the player (VehicleFleet keeps it up to date). */
   streets: null as RoadGraph | null,
   /** The car the player is in, or last got out of (headlights, tyre effects, run-overs). */
@@ -99,12 +115,19 @@ export const fleet = {
 
 interface FleetStore {
   readonly entries: readonly FleetEntry[]
+  /** Resprayed vehicles. */
+  readonly paints: Readonly<Record<number, string>>
+  respray(id: number, paint: string): void
   add(e: Omit<FleetEntry, 'id'>): number
   remove(id: number): void
 }
 
 export const useFleet = create<FleetStore>((set) => ({
   entries: [],
+  paints: {},
+  respray(id, paint) {
+    set((s) => ({ paints: { ...s.paints, [id]: paint } }))
+  },
   add(e) {
     const id = nextId++
     set((s) => ({ entries: [...s.entries, { ...e, id }] }))
@@ -133,10 +156,15 @@ export function createLive(e: FleetEntry, roll = Math.random()): LiveVehicle {
     z: e.z,
     car: createCar(e.yaw),
     damage: newDamage(),
+    condition: newCondition(),
+    flood: newFlood(),
+    flight: newFlight(),
+    shove: { x: 0, z: 0, spin: 0 },
+    stun: 0,
     door: 0,
     doorTarget: 0,
     hold: false,
-    siren: e.role === 'police',
+    siren: e.role === 'police' || !!e.block,
     path,
     ahead: newAhead(),
     waited: 0,

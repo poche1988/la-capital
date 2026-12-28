@@ -10,6 +10,8 @@ import { aerialView, CAR_ROOM, chaseYaw, createGlide, wrapAngle } from './chase'
 import { boarding } from '../vehicle/fleet'
 import { combat } from '../combat/combat'
 import { gun } from '../combat/gun'
+import { waterAt } from '../realWorld/waterField'
+import { swim } from '../player/swim'
 import type { PerspectiveCamera } from 'three'
 
 const HEAD_HEIGHT = 1.5
@@ -107,6 +109,10 @@ export function FollowCamera() {
       camera.position.y += (Math.random() - 0.5) * k
       camera.position.z += (Math.random() - 0.5) * k
     }
+    // Over a pond the ground hides whatever is under the water: stay above. The river has a bed to look at.
+    const water = waterAt(camera.position.x, camera.position.z)
+    if (water && camera.position.y < water.surface + 0.35 && (water.bed < -0.2 || !swim.under)) camera.position.y = water.surface + 0.35
+    swim.eye = water !== null && camera.position.y < water.surface
     // Everything so far is measured from the ground; the eye and what it looks at are drawn on the relief.
     camera.position.y += reliefAt(camera.position.x, camera.position.z)
     focus.y += reliefAt(focus.x, focus.z)

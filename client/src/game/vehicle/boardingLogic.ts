@@ -5,6 +5,8 @@ import { sfx } from '../audio/sfx'
 import { commitCrime } from '../police/wanted'
 import { boardingSpots, doorHandle, HIPS_BACK, ramp, waysAround, type Spot } from './boardPath'
 import { boarding, fleet, type BoardPhase, type LiveVehicle } from './fleet'
+import { AFLOAT } from './floating'
+import { travelYaw } from './dynamics'
 import { toWorld } from './kinds'
 import { drive } from './vehicleStore'
 
@@ -58,7 +60,8 @@ export function nearestEnterable(px: number, pz: number): LiveVehicle | null {
   let best: LiveVehicle | null = null
   let bestD = REACH
   for (const v of fleet.live.values()) {
-    if (v.occupant === 'player') continue
+    // Nobody gets into a wreck, or into a car that is going under.
+    if (v.occupant === 'player' || v.condition.burnt || v.flood.draft > AFLOAT || v.flood.water > 0.3) continue
     const [lx, lz] = toLocal(px, pz, frameOf(v))
     const [sx, sz] = boardingSpots(v.spec).handle
     const [hx, , hz] = v.spec.collider.halfExtents
@@ -70,11 +73,39 @@ export function nearestEnterable(px: number, pz: number): LiveVehicle | null {
   return best
 }
 
+/** Out of a moving vehicle: the player lands on the street with the speed they had, and it rolls on by itself. */
+function jumpOut(v: LiveVehicle): void {
+  const yaw = travelYaw(v.car)
+  const [s, c] = [Math.sin(v.car.yaw), Math.cos(v.car.yaw)]
+  const { speed } = v.car
+  const aside = v.spec.collider.halfExtents[0] - v.spec.seat[0] + 0.5
+  combat.player.fall = {
+    vx: Math.sin(yaw) * speed + c * 2.4,
+    vy: 1.4 + Math.max(0, v.flight.vy),
+    vz: Math.cos(yaw) * speed - s * 2.4,
+    from: fleet.hero,
+    harm: Math.min(70, Math.max(0, Math.abs(speed) - 4) * 1.7),
+    stand: null,
+    shift: { x: c * aside, z: -s * aside },
+  }
+  forceOut(true)
+  if (!v.spec.moto) v.doorTarget = 1
+  else v.fall = { vx: Math.sin(yaw) * speed, vy: 0.5, vz: Math.cos(yaw) * speed, spin: 0.6 }
+}
+
 /** E / «Subir»/«Bajar»: start getting in or out. Returns whether something started. */
 export function interact(probe: Probe): boolean {
   if (boarding.phase === 'driving') {
     const v = boarding.carId === null ? null : fleet.live.get(boarding.carId)
-    if (!v || Math.abs(v.car.speed) > MAX_EXIT_SPEED) return false
+    if (!v) return false
+    if (v.flood.draft > AFLOAT) {
+      forceOut() // out of the window and swim
+      return true
+    }
+    if (Math.abs(v.car.speed) > MAX_EXIT_SPEED || v.flight.air) {
+      jumpOut(v)
+      return true
+    }
     v.hold = true
     drive.driving = false
     go(v.spec.body === 'moto' ? 'dismount' : 'exitOpen')
@@ -457,7 +488,7 @@ export function forceOut(thrown = false): void {
     v.doorTarget = 0
     if (!thrown) {
       const [sx, sz] = toWorld(...boardingSpots(v.spec).handle, frameOf(v))
-      drive.exitTo = { x: sx, y: Math.max(0, v.y - 0.05), z: sz }
+      drive.exitTo = { x: sx, y: v.flood.draft > AFLOAT ? v.y + 0.25 : Math.max(0, v.y - 0.05), z: sz }
     }
   }
   drive.driving = false

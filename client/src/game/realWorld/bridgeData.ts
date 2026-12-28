@@ -1,4 +1,5 @@
 import data from './bridges.json'
+import { nearRamp } from '../world/spots'
 import type { ChunkRoad } from './types'
 
 /**
@@ -43,7 +44,7 @@ export function setFloorProbe(p: Probe | null): void {
 /** How much higher than something's feet a surface may be and still be what it stands on. */
 const REACH = 1.1
 /** Height of the bank, ramp or deck that something at height `y` is on; 0 on the ground. */
-export const floorAt = (x: number, z: number, y = 0): number => (probe && underBridge(x, z) ? Math.max(0, probe(x, z, y + REACH) ?? 0) : 0)
+export const floorAt = (x: number, z: number, y = 0): number => (probe && (underBridge(x, z) || nearRamp(x, z)) ? Math.max(0, probe(x, z, y + REACH) ?? 0) : 0)
 
 /** Colliders one drives and walks on. Cars follow them with `floorAt` instead of bumping into every joint. */
 export const floorHandles = new Set<number>()

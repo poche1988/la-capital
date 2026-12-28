@@ -756,3 +756,71 @@ canvas {
   background: rgba(255, 90, 60, 0.85);
   box-shadow: 0 0 0 10px rgba(255, 120, 80, 0.3);
 }
+
+/* ---- Breath, stamina, condition of the car, stunts and skills ---- */
+.hud-bars {
+  position: absolute;
+  top: calc(max(12px, env(safe-area-inset-top)) + 46px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(220px, 36vw);
+  display: grid;
+  gap: 4px;
+}
+.hud-touch .hud-bars {
+  z-index: 1;
+}
+.hud-bar {
+  display: grid;
+  grid-template-columns: 82px 1fr;
+  align-items: center;
+  gap: 6px;
+  color: #fff;
+  font: 600 11px system-ui, sans-serif;
+  text-shadow: 0 1px 2px #000;
+}
+.hud-bar i {
+  height: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+.hud-bar b {
+  display: block;
+  height: 100%;
+}
+.hud-note {
+  position: absolute;
+  top: 26%;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 86vw;
+  color: #ffe2a6;
+  font: 800 clamp(16px, 2.6vw, 26px) system-ui, sans-serif;
+  text-align: center;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+}
+.hud-under {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(circle, rgba(24, 84, 92, 0.42), rgba(6, 38, 48, 0.78));
+}
+.hud-stats-card {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(320px, 86vw);
+  display: grid;
+  gap: 8px;
+  pointer-events: auto;
+}
+.hud-stats-card .hud-bar {
+  grid-template-columns: 124px 1fr;
+}
+.hud-stats-card p {
+  margin: 0;
+  line-height: 1.5;
+}

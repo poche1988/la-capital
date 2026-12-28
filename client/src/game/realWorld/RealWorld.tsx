@@ -27,6 +27,7 @@ import { useQualitySettings } from '../quality/quality'
 import { Instances } from '../world/Instances'
 import { makeTriplanarMaterial } from './triplanar'
 import { fetchChunk, loadedChunks } from './chunkStore'
+import { keepClear } from '../world/spots'
 import { buildAreas } from './areas'
 import { drape } from './drape'
 import { CityFloor } from './CityFloor'
@@ -159,13 +160,13 @@ function Terrain({ chunks, chunkSize }: { chunks: readonly ChunkData[]; chunkSiz
     const trees = buildTrees(chunks, chunkSize)
     const furniture = { ...buildFurniture(chunks) }
     // Landmarks bring their own trees, lamps and benches: nothing generated stands on their grounds.
-    const open = (i: { position: readonly number[] }) => !cleared(i.position[0]!, i.position[2]!) && !underBridge(i.position[0]!, i.position[2]!)
+    const open = (i: { position: readonly number[] }) => !cleared(i.position[0]!, i.position[2]!) && !underBridge(i.position[0]!, i.position[2]!) && !keepClear(i.position[0]!, i.position[2]!)
     for (const kind of ['poles', 'arms', 'heads', 'pools', 'benches', 'trunks'] as const) furniture[kind] = furniture[kind].filter(open)
     const planted = landmarkTrees(chunks)
     const posts = [...trees.trunks.filter(open),...furniture.trunks,...furniture.poles].map(({position,scale}): Post=>
       [position[0],position[2],Math.max(.11,scale[0]/2),scale[1]])
     for (const t of planted) posts.push([t.x, t.z, t.species === SPECIES.palm ? 0.3 : 0.24, 3.2])
-    const forest = [...[...trees.forest, ...furniture.forest].filter((t) => !cleared(t.x, t.z) && !underBridge(t.x, t.z)), ...planted]
+    const forest = [...[...trees.forest, ...furniture.forest].filter((t) => !cleared(t.x, t.z) && !underBridge(t.x, t.z) && !keepClear(t.x, t.z)), ...planted]
     return { land: toGeometry(buildAreas(list, false)), water: toGeometry(buildAreas(list, true), false), forest, furniture, posts }
   }, [chunks, chunkSize])
   useDisposeOnUnmount(built, (b) => [b.land, b.water].forEach((g) => g.dispose()))

@@ -7,6 +7,7 @@ import { useQualitySettings } from '../quality/quality'
 import { playerRig } from '../player/rig'
 import { reliefAt } from '../../world/relief'
 import { combat } from '../combat/combat'
+import { gun, holster } from '../combat/gun'
 import { nightUniform } from '../timeOfDay'
 import { loadedChunks, type RoadSpot } from '../realWorld/chunkStore'
 import { floorAt } from '../realWorld/bridgeData'
@@ -14,7 +15,8 @@ import { applyRules } from '../realWorld/landmarkRules'
 import type { WorldIndex } from '../realWorld/types'
 import { clearWanted, coolDown, starsFor, unitsFor, wanted } from '../police/wanted'
 import { patrolControls } from '../police/patrol'
-import { boarding, COP_SHIRT, fleet, useFleet, type LiveVehicle } from './fleet'
+import { AFLOAT } from './floating'
+import { boarding, COP_SHIRT, fleet, playerCar, useFleet, type LiveVehicle } from './fleet'
 import { interact, forceOut, nearestEnterable, stepBoarding, type Probe } from './boardingLogic'
 import { pickPaint, pickTrafficKind, toWorld, VEHICLES } from './kinds'
 import { PROWL } from './gang'
@@ -41,6 +43,9 @@ const BUST_TIME = 2.5
 /** Seconds before the first pair of robbers on a motorbike shows up, and between one pair and the next. */
 const GANG_FIRST = 40
 const GANG_EVERY = 75
+
+/** Seconds between one roadblock and the next. */
+const BLOCK_EVERY = 22
 
 /** Nearest point on a road to (x, z) and the heading of the street there. */
 function placeOnRoad(road: RoadSpot, x: number, z: number, lane: number): { x: number; z: number; yaw: number; distance: number } {
@@ -138,8 +143,8 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
   const { fogFar } = useQualitySettings()
   const trafficLimit = fogFar <= 160 ? 12 : fogFar <= 200 ? 20 : 28
   const entries = useFleet((s) => s.entries)
-  const clock = useRef({ age: 0, streets: 9, key: '', traffic: 0, police: 0, bust: 0, gang: GANG_EVERY - GANG_FIRST })
-  const hud = useRef({ near: false, driving: false, kmh: 0 })
+  const clock = useRef({ age: 0, streets: 9, key: '', traffic: 0, police: 0, bust: 0, gang: GANG_EVERY - GANG_FIRST, block: BLOCK_EVERY })
+  const hud = useRef({ near: false, driving: false, kmh: 0, health: 1, afloat: false })
 
   // The player's 4x4 parked by the spawn.
   useEffect(() => {
@@ -254,7 +259,8 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
         const far = d > hazy.current + KEEP_BEYOND || (d > (v.role === 'police' ? POLICE_GONE : fogFar + KEEP_BEYOND) && unseen(camera, v.x, v.z, v.y))
         // At the end of a dead-end street a car stays until nobody looks.
         const over = v.role === 'traffic' && v.path?.ended && v.path.length - v.travelled < 4 && d > NEAREST && unseen(camera, v.x, v.z, v.y)
-        if ((far || over) && v.occupant !== 'player' && boarding.carId !== v.id) remove(v.id)
+        const drowned = v.flood.sunk > 25 && v.occupant === 'none'
+        if ((far || over || drowned) && v.occupant !== 'player' && boarding.carId !== v.id) remove(v.id)
         else if (v.role === 'traffic') traffic++
       }
       for (let n = starting ? trafficLimit : 1; n > 0 && traffic < trafficLimit; n--, traffic++) {
@@ -319,12 +325,39 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
         add({ kind: 'police', paint: VEHICLES.police.paints[0]!, x: at.x, y: at.y, z: at.z, yaw: at.yaw, role: 'police' })
       }
     }
+    // ---- Roadblocks: from three stars on, two patrol cars across the street ahead ----
+    c.block += dt
+    const facing = drive.car.yaw
+    let blocks = 0
+    for (const v of fleet.live.values()) {
+      if (!v.siren || v.role !== 'parked') continue
+      blocks++
+      if (stars === 0) v.siren = false
+      else if (!v.deployed && Math.hypot(v.x - px, v.z - pz) < 48) {
+        v.deployed = true
+        const [x, z] = toWorld(v.spec.door.side + 0.9, 0, { x: v.x, z: v.z, yaw: v.car.yaw })
+        combat.spawns.push({ x, z, yaw: Math.atan2(px - x, pz - z), shirt: COP_SHIRT, cop: true, start: 'fight', vx: 0, vz: 0 })
+      }
+    }
+    if (stars >= 3 && drive.driving && Math.abs(drive.car.speed) > 9 && c.block > BLOCK_EVERY && blocks === 0 && fleet.streets) {
+      const ahead = [...placesOn(fleet.streets, px, pz, 85, 190)].filter((p) => {
+        const d = Math.hypot(p.x - px, p.z - pz)
+        return ((p.x - px) * Math.sin(facing) + (p.z - pz) * Math.cos(facing)) / d > 0.88 && !p.y && clearOf(p.x, p.z, 7) && unseen(camera, p.x, p.z)
+      })
+      const at = ahead[Math.floor(Math.random() * ahead.length)]
+      if (at) {
+        c.block = 0
+        for (const k of [-0.6, 4.6]) add({ kind: 'police', paint: VEHICLES.police.paints[0]!, x: at.x + Math.cos(at.yaw) * k, z: at.z - Math.sin(at.yaw) * k, yaw: at.yaw + Math.PI / 2 + (k > 0 ? 0.25 : -0.25), role: 'parked', block: true })
+      } else c.block = BLOCK_EVERY - 1.5
+    }
     coolDown(dt, copCarNear || combat.copsNear > 0)
 
     // ---- Busted: knocked out with stars, or boxed in by a patrol while in a car ----
     const P = combat.player
     const busted = (): void => {
       clearWanted()
+      holster()
+      gun.rounds = 0 // they keep the cartridges
       combat.banner = { text: 'TE AGARRÓ LA POLICÍA', until: performance.now() + 3800 }
       for (const v of [...fleet.live.values()]) if (v.role === 'police' && v.id !== boarding.carId) remove(v.id)
     }
@@ -346,9 +379,12 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
     const near = boarding.phase === 'none' && nearestEnterable(px, pz) !== null
     const kmh = Math.round(Math.abs(drive.car.speed) * 3.6)
     const h = hud.current
-    if (near !== h.near || drive.driving !== h.driving || kmh !== h.kmh) {
-      hud.current = { near, driving: drive.driving, kmh }
-      useVehicleHud.getState().set({ nearCar: near, driving: drive.driving, kmh })
+    const mine = drive.driving ? playerCar() : null
+    const health = mine ? Math.ceil(mine.condition.health / 50) / 20 : 1
+    const afloat = !!mine && mine.flood.draft > AFLOAT
+    if (near !== h.near || drive.driving !== h.driving || kmh !== h.kmh || health !== h.health || afloat !== h.afloat) {
+      hud.current = { near, driving: drive.driving, kmh, health, afloat }
+      useVehicleHud.getState().set({ nearCar: near, driving: drive.driving, kmh, health, afloat })
     }
   })
 

@@ -17,7 +17,7 @@ New code: keep working in flat coordinates. Only use `reliefAt` for something th
 
 ## Heights
 
-`tools/worldgen/relief.py` starts from the Copernicus GLO-30 surface model, which includes roofs and crowns. It takes the lower of an opening that removes anything narrower than 150 m and a low percentile of a 600 m window, then smooths. The river is level at 4 m, and the bank follows the mapped shoreline. The Monumento, Parque de España and the Anfiteatro have levelled ground.
+`tools/worldgen/relief.py` starts from the Copernicus GLO-30 surface model, which includes roofs and crowns. It takes the lower of an opening that removes anything narrower than 150 m and a low percentile of a 600 m window, then smooths. The river is level at 4 m, and the bank follows the mapped shoreline. The bed goes on under it, 1.5 m deep by the shore and up to 7 m further in. Creek mouths that open into the river are lowered to its level ([GAMEPLAY.md](GAMEPLAY.md) covers what water does). The Monumento, Parque de España and the Anfiteatro have levelled ground.
 
 ## Bridges
 

@@ -1,5 +1,6 @@
 import { gun } from '../combat/gun'
 import { useCast } from '../player/cast'
+import { useSkills } from '../player/skills'
 import { drive } from '../vehicle/vehicleStore'
 
 /** Mutable input/camera state read every frame. Deliberately outside React state to avoid re-renders. */
@@ -8,6 +9,8 @@ export const input = {
   jumpQueued: false,
   interactQueued: false,
   punchQueued: false,
+  /** Dive while swimming: the left mouse button or the punch button of a phone, held (or F). */
+  diveHeld: false,
   /** Draw or put away the revolver, reload it, take the shirt off. */
   weaponQueued: false,
   reloadQueued: false,
@@ -150,6 +153,10 @@ export function attachInput(canvas: HTMLElement): () => void {
     if (e.code === 'KeyV' && !e.repeat) toggleAerial()
     if (e.code === 'KeyQ' && !e.repeat) input.weaponQueued = true
     if (e.code === 'KeyR' && !e.repeat) input.reloadQueued = true
+    if (e.code === 'Tab') {
+      e.preventDefault()
+      if (!e.repeat) useSkills.setState((s) => ({ open: !s.open }))
+    }
     if (e.code === 'KeyC' && !e.repeat) useCast.getState().toggleShirt()
     input.keys.add(e.code)
   }
@@ -159,7 +166,7 @@ export function attachInput(canvas: HTMLElement): () => void {
   const onBlur = (): void => {
     input.keys.clear()
     input.stick.x = input.stick.z = 0
-    input.aimHeld = false
+    input.aimHeld = input.diveHeld = false
   }
   let dragged = false
   const onMouseDown = (e: MouseEvent): void => {
@@ -167,6 +174,7 @@ export function attachInput(canvas: HTMLElement): () => void {
     if (document.pointerLockElement !== canvas) return
     // With the mouse captured, the left button fires the revolver if it is out, and throws a punch otherwise.
     if (e.button === 0) {
+      input.diveHeld = true
       if (gun.drawn) input.fireQueued = 'aimed'
       else input.punchQueued = true
     }
@@ -177,6 +185,7 @@ export function attachInput(canvas: HTMLElement): () => void {
   }
   const onMouseUp = (e: MouseEvent): void => {
     if (e.button === 2) input.aimHeld = false
+    if (e.button === 0) input.diveHeld = false
   }
   const onContextMenu = (e: Event): void => e.preventDefault()
   const onClick = async (): Promise<void> => {

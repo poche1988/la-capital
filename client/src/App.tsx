@@ -37,6 +37,12 @@ import { Soundscape } from './game/audio/Soundscape'
 import { findClearSpot, findRoadNear, findStreetSpawn, type RoadSpot } from './game/realWorld/chunkStore'
 import { VehicleFleet } from './game/vehicle/VehicleFleet'
 import { TyreFx } from './game/vehicle/TyreFx'
+import { BlastFx } from './game/vehicle/BlastFx'
+import { RampsAndWorkshops } from './game/world/RampsAndWorkshops'
+import { WaterFx } from './game/realWorld/WaterFx'
+import { waterAt } from './game/realWorld/waterField'
+import { swim } from './game/player/swim'
+import { harm } from './game/vehicle/condition'
 import type { WorldIndex } from './game/realWorld/types'
 import { RealWorld } from './game/realWorld/RealWorld'
 import { useWorldIndex } from './game/realWorld/useWorldIndex'
@@ -47,7 +53,7 @@ const WORLD_SEED = 1810
 const DEMO_MAP = new URLSearchParams(window.location.search).get('map') === 'demo'
 
 // Dev-only hook so automated screenshots can teleport the player.
-if (import.meta.env.DEV) (window as unknown as { __lc: unknown }).__lc = { playerRig, cameraRig, locomotionDebug, timeOfDay, combat, input, drive, fleet, boarding, wanted, gun, cast: useCast, reliefAt }
+if (import.meta.env.DEV) (window as unknown as { __lc: unknown }).__lc = { playerRig, cameraRig, locomotionDebug, timeOfDay, combat, input, drive, fleet, boarding, wanted, gun, cast: useCast, reliefAt, waterAt, swim, harm }
 
 function InputBinding() {
   const gl = useThree((s) => s.gl)
@@ -94,11 +100,14 @@ function RosarioScene({ index, spawn }: { index: WorldIndex; spawn: [number, num
         <PlayerController spawn={spawn} />
         {road && <VehicleFleet index={index} home={road} spawn={spawn} />}
         <TyreFx />
+        <BlastFx />
+        <RampsAndWorkshops />
         <StreetFights />
         <FollowCamera />
       </Physics>
       <Blood />
       <Gunfire />
+      <WaterFx />
       <RealCrowd chunks={chunks} stadiums={index.stadiums} seed={WORLD_SEED} />
     </>
   )

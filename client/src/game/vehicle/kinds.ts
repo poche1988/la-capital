@@ -49,6 +49,8 @@ export interface VehicleSpec {
   readonly axleRear: number
   readonly track: number
   readonly config: CarConfig
+  /** kg, for shoves and crashes between vehicles. */
+  readonly mass: number
   readonly door: DoorSpec
   /** Root of the driver's figure when seated (car frame); the hips are HIPS_BACK behind it. */
   readonly seat: readonly [number, number, number]
@@ -76,6 +78,10 @@ interface Drive {
 const PICKUP: Drive = { maxSpeed: 26, accel: 7.4, brake: 14, lateralGrip: 26 }
 const SUV: Drive = { maxSpeed: 26, accel: 7.6, brake: 15, lateralGrip: 28 }
 
+/** Kerb weight plus a driver. Anything not listed is a small car. */
+const MASS: Partial<Record<VehicleKind, number>> = { bora: 1390, a3: 1380, corolla: 1420, cronos: 1210, prisma: 1160, bj30: 1650, commander: 1850, amarok: 2180, hilux: 2130, ranger: 2250, kangoo: 1420, ecosport: 1380, taxi: 1240, police: 1560, jeep: 1880, baqueano: 1720, moto110: 175, moto150: 215 }
+const massOf = (kind: VehicleKind): number => MASS[kind] ?? 1130
+
 /** Top of the head and ankles above the root of a seated figure. */
 const HEAD_TOP = 1.3
 const ANKLE = 0.09
@@ -96,6 +102,7 @@ function car(kind: CarId, drive: Drive = {}, paints: readonly string[] = PAINTS)
     axleRear: c.axleRear,
     track: c.track,
     config: { ...COMPACT_CAR, wheelBase: c.wheelBase, wheelRadius: c.wheelRadius, ...drive },
+    mass: massOf(kind),
     door: c.door,
     seat: [sx, Math.min(sy, c.headroom - HEAD_TOP), sz],
     feet: sy + ANKLE,
@@ -118,6 +125,7 @@ const offroad = (kind: VehicleKind, open: boolean, paints: readonly string[]): V
   axleRear: -1.47,
   track: 0.79,
   config: { ...COMPACT_CAR, maxSpeed: 25, accel: 8, brake: 15, lateralGrip: 27, wheelBase: 2.94, wheelRadius: 0.44 },
+  mass: massOf(kind),
   door: { front: 0.56, length: 0.9, bottom: 0.79, top: 1.8, side: 0.8 },
   seat: [0.38, 0.5, -0.1],
   feet: 0.5 + ANKLE,
@@ -142,6 +150,7 @@ function moto(kind: MotoId, drive: Drive, paints: readonly string[]): VehicleSpe
     axleRear: c.axleRear,
     track: 0,
     config: { ...COMPACT_CAR, maxReverse: 2, brake: 13, rolling: 1, maxSteer: 0.62, lateralGrip: 26, wheelBase: c.axleFront - c.axleRear, wheelRadius: c.wheelRadius, leans: true, ...drive },
+    mass: massOf(kind),
     door: { front: 0.4, length: 0.8, bottom: 0.1, top: 1, side: 0.3 },
     seat: c.seat as P3,
     feet: c.peg[1]! + ANKLE,

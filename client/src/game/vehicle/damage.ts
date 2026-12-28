@@ -59,6 +59,8 @@ export function bodyPanels(){
   const copies=new Map<Mesh,BufferGeometry>()
   return {
     update(group:Group|null,hits:Dent[]){
+      // Straightened out in the workshop.
+      if(group && hits.length<applied)this.dispose()
       if(!group || applied===hits.length)return
       for(const mesh of panelsOf(group)){
         if(!copies.has(mesh)){

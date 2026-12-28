@@ -17,8 +17,12 @@ interface VehicleHud {
   readonly nearCar: boolean
   readonly driving: boolean
   readonly kmh: number
+  /** Condition of the vehicle the player drives, in twentieths. */
+  readonly health: number
+  /** In the water: the way out is swimming. */
+  readonly afloat: boolean
   readonly set: (next: Partial<Omit<VehicleHud, 'set'>>) => void
 }
 
 /** Low-frequency copy of the vehicle state for the HUD; only written when a displayed value changes. */
-export const useVehicleHud = create<VehicleHud>((set) => ({ nearCar: false, driving: false, kmh: 0, set }))
+export const useVehicleHud = create<VehicleHud>((set) => ({ nearCar: false, driving: false, kmh: 0, health: 1, afloat: false, set }))

@@ -1,5 +1,6 @@
 import { useFrame } from '@react-three/fiber'
 import { useRapier } from '@react-three/rapier'
+import { Vector3 } from 'three'
 import { useEffect, useRef, type RefObject } from 'react'
 import { GroundShade } from '../StreetKit'
 import { combat, PUNCH_TIME } from '../combat/combat'
@@ -8,9 +9,18 @@ import type { AvatarParts } from './avatarParts'
 import type { LocomotionState } from './locomotion'
 import { RISE_TIME, useHero, type UpperBody } from './humans'
 import { gun } from '../combat/gun'
+import { sfx } from '../audio/sfx'
+import { waterAt } from '../realWorld/waterField'
+import { splash } from '../realWorld/splashes'
+import { drive } from '../vehicle/vehicleStore'
+import { FLOAT, START, swim } from './swim'
 import { applyHolds, boarding, boardingBusy } from '../vehicle/fleet'
 import { createRagdoll, type Ragdoll } from '../combat/ragdoll'
 import { hurtPlayer } from '../combat/combat'
+
+const spot = new Vector3()
+/** How long rolling off a high jump takes. */
+export const ROLL_TIME = 0.8
 
 /** Clip lengths (Quaternius UAL) squeezed into one punch. */
 const JAB_RATE = 0.83 / PUNCH_TIME
@@ -19,6 +29,8 @@ const CROSS_RATE = 1.0 / PUNCH_TIME
 /** Size of the figures, and how far they stand above the root of the avatar. */
 const SIZE = 0.91
 const LIFT = 0.05
+/** How much higher somebody swims on the surface than they float upright. */
+const PRONE = 0.44
 /** Shortest and longest time on the ground after coming off a motorbike. */
 const DOWN_MIN = 1.3
 const DOWN_MAX = 3.4
@@ -26,7 +38,7 @@ const DOWN_MAX = 3.4
 export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: RefObject<LocomotionState> }) {
   const human = useHero()
   const lastPunch = useRef(0)
-  const last = useRef({ shot: 0, reload: 0, recoil: 9, pitch: 0 })
+  const last = useRef({ shot: 0, reload: 0, recoil: 9, pitch: 0, prone: 0 })
   const { world, rapier } = useRapier()
   const tumble = useRef<{ body: Ragdoll | null; t: number }>({ body: null, t: 0 })
   useEffect(() => {
@@ -57,12 +69,29 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
         // Off the motorbike: the avatar takes over from the figure riding it, exactly as it was.
         T.t = 0
         if (f.from) human.mimic(f.from)
+        if (f.shift && human.model.parent) {
+          // Clear of the car they jumped out of.
+          const at = human.model.getWorldPosition(spot)
+          human.model.position.copy(human.model.parent.worldToLocal(at.set(at.x + f.shift.x, at.y + 0.1, at.z + f.shift.z)))
+        }
         T.body = createRagdoll(world, rapier, human.model, { x: f.vx, y: f.vy, z: f.vz }, { x: f.vz * 0.35, y: (Math.random() - 0.5) * 2, z: -f.vx * 0.35 })
         if (f.harm > 0) hurtPlayer(f.harm)
       }
       if (!f.stand) {
         // The body of the player controller stays where it was until the figure knows where it will stand.
         T.body?.update()
+        const hips = T.body?.hips()
+        const water = hips ? waterAt(hips.x, hips.z) : null
+        if (hips && water && water.depth > START && hips.y < water.surface - 0.1 && T.t > 0.05) {
+          // Thrown into the water: from here on they swim.
+          human.straighten()
+          settle()
+          p.fall = null
+          drive.exitTo = { x: hips.x, y: hips.y - 0.9, z: hips.z }
+          splash(hips.x, hips.z, water.surface, 0.7)
+          sfx.splash(0.7)
+          return
+        }
         if (T.body) playerRig.position.copy(T.body.hips()).setY(Math.max(0, T.body.hips().y - 0.5))
         if (p.downT >= 0 || T.t < DOWN_MIN || (T.t < DOWN_MAX && T.body?.settled() === false)) return
         f.stand = human.lying()
@@ -83,6 +112,21 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
       human.straighten()
       settle()
     }
+    if (swim.on && boarding.phase === 'none') {
+      human.wield(false)
+      const pace = locomotion.current.speed
+      const moving = pace > 0.5 || swim.deep > FLOAT + 0.4
+      // The stroke lies half a metre under where a standing head is: at the surface the back has to show.
+      const up = pace > 0.5 && swim.deep < FLOAT + 0.35 ? PRONE : 0
+      last.current.prone += (up - last.current.prone) * (1 - Math.exp(-5 * dt))
+      human.model.position.y = LIFT + last.current.prone
+      human.animate(moving ? 'Swim_Fwd_Loop' : 'Swim_Idle_Loop', dt, moving ? 0.75 + pace * 0.14 : 1)
+      return
+    }
+    if (last.current.prone) {
+      last.current.prone = 0
+      human.model.position.y = LIFT
+    }
     human.wield(gun.drawn)
     if (boardingBusy() && boarding.clip) {
       human.aim(0, boarding.lean)
@@ -99,6 +143,10 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
       const restart = p.punchId !== lastPunch.current
       lastPunch.current = p.punchId
       human.animate(p.punchSide ? 'Punch_Cross' : 'Punch_Jab', dt, p.punchSide ? CROSS_RATE : JAB_RATE, restart)
+      return
+    }
+    if (p.rollT < ROLL_TIME) {
+      human.animate('Roll', dt, 1.35, p.rollT === 0)
       return
     }
     if (p.hurtT < 0.3) {

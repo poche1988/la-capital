@@ -10,6 +10,9 @@ import { timeOfDay } from '../game/timeOfDay'
 import { describeWeather, weather } from '../game/weather/weather'
 import { HEROES, useCast } from '../game/player/cast'
 import { GunHud } from './GunHud'
+import { BodyHud } from './BodyHud'
+import { useBodyHud } from '../game/player/swim'
+import { useSkills } from '../game/player/skills'
 import { useWantedHud } from '../game/police/wanted'
 
 const QUALITY_NAMES = { low: 'Baja', medium: 'Media', high: 'Alta', ultra: 'Ultra (WebGPU)' }
@@ -27,14 +30,17 @@ function changeLevel(setLevel: (l: QualityLevel) => void, next: QualityLevel): v
   requestAnimationFrame(() => requestAnimationFrame(() => window.location.reload()))
 }
 
-function carHint(driving: boolean, kmh: number): string {
+function carHint(driving: boolean, kmh: number, afloat: boolean): string {
+  if (afloat) return isTouchDevice ? '¡El auto se hunde! Tocá «Bajar» para salir nadando' : '¡El auto se hunde! E: salir nadando'
   if (isTouchDevice) return driving ? `${kmh} km/h · joystick: acelerar, frenar y girar · «Freno»: freno de mano · «Cámara»: vista aérea` : 'Tocá «Subir» para manejar'
-  return driving ? `${kmh} km/h · W/S acelerar/frenar · A/D girar · Espacio freno de mano · V cámara aérea · E bajar` : 'E: subir'
+  return driving ? `${kmh} km/h · W/S acelerar/frenar · A/D girar · Espacio freno de mano · V cámara aérea · E bajar (en marcha, tirarse) · en moto, Shift: levantar una rueda` : 'E: subir'
 }
+
+const SWIM_HINT = isTouchDevice ? 'Joystick: nadar (al borde, rápido) · Mantené 👊 para bucear' : 'WASD nadar · Shift más rápido · mantené F o clic para bucear · Espacio subir'
 
 const CONTROLS_HINT = isTouchDevice
   ? 'Joystick: caminar (al borde, correr) · 👊 piña · Revólver: tocá FUEGO para tirar, mantenelo para apuntar · Deslizá la pantalla para mirar · Pellizcá para acercar'
-  : 'Arrastrá para mirar · WASD moverte · Shift correr · Espacio saltar · F o clic piña · Q revólver (clic derecho apuntar, clic tirar, R recargar) · C camiseta · E subir/bajar o robar un auto o una moto · V cámara aérea al manejar · M mapa · Esc soltar el mouse'
+  : 'Arrastrá para mirar · WASD moverte · Shift correr · Espacio saltar · F o clic piña · Q revólver (clic derecho apuntar, clic tirar, R recargar) · C camiseta · E subir/bajar o robar un auto o una moto · V cámara aérea al manejar · M mapa · Tab habilidades · Esc soltar el mouse'
 
 function clockText(hour: number): string {
   const total = Math.floor(hour * 60)
@@ -78,7 +84,8 @@ export function Hud() {
   const level = useQualityStore((s) => s.level)
   const setLevel = useQualityStore((s) => s.setLevel)
   const { fps, drawCalls, triangles, chunkMs } = useStatsStore()
-  const { nearCar, driving, kmh } = useVehicleHud()
+  const { nearCar, driving, kmh, afloat } = useVehicleHud()
+  const swimming = useBodyHud((s) => s.swimming)
   const { health, banner } = useCombatHud()
   const [muted, setMutedState] = useState(isMuted)
   const hero = useCast((s) => HEROES.find((h) => h.id === s.id)!.name)
@@ -113,6 +120,9 @@ export function Hud() {
         <button type="button" className="hud-sound" onClick={() => useCast.getState().setOpen(true)} title="Cambiar de jugador">
           👤 {hero}
         </button>
+        <button type="button" className="hud-sound" onClick={() => useSkills.setState((s) => ({ open: !s.open }))} title="Habilidades (Tab)" aria-label="Habilidades">
+          📊
+        </button>
         {!isTouchDevice && (
           <button type="button" className="hud-sound" onClick={() => useCast.getState().toggleShirt()} aria-pressed={bare} title={(bare ? 'Ponerse la camiseta' : 'Sacarse la camiseta') + ' (C)'}>
             {bare ? '👕' : '💪'}
@@ -122,15 +132,21 @@ export function Hud() {
       <WeatherBadge />
       <WantedStars />
       <GunHud />
+      {swimming && !nearCar && (
+        <div className="hud-panel hud-help" style={{ bottom: 70, textAlign: 'center' }}>
+          {SWIM_HINT}
+        </div>
+      )}
       {(nearCar || driving) && (
         <div className="hud-panel hud-help" style={{ bottom: 70, textAlign: 'center' }}>
-          {carHint(driving, kmh)}
+          {carHint(driving, kmh, afloat)}
         </div>
       )}
       <div className="hud-panel hud-help hud-tip">{CONTROLS_HINT}</div>
       <div className="hud-health" role="meter" aria-label="Salud" aria-valuemin={0} aria-valuemax={100} aria-valuenow={health}>
         <div style={{ width: `${health}%`, background: health > 50 ? '#5fd16a' : health > 25 ? '#f0b43c' : '#e5484d' }} />
       </div>
+      <BodyHud />
       {banner && <div className="hud-banner">{banner}</div>}
     </div>
   )

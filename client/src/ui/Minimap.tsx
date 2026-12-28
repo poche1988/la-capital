@@ -7,6 +7,7 @@ import type { WorldIndex } from '../game/realWorld/types'
 import type { Overview } from '../game/realWorld/chunkStore'
 import { cityView, mapOffset, panView, zoomView, type MapView } from './mapView'
 import { fleet } from '../game/vehicle/fleet'
+import { WORKSHOPS } from '../game/world/spots'
 
 const MINI_SIZE = 200
 const MINI_RADIUS = 160
@@ -131,6 +132,23 @@ function drawBase(canvas: HTMLCanvasElement, index: WorldIndex, view: MapView, b
   ctx.lineJoin = 'round'
   if (big && overview) drawOverview(ctx, overview, toX, toY)
   else drawLocal(ctx, index, view, toX, toY)
+  ctx.font = `bold ${big ? 13 : 11}px system-ui`
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  for (const shop of WORKSHOPS) {
+    const [x, y] = [toX(shop.x), toY(shop.z)]
+    if (x < 0 || y < 0 || x > w || y > h) continue
+    ctx.fillStyle = '#ff8a1f'
+    ctx.fillRect(x - 7, y - 7, 14, 14)
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(-heading)
+    ctx.fillStyle = '#1b1206'
+    ctx.fillText('T', 0, 1)
+    ctx.restore()
+  }
+  ctx.textAlign = 'start'
+  ctx.textBaseline = 'alphabetic'
   for (const s of index.stadiums) {
     const [x, y] = [toX(s.x), toY(s.z)]
     if (x < 0 || y < 0 || x > w || y > h) continue

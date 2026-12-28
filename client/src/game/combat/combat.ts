@@ -9,7 +9,7 @@ import type { Human } from '../player/humans'
 export type Club = 'fiebre' | 'guerreros'
 
 /** Low-frequency copy for the HUD: written only when the rounded health or the banner changes. */
-export const useCombatHud = create<{ health: number; banner: string }>(() => ({ health: 100, banner: '' }))
+export const useCombatHud = create<{ health: number; banner: string; note: string }>(() => ({ health: 100, banner: '', note: '' }))
 
 /** A pedestrian close enough to the player to be punched or run over, published every frame by the crowd. */
 export interface NearbyPed {
@@ -75,7 +75,9 @@ export const combat = {
     /** Seconds spent knocked out; < 0 when standing. */
     downT: -1,
     /** Thrown off a motorbike: a ragdoll until it settles (`stand` null), then getting up at `stand`. */
-    fall: null as { vx: number; vy: number; vz: number; from: Human | null; harm: number; stand: { x: number; z: number; yaw: number } | null } | null,
+    fall: null as { vx: number; vy: number; vz: number; from: Human | null; harm: number; stand: { x: number; z: number; yaw: number } | null; shift?: { x: number; z: number } } | null,
+    /** Seconds since the last roll after a high jump. */
+    rollT: 99,
     facing: 0,
     /** Increments on every punch so the avatar restarts the clip. */
     punchId: 0,
@@ -96,6 +98,8 @@ export const combat = {
   shake: 0,
   /** HUD message (knockout) and when it expires (performance.now()). */
   banner: { text: '', until: 0 },
+  /** Small message that does not cover the game (stunts, the workshop). */
+  note: { text: '', until: 0 },
 }
 
 /** True when (bx, bz) is within `range` of (ax, az) and inside the half-angle `cone` around `facing` (yaw, +z forward). */
@@ -166,7 +170,7 @@ export function pickBrawl(peds: readonly NearbyPed[], px: number, pz: number, ra
   return null
 }
 
-export function hurtPlayer(amount: number): void {
+export function hurtPlayer(amount: number, knockout = 'TE DESMAYASTE'): void {
   const p = combat.player
   if (p.downT >= 0) return
   p.health = Math.max(0, p.health - amount)
@@ -175,7 +179,7 @@ export function hurtPlayer(amount: number): void {
   if (p.health === 0) {
     p.downT = 0
     p.punchT = -1
-    combat.banner = { text: 'TE DESMAYASTE', until: performance.now() + 3500 }
+    combat.banner = { text: knockout, until: performance.now() + 3500 }
   }
 }
 
