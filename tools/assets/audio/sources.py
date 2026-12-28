@@ -52,21 +52,3 @@ LOOPS = {
     'party': (722993, 30.0, 11.0, 120),
     'people': (478248, 30.0, 11.0, 110),
 }
-
-# Shouts, spoken by Piper's Argentinian voice (trained on OpenSLR 61, CC BY-SA 4.0). m = lowered to a man's pitch.
-SHOUTS = {
-    'crash': ['¡Eh! ¡Fijate por dónde vas!', '¡Mirá lo que hiciste, animal!', '¡Aprendé a manejar, che!', '¿Dónde aprendiste a manejar, nene?', '¡Me hiciste mierda el auto!'],
-    'near': ['¡Pará, loco, que me pisás!', '¡Cuidado, que hay gente!', '¡Frená, loco, frená!', '¡Eh! ¡Más despacio!'],
-    'hey': ['¡Eh! ¿Qué hacés?', '¡Pará un poco, che!', '¿Qué te pasa a vos?'],
-    'flee': ['¡Tiene un arma! ¡Corran!', '¡Llamen a la policía!', '¡Dios mío, ayuda!', '¡Vámonos, vámonos de acá!'],
-    'fight': ['¡Dale, vení para acá!', '¿Qué mirás, gato?', '¡Ahora vas a ver, eh!'],
-    'rob': ['Dame el teléfono, rápido.', 'Quedate quieto, eh. No te hagás el vivo.', '¡La plata, dame toda la plata!'],
-    'police': ['¡Alto! ¡Policía!', '¡No te muevas de ahí!', '¡Manos arriba!'],
-    'jam': ['¡Movete, loco, movete!', '¡Avanzá, dale, avanzá!', '¡Dale, papá, dale!'],
-    'robbed': ['¡Eh, mi auto! ¡Me robaron el auto!', '¡Bajate de ahí! ¡Ladrón!'],
-    'hello': ['¿Qué hacés? ¿Todo bien?', 'Buenas, ¿cómo va?', '¡Chau, nos vemos!'],
-    'football': ['¡Pasala, pasala!', '¡Pasame la pelota!', '¡Gooool! ¡Vamos, carajo!', '¡Uy, casi entra!'],
-    'seller': ['¡Churros! ¡Hay churros calentitos!', '¡Chipá, chipá! ¡Calentito el chipá!'],
-    'red': ['¡Aguante la lepra!', '¡El parque es rojo y negro!', '¡Eh, canalla! ¿Qué hacés acá?', '¡Canalla, volvé a tu barrio!'],
-    'blue': ['¡Aguante central, papá!'.replace('central', 'el canalla'), '¡Este barrio es azul y amarillo!', '¡Eh, leproso! ¿Qué hacés acá?', '¡Leproso, volvé a tu barrio!'],
-}

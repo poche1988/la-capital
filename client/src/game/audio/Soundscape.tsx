@@ -11,6 +11,7 @@ import { fly } from '../fly/fly'
 import { bankReady, doppler, ears, loop, placed, type Loop } from './bank'
 import { blend, firing, LAYERS, tone, type EngineKind } from './engine'
 import { radioFor, readyRadio } from './radio'
+import { stepPlayerVoice } from './playerVoice'
 import { stepStreetVoices, surroundings } from './streetVoices'
 import { GESTURES } from './unlock'
 
@@ -155,6 +156,7 @@ export function Soundscape() {
     }
 
     stepStreetVoices(dt)
+    stepPlayerVoice(dt)
     if (!bankReady()) return
     const r = (recorded.current ??= startRecorded())
 

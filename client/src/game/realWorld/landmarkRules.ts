@@ -1,9 +1,11 @@
 import data from './landmarks.json'
 import { applyPark } from './parkRules'
 import { villaChunk } from './villaHouses'
+import { houseOf } from './houses'
 import { fonaviAt } from './barrios'
 import { raise } from './bridgeData'
 import { pointInRing } from './areas'
+import { PETROL_STATIONS } from '../world/fuel'
 import { SPECIES, type ForestTree } from './forestLod'
 import type { ChunkBuilding, ChunkData, ChunkRoad } from './types'
 
@@ -37,7 +39,7 @@ const NARROW = 10
 const widths = new Map(Object.entries(data.widths))
 /** Peatonal Córdoba and Peatonal San Martín, whose buildings have shops all along. */
 const MALLS = /^(cordoba|sanmartinpeatonal)\d/
-const hidden = new Set(LANDMARKS.flatMap((l) => l.hide))
+const hidden = new Set([...LANDMARKS, ...PETROL_STATIONS].flatMap((l) => l.hide))
 
 interface Ground { readonly ring: readonly number[]; readonly floor: boolean; readonly mall: boolean; readonly x0: number; readonly z0: number; readonly x1: number; readonly z1: number }
 const grounds: readonly Ground[] = LANDMARKS.flatMap((l) => [...l.clear.map((ring) => ({ ring, floor: false, mall: false })), ...(l.floors ?? []).map((ring) => ({ ring, floor: true, mall: MALLS.test(l.id) }))]).map(({ ring, floor, mall }) => {
@@ -125,7 +127,7 @@ export function applyRules(chunk: ChunkData): ChunkData {
     const c = applyPark(villaChunk(chunk))
     out = {
       ...c,
-      buildings: c.buildings.filter((b) => !hidden.has(b.id)).map(estate),
+      buildings: c.buildings.filter((b) => !hidden.has(b.id)).map(estate).map(houseOf),
       roads: c.roads.flatMap((r) => cut(narrow.has(r.id) ? { ...r, width: NARROW, oneWay: true } : widths.has(r.id) ? { ...r, width: widths.get(r.id)! } : r)).flatMap(raise),
       areas: c.areas.filter((a) => !mostly(a.ring)),
       trees: c.trees.filter((t) => !cleared(t.x, t.z)),

@@ -45,6 +45,9 @@ import { VehicleFleet } from './game/vehicle/VehicleFleet'
 import { TyreFx } from './game/vehicle/TyreFx'
 import { BlastFx } from './game/vehicle/BlastFx'
 import { RampsAndWorkshops } from './game/world/RampsAndWorkshops'
+import { TrafficLights } from './game/world/TrafficLights'
+import { PetrolStations } from './game/world/PetrolStations'
+import { BarsAndFood } from './game/world/BarsAndFood'
 import { BikeStations } from './game/world/BikeStations'
 import { Paramotor } from './game/fly/Paramotor'
 import { fly } from './game/fly/fly'
@@ -112,6 +115,9 @@ function RosarioScene({ index, spawn }: { index: WorldIndex; spawn: [number, num
         <BlastFx />
         <RampsAndWorkshops />
         <BikeStations />
+        <TrafficLights />
+        <PetrolStations />
+        <BarsAndFood />
         <Paramotor />
         <StreetFights />
         <Graffiti />

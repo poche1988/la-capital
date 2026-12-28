@@ -9,6 +9,8 @@ import { weather } from '../weather/weather'
 import { combat } from '../combat/combat'
 import { sfx } from '../audio/sfx'
 import { shout } from '../audio/voices'
+import { redAhead, signalClock } from '../world/signals'
+import { remark } from '../audio/playerVoice'
 import { applyCar, useCarParts } from './carParts'
 import { bodyOf, follow, paceFor, pedal, progress, steerAlong, turnAhead } from './driver'
 import { forward, stepCar, travelYaw } from './dynamics'
@@ -254,6 +256,7 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
         const damagedOther=other && dent(other,x,z,-nx,-nz,force)
         if(damaged || damagedOther){
           sfx.carHit(Math.min(16,force*.7),{x,z})
+          if(live.role==='player' && force>4)remark('meCrash')
           // Whoever was hit has something to say about it.
           if(other && live.role==='player' && other.occupant==='npc' && closing>2)shout('crash',other,other.id,{reach:26})
           if(other && other.role==='player' && live.occupant==='npc')shout('crash',live,live.id,{reach:26})
@@ -286,6 +289,10 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
       const limit = paceFor(ahead, live.travelled, speedLimit, d)
       let ask = follow(d, v, limit, Infinity, 0)
       const mind = (gap: number, theirs: number): void => void (ask = Math.min(ask, follow(d, v, limit, gap, theirs)))
+      // Red lights are for everybody but whoever is running from something, and never for a bridge above them.
+      const red = live.y > 2 || (live.gang && live.gang.fleeing) ? Infinity : redAhead(ahead, live.travelled, v, signalClock()) - myHalf
+      live.atRed = red > -1 && red < 30
+      if (live.atRed) mind(red + 1.2, 0)
       // The player first: on foot, or at the wheel (bumper to bumper, like any other car).
       const playerHere = Math.abs(playerRig.position.y - live.y) < STOREY
       const me = playerHere ? gapTo(ahead, live.travelled, playerRig.position, 1.6) - myHalf - 0.5 : Infinity
@@ -303,7 +310,7 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
           if (!(still && live.reversing > 0)) mind(g, Math.max(0, o.car.speed * Math.cos(o.car.yaw - s.yaw)))
         }
         // Paths that cross at a corner: one of the two waits before it.
-        if (live.waited < 0 || o.role !== 'traffic' || !o.path || o.occupant !== 'npc') continue
+        if (live.atRed || o.atRed || live.waited < 0 || o.role !== 'traffic' || !o.path || o.occupant !== 'npc') continue
         const c = crossingOf(ahead, lookAhead(o.ahead, o.path, o.travelled))
         if (c && (o.waited < 0 || yields(c, live.id, o.id)) && c.mine > myHalf) {
           givesWay = true

@@ -69,6 +69,8 @@ export interface LiveVehicle {
   readonly driver: Driver
   /** Seconds given way at a crossing; negative while it insists on going first. */
   waited: number
+  /** Standing at, or braking for, a red light: it is not going to cross anybody. */
+  atRed: boolean
   travelled: number
   lane: number
   cruise: number
@@ -177,6 +179,7 @@ export function createLive(e: FleetEntry, roll = Math.random()): LiveVehicle {
     ahead: newAhead(),
     driver: newDriver(e.id + roll),
     waited: 0,
+    atRed: false,
     travelled: 0,
     lane: path ? laneOf(path.at.street.width) + (spec.bike ? KERB : 0) : 2,
     cruise: e.route?.speed ?? 9,

@@ -1,11 +1,12 @@
 import { CanvasTexture, MeshStandardMaterial, SRGBColorSpace } from 'three'
 import type { Club } from './barrios'
+import { shield } from './crest'
 import { drawFigure, HALF, type Figure } from './muralFigures'
 
 /**
  * Painted walls. Football decides the colours of a neighbourhood, and what gets written there is mostly for the other side:
- * the taunts the supporters of Rosario really use, with their sources in docs/BARRIOS.md. No crests or registered names of
- * clubs (CLAUDE.md). Between them, the memorials and declarations of any wall in the city.
+ * the taunts the supporters of Rosario really use, with their sources in docs/BARRIOS.md. Only invented crests and
+ * no registered names of clubs (crest.ts, CLAUDE.md). Between them, the memorials and declarations of any wall in the city.
  */
 export const COLS = 2
 const [CELL_W, CELL_H] = [1024, 170]
@@ -27,13 +28,13 @@ export const DESIGNS: readonly Design[] = [
   { club: 'fiebre', text: 'EL 10 ES LEPROSO', look: 'lime', figure: 'ten' },
   { club: 'fiebre', text: 'CORRÉ, PARLANTE', look: 'lime', figure: 'speaker' },
   { club: 'fiebre', text: 'ALIENTO SÍ · PARLANTES NO', look: 'bands' },
-  { club: 'fiebre', text: 'ACÁ MANDA LA LEPRA', look: 'bands' },
+  { club: 'fiebre', text: 'ACÁ MANDA LA LEPRA', look: 'lime', figure: 'crest', pair: true },
   { club: 'fiebre', text: 'SECANUCA', look: 'spray' },
   { club: 'fiebre', text: 'D10S JUGÓ EN EL PARQUE', look: 'lime', figure: 'ten' },
   { club: 'fiebre', text: 'SINALIENTO', look: 'spray' },
   { club: 'fiebre', text: '23-5-2010 · TE FUISTE A LA B', look: 'lime' },
   { club: 'fiebre', text: 'PARLANTES', look: 'lime', figure: 'speaker', pair: true },
-  { club: 'fiebre', text: 'LEPROSO DESDE LA CUNA', look: 'bands' },
+  { club: 'fiebre', text: 'LEPROSO DESDE LA CUNA', look: 'lime', figure: 'crest', pair: true },
   { club: 'fiebre', text: 'LA LEPRA', look: 'lime', figure: 'ten', pair: true },
   { club: 'fiebre', text: 'EL PARQUE ES ROJINEGRO', look: 'bands' },
   { club: 'fiebre', text: 'LEPRA MI BUEN AMIGO', look: 'bands' },
@@ -43,14 +44,14 @@ export const DESIGNS: readonly Design[] = [
   { club: 'guerreros', text: 'LA PALOMITA · 19-12-71', look: 'lime', figure: 'header' },
   { club: 'guerreros', text: 'HIJO ETERNO', look: 'lime', figure: 'penguin' },
   { club: 'guerreros', text: 'EL CHE ES CANALLA', look: 'lime', figure: 'che' },
-  { club: 'guerreros', text: 'ACÁ MANDA EL CANALLA', look: 'bands' },
+  { club: 'guerreros', text: 'ACÁ MANDA EL CANALLA', look: 'lime', figure: 'crest', pair: true },
   { club: 'guerreros', text: 'PECHO FRÍO', look: 'spray' },
   { club: 'guerreros', text: 'CANALLA 4 · FRÍO 0', look: 'lime', figure: 'penguin' },
   { club: 'guerreros', text: 'EL PADRE MÁS ANTIGUO', look: 'bands' },
   { club: 'guerreros', text: 'HIJOS NUESTROS · +18', look: 'spray' },
   { club: 'guerreros', text: 'EL DÍA DEL ABANDONO', look: 'lime', figure: 'runaway' },
   { club: 'guerreros', text: 'PINGÜINOS', look: 'lime', figure: 'penguin', pair: true },
-  { club: 'guerreros', text: 'CANALLA DESDE LA CUNA', look: 'bands' },
+  { club: 'guerreros', text: 'CANALLA DESDE LA CUNA', look: 'lime', figure: 'crest', pair: true },
   { club: 'guerreros', text: 'ARROYITO AZUL Y AMARILLO', look: 'bands' },
   { club: 'guerreros', text: 'LOS GUERREROS', look: 'lime', figure: 'che', pair: true },
   { club: 'guerreros', text: 'LA ACADEMIA', look: 'bands' },
@@ -64,6 +65,16 @@ export const DESIGNS: readonly Design[] = [
   { club: null, text: 'EL BARRIO NO SE RINDE', look: 'spray' },
 ]
 export const ROWS = Math.ceil(DESIGNS.length / COLS)
+/** Under the writing, the shield of each club on its own, for a whole wall. */
+export const CRESTS: Readonly<Record<Club, number>> = { fiebre: DESIGNS.length, guerreros: DESIGNS.length + 1 }
+export const CREST_ASPECT = 0.86
+const CREST_H = 512
+export const ATLAS_H = ROWS * CELL_H + CREST_H
+/** Left, top, width and height of a design in the atlas (pixels). */
+export function cellOf(design: number): readonly [number, number, number, number] {
+  if (design >= DESIGNS.length) return [(design - DESIGNS.length) * CREST_H, ROWS * CELL_H, CREST_H * CREST_ASPECT, CREST_H]
+  return [(design % COLS) * CELL_W, Math.floor(design / COLS) * CELL_H, CELL_W, CELL_H]
+}
 /**
  * Design for a wall: mostly the club that owns the block and now and then anybody else. The rival only gets to write where
  * neither rules: next to a ground nothing of theirs lasts.
@@ -125,7 +136,7 @@ function paint(g: CanvasRenderingContext2D, d: Design, k: number): void {
     drawFigure(g, d.figure, 22 + half, y, scale, inks)
     left = 40 + half * 2
     if (d.pair) {
-      drawFigure(g, d.figure, w - 22 - half, y, scale, inks, d.figure !== 'ten')
+      drawFigure(g, d.figure, w - 22 - half, y, scale, inks, d.figure !== 'ten' && d.figure !== 'crest')
       right = w - 40 - half * 2
     }
   }
@@ -168,15 +179,19 @@ export function muralMaterial(): MeshStandardMaterial {
   if (made) return made
   const c = document.createElement('canvas')
   c.width = COLS * CELL_W
-  c.height = ROWS * CELL_H
+  c.height = ATLAS_H
   const g = c.getContext('2d')
   if (g) {
     DESIGNS.forEach((d, k) => paint(g, d, k))
+    for (const club of ['fiebre', 'guerreros'] as const) {
+      const [x, y, w, h] = cellOf(CRESTS[club])
+      shield(g, x + 16, y + 16, w - 32, h - 32, false, club)
+    }
     // Sun, damp and plaster coming off.
     g.globalCompositeOperation = 'destination-out'
     let s = 77
     const rnd = (): number => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296)
-    for (let i = 0; i < 4300; i++) {
+    for (let i = 0; i < 4900; i++) {
       g.globalAlpha = 0.12 + rnd() * 0.4
       const r = 1 + rnd() * rnd() * 11
       g.beginPath()
@@ -199,12 +214,12 @@ export function muralMesh(rows: readonly number[]): { position: Float32Array; no
   for (let i = 0; i < n; i++) {
     const [x, y, z, yaw, w, h, design, lift] = rows.slice(i * 8, i * 8 + 8) as [number, number, number, number, number, number, number, number]
     const [nx, nz] = [Math.sin(yaw), Math.cos(yaw)]
-    const [u0, v0] = [(design % COLS) / COLS, 1 - (Math.floor(design / COLS) + 1) / ROWS]
+    const [left, top, wide, high] = cellOf(design)
     ;[[-1, 0], [1, 0], [1, 1], [-1, 1]].forEach(([a = 0, b = 0], k) => {
       const at = i * 4 + k
       out.position.set([x + (nz * a * w) / 2, y + b * h, z - (nx * a * w) / 2], at * 3)
       out.normal.set([nx, 0, nz], at * 3)
-      out.uv.set([u0 + ((a + 1) / 2) / COLS, v0 + b / ROWS], at * 2)
+      out.uv.set([(left + ((a + 1) / 2) * wide) / (COLS * CELL_W), 1 - (top + (1 - b) * high) / ATLAS_H], at * 2)
       out.lift[at] = lift
     })
     out.index.set([0, 1, 2, 0, 2, 3].map((k) => i * 4 + k), i * 6)

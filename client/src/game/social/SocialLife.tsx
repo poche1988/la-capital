@@ -5,6 +5,7 @@ import { BoxGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttri
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { falloff, sfx } from '../audio/sfx'
 import { shout } from '../audio/voices'
+import { speak } from '../audio/bank'
 import { combat, inFront } from '../combat/combat'
 import { gun } from '../combat/gun'
 import { tools } from '../combat/tools'
@@ -33,6 +34,10 @@ import { findBarras, findGatherings, planted, trunkTest, type Gathering } from '
 
 /** Metres at which a gathering comes to life. */
 const SHOWN = 62
+/** Metres from which a group starts singing, seconds between two songs (at least, and at most on top), and of a beat (tools/assets/audio/voices.py). */
+const SONG_FROM = 55
+const SONG_EVERY = [18, 32] as const
+const BEAT = 0.42
 const SIZE = 0.92
 const GROUND = 0.07
 /** Height of a deck chair, against the chair the clip was made for, and how far back the hips are. */
@@ -65,6 +70,8 @@ interface Scene {
   /** Lads of a club: seconds until they make up their minds again. */
   mood: number
   warned: boolean
+  /** Seconds left of the song they are singing. */
+  singing: number
 }
 
 const PEOPLE = { picado: 6, mate: 4, asado: 4, charla: 3, barra: 4 } as const
@@ -192,7 +199,7 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
     ;(k.smoke.material as MeshBasicMaterial).dispose()
     k.smoke.dispose()
   })
-  const state = useRef<{ places: Gathering[]; scenes: Map<string, Scene>; look: number; clock: number; trees: number; truce: number }>({ places: [], scenes: new Map(), look: 0, clock: 0, trees: -1, truce: TRUCE })
+  const state = useRef<{ places: Gathering[]; scenes: Map<string, Scene>; look: number; clock: number; trees: number; truce: number; song: number }>({ places: [], scenes: new Map(), look: 0, clock: 0, trees: -1, truce: TRUCE, song: 6 })
   if (import.meta.env.DEV) Object.assign((globalThis as unknown as { __lc?: object }).__lc ?? {}, { social: state })
 
   const drop = (s: Scene): void => {
@@ -308,7 +315,7 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
       Object.assign(d, { mode: 'rest', left: 1e9, lie: 1 })
       dogs.push(d)
     }
-    return { g, people, match, props, turn: 0, since: 0, time: roll(50) * 20, started: false, mood: 0.6, warned: false }
+    return { g, people, match, props, turn: 0, since: 0, time: roll(50) * 20, started: false, mood: 0.6, warned: false, singing: 0 }
   }
 
   /** The lads of a corner size up whoever goes past; returns whether they are staring. */
@@ -332,7 +339,7 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
           s.warned = true
           s.mood = WARNING * (1 - 0.5 * guard)
         }
-        shout(club === 'fiebre' ? 'red' : 'blue', who, voiceOf(who.id), { female: false, reach: 40, take: (rival ? 2 : 0) + (Math.random() < 0.5 ? 0 : 1) })
+        shout(club === 'fiebre' ? (rival ? 'redBad' : 'red') : rival ? 'blueBad' : 'blue', who, voiceOf(who.id), { female: false, rough: true, reach: 40 })
         if (mood === 'attack') combat.riled.push(...here.slice(0, (Math.random() < 0.5 ? 1 : 2) + Math.round(guard)).map((p) => p.id))
       }
     }
@@ -345,6 +352,7 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
     const me = playerRig.position
     const now = performance.now()
     st.clock += dt
+    st.song -= dt
     st.truce = combat.player.downT >= 0 ? TRUCE : Math.max(0, st.truce - dt)
     st.look += dt
     if (st.look > 0.5) {
@@ -418,7 +426,7 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
           sfx.kick(match.thud * falloff(Math.hypot(me.x - wx, me.z - wz)))
           // A goal has its own shout; the rest is asking for the ball.
           const goal = match.joy > 0
-          if (goal || Math.random() < 0.3) shout('football', { x: wx, z: wz }, Math.floor(b.x * 7) + 40, { female: false, reach: 28, take: goal ? 2 : [0, 1, 3][Math.floor(Math.random() * 3)]! })
+          if (goal || Math.random() < 0.3) shout('football', { x: wx, z: wz }, Math.floor(b.x * 7) + 40, { female: false, rough: true, reach: 28, take: goal ? 2 : [0, 1, 3][Math.floor(Math.random() * 3)]! })
         }
         kit.ball.visible = true
         kit.ball.position.set(wx, GROUND + b.y, wz)
@@ -426,6 +434,15 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
         if (v > 0.05) kit.ball.rotateOnWorldAxis(reachTo.set((b.vx * cos - b.vz * sin) / v, 0, -(b.vx * sin + b.vz * cos) / v), (v * dt) / 0.11)
       }
       const eyed = g.club ? watch(s, g.club, dt, away) : false
+      if (g.club) {
+        // Around their ground they break into song now and then, one group at a time.
+        s.singing -= dt
+        if (st.song <= 0 && !eyed && guardOf(g.club, g.x, g.z) > 0 && Math.hypot(me.x - g.x, me.z - g.z) < SONG_FROM && s.people.filter((p) => p.human && !away(p)).length > 2) {
+          const seconds = speak(g.club === 'fiebre' ? 'chantRed' : 'chantBlue', { at: g, reach: 42, v: 0.9 })
+          s.singing = seconds
+          st.song = seconds ? seconds + SONG_EVERY[0] + Math.random() * SONG_EVERY[1] : 2
+        }
+      }
       s.people.forEach((p, i) => {
         const h = p.human
         if (!h) return
@@ -458,6 +475,14 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
           y -= SEAT_DROP
         } else if (eyed) p.yaw += Math.atan2(Math.sin(Math.atan2(me.x - p.x, me.z - p.z) - p.yaw), Math.cos(Math.atan2(me.x - p.x, me.z - p.z) - p.yaw)) * (1 - Math.exp(-6 * dt))
         else if (listening) clip = 'Idle_Loop'
+        if (s.singing > 0) {
+          // Jumping to the beat, an arm in the air.
+          const beat = (s.singing / BEAT) * Math.PI + i * 0.25
+          clip = 'Idle_Loop'
+          y += Math.abs(Math.sin(beat)) * (0.1 + ((i * 5) % 3) * 0.04)
+          const [ys, yc] = [Math.sin(p.yaw), Math.cos(p.yaw)]
+          h.hold(i % 2 ? 'armL' : 'armR', reachTo.set(p.x + ys * (0.3 + 0.18 * Math.sin(beat * 2)) + (i % 2 ? 1 : -1) * yc * 0.24, y + 1.82, p.z + yc * (0.3 + 0.18 * Math.sin(beat * 2)) - (i % 2 ? 1 : -1) * ys * 0.24), 1)
+        }
         const m = h.model
         m.visible = true
         m.position.set(p.x, y, p.z)

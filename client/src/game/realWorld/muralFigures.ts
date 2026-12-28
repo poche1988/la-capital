@@ -2,12 +2,14 @@
  * Drawings that go with the taunts on the walls (murals.ts, docs/BARRIOS.md), as somebody with a stencil and two cans would do
  * them. Each fills a box 170 high, centred on x = 0, from y = -85 to 85.
  */
-export type Figure = 'speaker' | 'ten' | 'penguin' | 'header' | 'che' | 'runaway'
+export type Figure = 'speaker' | 'ten' | 'penguin' | 'header' | 'che' | 'runaway' | 'crest'
+import { shield } from './crest'
+
 type G = CanvasRenderingContext2D
 export interface Inks { readonly a: string; readonly b: string; readonly dark: string; readonly light: string }
 
 /** Half the width each takes. */
-export const HALF: Readonly<Record<Figure, number>> = { speaker: 78, ten: 78, penguin: 58, header: 118, che: 72, runaway: 78 }
+export const HALF: Readonly<Record<Figure, number>> = { speaker: 78, ten: 78, penguin: 58, header: 118, che: 72, runaway: 78, crest: 66 }
 
 const shape = (g: G, fill: string, path: () => void): void => {
   g.fillStyle = fill
@@ -204,7 +206,9 @@ function runaway(g: G, k: Inks): void {
   for (const y of [-50, -26, 14]) line(g, k.a, 5, [-76, y, -50, y])
 }
 
-const DRAW: Readonly<Record<Figure, (g: G, k: Inks) => void>> = { speaker, ten, penguin, header, che, runaway }
+const crest = (g: G, k: Inks): void => shield(g, -58, -80, 116, 140, false, k.b === '#f1c21b' ? 'guerreros' : 'fiebre')
+
+const DRAW: Readonly<Record<Figure, (g: G, k: Inks) => void>> = { speaker, ten, penguin, header, che, runaway, crest }
 export function drawFigure(g: G, figure: Figure, x: number, y: number, scale: number, inks: Inks, mirrored = false): void {
   g.save()
   g.translate(x, y)

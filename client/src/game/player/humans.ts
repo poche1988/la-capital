@@ -196,7 +196,7 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
     if (hips && rest.t < RISE_BLEND) hips.position.copy(rest.local)
   }
   const applyAim = (): void => {
-    if (!aim.yaw && !aim.pitch) return
+    if (!bend.length || (!aim.yaw && !aim.pitch)) return
     turn.setFromAxisAngle(UP, aim.yaw / bend.length).multiply(tilt.setFromAxisAngle(RIGHT, aim.pitch / bend.length))
     bend.forEach((b) => {
       touch(b)
@@ -322,6 +322,11 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
       if (arms) arms.timeScale = upper?.rate ?? 1
       undo()
       mixer.update(Math.min(dt, 0.1))
+      const chest = bend[bend.length - 1]
+      if (chest && name === 'Idle_Loop' && !upper && !aim.yaw && !aim.pitch && !holds.size && rest.t >= RISE_BLEND) {
+        touch(chest)
+        chest.rotateX(.012 * Math.sin(mixer.time * 1.65 + chest.id))
+      }
       applyAim()
       applyHolds()
       applyRest(dt)

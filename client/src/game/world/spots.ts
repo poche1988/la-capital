@@ -1,3 +1,4 @@
+import { onForecourt } from './fuel'
 import data from './spots.json'
 
 /** Workshops and stunt ramps, placed by tools/worldgen/spots.mjs. */
@@ -27,7 +28,7 @@ export function onRun(r: Ramp, x: number, z: number): { along: number; aside: nu
 }
 export const nearRamp = (x: number, z: number): boolean => RAMPS.some((r) => Math.abs(x - r.x) < 14 && Math.abs(z - r.z) < 14)
 
-/** The run-up and the landing are kept free of trees and lamps. */
+/** Run-ups, landings and forecourts are kept free of trees and lamps. */
 export function keepClear(x: number, z: number): boolean {
   for (const w of WORKSHOPS) if (Math.abs(x - w.x) < 9 && Math.abs(z - w.z) < 9) return true
   for (const r of RAMPS) {
@@ -35,5 +36,5 @@ export function keepClear(x: number, z: number): boolean {
     const { along, aside } = onRun(r, x, z)
     if (Math.abs(aside) < 5.5 && along > -82 && along < 72) return true
   }
-  return false
+  return onForecourt(x, z)
 }

@@ -13,7 +13,10 @@ class GradeEffect extends Effect {
       void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
         vec3 c = sRGBTransferOETF(vec4(max(inputColor.rgb, 0.0), 1.0)).rgb;
         c = max((c + brightness - 0.5) / (1.0 - contrast) + 0.5, 0.0);
-        outputColor = vec4(sRGBTransferEOTF(vec4(c, 1.0)).rgb, inputColor.a);
+        vec3 linearColor = sRGBTransferEOTF(vec4(c, 1.0)).rgb;
+        float key = dot(linearColor, vec3(.2126,.7152,.0722));
+        vec3 tint = mix(vec3(.945,1.01,1.065),vec3(1.045,1.,.94),smoothstep(.04,.68,key));
+        outputColor = vec4(linearColor * tint, inputColor.a);
       }`, { uniforms: new Map([['brightness', new Uniform(brightness)], ['contrast', new Uniform(contrast)]]) })
   }
 }

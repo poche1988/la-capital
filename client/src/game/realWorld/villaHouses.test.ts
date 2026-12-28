@@ -4,7 +4,7 @@ import { pointInRing } from './areas'
 import { buildChunk } from './chunkBuild'
 import { clubAt, clubZone, dangerAt, gangEvery, nameAt, ringBox, VILLAS, villaAt } from './barrios'
 import { applyRules } from './landmarkRules'
-import { COLS, DESIGNS, ROWS } from './murals'
+import { ATLAS_H, cellOf, COLS, CRESTS, DESIGNS } from './murals'
 import { splitVillas } from './villaHouses'
 import type { ChunkData } from './types'
 
@@ -16,6 +16,12 @@ describe('barrios', () => {
   it('knows the settlements by name and how rough each part of the city is', () => {
     expect(villaAt(-5374, 1416)?.name).toBe('Villa Banana')
     expect(nameAt(-5374, 1416)).toBe('Villa Banana')
+    // On either side of the limits the city draws.
+    expect(nameAt(-2300, -1400)).toBe('Pichincha')
+    expect(nameAt(-2841, 78)).toBe('Nuestra Señora de Lourdes')
+    expect(nameAt(-918, -203)).toBe('Centro')
+    expect(nameAt(-4853, -456)).toBe('Echesortu')
+    expect(nameAt(-4000, -3700)).toBe('Arroyito')
     expect(dangerAt(-5374, 1416)).toBe(1)
     expect(dangerAt(0, 0)).toBeLessThan(0.2)
     expect(gangEvery(1)).toBeLessThan(60)
@@ -45,7 +51,13 @@ describe.skipIf(!mapped)('painted walls', () => {
     let [own, rival] = [0, 0]
     for (let i = 0; i < walls; i++) {
       const [u, v] = [b.murals.uv![i * 8]!, b.murals.uv![i * 8 + 1]!]
-      const writer = DESIGNS[Math.round((1 - v) * ROWS - 1) * COLS + Math.round(u * COLS)]!.club
+      // The corner of the quad is the lower left one of its cell.
+      const all = [...DESIGNS.map((d) => d.club), 'fiebre', 'guerreros'] as const
+      const writer = all.find((_, k) => {
+        const [x, y, , h] = cellOf(k)
+        return Math.abs(u * COLS * 1024 - x) < 2 && Math.abs((1 - v) * ATLAS_H - y - h) < 2
+      })
+      expect(CRESTS.guerreros).toBe(all.length - 1)
       if (writer === club) own++
       else if (writer) rival++
     }

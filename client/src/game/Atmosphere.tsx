@@ -3,6 +3,8 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Color, FogExp2, Vector3, type DirectionalLight, type HemisphereLight, type Mesh, type ShaderMaterial } from 'three'
 import { playerRig } from './player/rig'
+import { fly } from './fly/fly'
+import { aerial, flightRange } from './realWorld/flightRange'
 import { reliefAt } from '../world/relief'
 import { useQualitySettings } from './quality/quality'
 import { applyNight, debugClockOffset, fogDensity, nightUniform, skyAt, sunUniform, timeOfDay, timeUniform } from './timeOfDay'
@@ -19,6 +21,9 @@ const skyWeather = { uOvercast: { value: 0 }, uFlash: { value: 0 } }
 
 const SUN_DISTANCE = 120
 const SHADOW_EXTENT = 42
+const shadowDirection = new Vector3()
+const shadowRight = new Vector3()
+const shadowUp = new Vector3()
 /** Recompute the real sun this often (seconds): it moves a quarter of a degree a minute. */
 const SUN_REFRESH = 2
 
@@ -161,11 +166,23 @@ export function Atmosphere() {
       const here = sun.target.position.copy(playerRig.position)
       here.y += reliefAt(here.x, here.z)
       sun.position.copy(here).addScaledVector(state.sunDir, SUN_DISTANCE)
-      sun.target.updateMatrixWorld()
       sun.color.copy(overcastTint(state.sunColor, overcast * 0.7, 0))
       // below the horizon the "sun" becomes a faint moonlight from the opposite side
       const below = state.sunDir.y < 0
       if (below) sun.position.copy(here).addScaledVector(state.sunDir, -SUN_DISTANCE).setY(here.y + 60)
+      // Snap the light and its target together in the shadow camera's image plane.
+      if (shadows) {
+        const texel = 2 * SHADOW_EXTENT / shadowMapSize
+        shadowDirection.subVectors(sun.position, here).normalize()
+        shadowRight.crossVectors(sun.shadow.camera.up, shadowDirection).normalize()
+        shadowUp.crossVectors(shadowDirection, shadowRight)
+        const x = here.dot(shadowRight), y = here.dot(shadowUp)
+        shadowRight.multiplyScalar(Math.round(x / texel) * texel - x)
+        shadowUp.multiplyScalar(Math.round(y / texel) * texel - y)
+        here.add(shadowRight).add(shadowUp)
+        sun.position.add(shadowRight).add(shadowUp)
+      }
+      sun.target.updateMatrixWorld()
       // Under cloud the direct sun (and its shadows) fade; the sky dome carries the light instead.
       sun.intensity = state.sunIntensity * (1 + 0.32 * (1 - state.night)) * (1 - overcast * 0.85)
     }
@@ -175,13 +192,21 @@ export function Atmosphere() {
       h.groundColor.copy(overcastTint(state.hemiGround, overcast * 0.6, overcast * 0.2))
       h.intensity = state.hemiIntensity * (.85 - .3 * (1 - state.night) * (1 - overcast)) * (1 + overcast * 0.15) + flash * 5
     }
+    const far = flightRange(aerial.ready && fly.on ? fly.height : 0)
+    if (camera.far !== far) {
+      camera.far = far
+      camera.updateProjectionMatrix()
+    }
     if (scene.fog instanceof FogExp2) {
       scene.fog.color.copy(overcastTint(state.fogColor, overcast * 0.8, overcast * 0.25 + rain * 0.1))
       scene.fog.color.lerp(dayHaze,.58*(1-state.night)*(1-overcast))
       const park = 1 - 0.58 * Math.max(0, Math.min(1, (1050 - Math.hypot(playerRig.position.x + 2640, playerRig.position.z - 1100)) / 560))
       scene.fog.density = fogDensity(fogFar, (1 - 0.3 * (1 - state.night) * (1 - overcast)) * state.haze * (park + (1 - park) * rain) * (1 + overcast * 0.35 + rain * 1.6)) / (1 + 0.7 * Math.min(1, playerRig.position.y / 70)) // the air is clearer from above
+      scene.fog.density = 1 / (1 / scene.fog.density + (far - 600) / (2.9 + 5 * rain))
     }
-    // The sky box (450 m) must travel with the camera: the city spans kilometres around the origin.
+    // Keep the sky behind the distant skyline.
+    const dome = gpuSky?.object ?? sky.current
+    dome?.scale.setScalar(far * .75)
     sky.current?.position.copy(camera.position)
     gpuSky?.update(state.sunDir, state.rayleigh, camera.position, overcast, flash * 0.6)
     const mat = sky.current?.material as ShaderMaterial | undefined

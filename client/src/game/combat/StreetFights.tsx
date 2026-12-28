@@ -17,6 +17,8 @@ import { spill, throwRider, velocityOf } from '../vehicle/moto'
 import { AT_ONCE, footwork, newBrawler, stepBrawler, type Brawler } from './brawler'
 import { tools } from './tools'
 import { calls, CALL_EVERY, comeAtOnce, defenders, patience, SHOUT_AFTER } from '../social/defend'
+import { comeRunning, helpers, pickFoe, RALLY_AFTER, RALLY_EVERY, standBy, threatens } from '../social/allies'
+import { coloursOf, useCast } from '../player/cast'
 import { KIT } from '../player/clubKit'
 import { BLOCKED, defend, isCut, MOVES, type MoveName } from './moves'
 import { guardPose, kickPose } from './poses'
@@ -43,11 +45,11 @@ import { spawnImpact, spawnShot } from './gunfirePool'
 import { createRagdoll, type Ragdoll } from './ragdoll'
 import { commitCrime, starsFor, wanted } from '../police/wanted'
 import { falloff, sfx } from '../audio/sfx'
-import { voiceOf } from '../audio/streetVoices'
+import { rough, voiceOf } from '../audio/streetVoices'
 import { shout, type Words } from '../audio/voices'
 
 /** Skinned rigs for pedestrians that left the crowd: fighters, runners and bodies on the ground. */
-const ACTORS = 8
+const ACTORS = 10
 const FLEE_SPEED = 5.6
 const WALK_SPEED = 1.3
 const GROUND_Y = 0.07
@@ -102,6 +104,9 @@ interface Actor {
   shootIn: number
   recoil: number
   sight: boolean
+  /** One of the player's own, here to help; and somebody an ally drew away from the player, whom they go back to. */
+  ally: boolean
+  grudge: boolean
   /** On the ground: when they get up (Infinity: they do not). */
   wake: number
 }
@@ -149,6 +154,8 @@ export function StreetFights() {
   const slots = useRef<(Actor | null)[]>(Array.from({ length: ACTORS }, () => null))
   /** Seconds of painting they have put up with, since the last of it, and until they can call for more people. */
   const turf = useRef({ seen: 0, idle: 9, call: 0 })
+  /** Seconds somebody has been after the player, and until more of their own can come. */
+  const rally = useRef({ t: 0, call: 0 })
   const brawlClock = useRef(0)
   const blast = useRef(newestBlast())
   const hud = useRef({ health: 100, banner: '', note: '' })
@@ -209,12 +216,19 @@ export function StreetFights() {
       if (i >= 0) slots.current[i] = null
       if (a.id.startsWith('spawn-')) combat.removed.delete(a.id)
       else combat.removed.set(a.id, now + returnIn * 1000)
-      // Anyone fighting this actor loses interest.
-      for (const o of slots.current) if (o && o.target === a) calm(o)
+      disengage(a)
+    }
+    /** Whoever was fighting `a` loses interest, or goes back to the player if that is whom they came for. */
+    const disengage = (a: Actor): void => {
+      for (const o of slots.current) {
+        if (!o || o.target !== a) continue
+        if (o.grudge && P.downT < 0 && o.mode !== 'down') Object.assign(o, { target: 'player', grudge: false })
+        else calm(o)
+      }
     }
     const isWoman = (a: Actor): boolean => women.includes(a.human)
     const says = (words: Words, a: Actor, chance = 1): void => {
-      if (Math.random() < chance) shout(words, a, voiceOf(a.id), { female: isWoman(a), reach: 26 })
+      if (Math.random() < chance) shout(words, a, voiceOf(a.id), { female: isWoman(a), rough: !a.cop && (a.armed || rough(a)), reach: 26 })
     }
     const calm = (a: Actor): void => {
       if (a.mode === 'down' || a.mode === 'held' || a.mode === 'rise') return
@@ -279,6 +293,8 @@ export function StreetFights() {
         shootIn: 0.7 + Math.random() * 0.5,
         recoil: 9,
         sight: false,
+        ally: false,
+        grudge: false,
         wake: Infinity,
       }
       slots.current[free] = a
@@ -323,7 +339,7 @@ export function StreetFights() {
       a.wake = a.health > 0 ? WAKE_MIN + Math.random() * 1.6 : Infinity
       a.pooled = false
       a.brawl.t = -1
-      for (const o of slots.current) if (o && o.target === a) calm(o)
+      disengage(a)
     }
 
     /** A shot or a blow to somebody on a motorbike: the driver takes the bike down, the passenger just falls off. */
@@ -364,7 +380,10 @@ export function StreetFights() {
       if (!launch && a.health <= 0) sfx.fall(loud)
       spawnBlood(a.x, floor + (launch ? 1.0 : blade ? 1.2 : 1.45) * a.scale, a.z, nx, nz, launch ? 28 : blade ? 18 : bullet ? 14 : 7, launch ? 4.8 : 2.2, floor)
       a.attacker = attacker
+      if (attacker === 'player' && a.health <= 0) combat.felled++
       if (attacker === 'player') commitCrime(bullet ? (a.cop ? 'copShooting' : 'shooting') : a.cop ? 'copHit' : blade ? 'stabbing' : launch ? 'runover' : a.health <= 0 ? 'knockout' : 'punch')
+      // Busy with whoever stands by the player.
+      if (attacker && attacker !== 'player' && attacker.ally && a.target === 'player' && a.health > 0 && Math.random() < 0.75) Object.assign(a, { target: attacker, grudge: true })
       if ((bullet || blade) && a.health <= 0) sfx.scream(a, isWoman(a))
       else if (attacker === 'player' && !launch && a.health > 0) says('hey', a, 0.3)
       if (launch || heavy || a.health <= 0) {
@@ -417,6 +436,20 @@ export function StreetFights() {
       sfx.punch(MOVES[move].heavy ? 0.9 : 0.5)
       const floor = floorAt(px, pz)
       spawnBlood(px, floor + 1.45, pz, dx / d, dz / d, 5, 2, floor)
+    }
+
+    /** Two people of a club come running to where the player is, out of sight if possible and with nothing in between. */
+    const comeOver = (club: Club, start: 'fight' | 'ally'): void => {
+      const from = Math.random() * Math.PI * 2
+      for (let k = 0, put = 0; k < 16 && put < 2; k++) {
+        const yaw = P.facing + Math.PI + (k < 8 ? (from % 1.6) - 0.8 : from) + k * 0.4
+        const d = 15 + (k % 3) * 3
+        const [dx, dz] = [Math.sin(yaw), Math.cos(yaw)]
+        const y = playerRig.position.y + 0.9
+        if (tooDeep(px + dx * d, pz + dz * d) || world.castRay(new rapier.Ray({ x: px + dx * 0.6, y, z: pz + dz * 0.6 }, { x: dx, y: 0, z: dz }), d, true, flags | rapier.QueryFilterFlags.EXCLUDE_KINEMATIC, undefined, undefined, playerRig.body ?? undefined)) continue
+        put++
+        combat.spawns.push({ x: px + dx * d, z: pz + dz * d, yaw: yaw + Math.PI, shirt: KIT[club][put === 1 ? 'shirt' : 'hood'], cop: false, club, start, vx: 0, vz: 0 })
+      }
     }
 
     const fightersOnPlayer = (): number => slots.current.filter((a) => a && a.mode !== 'down' && a.target === 'player').length
@@ -528,7 +561,7 @@ export function StreetFights() {
         if (other ? other.armed && other.mode === 'walkoff' : p.kind === 'walker' && p.ped.thug) {
           const thug = asActor(p)
           if (thug) Object.assign(thug, thug.armed ? { mode: 'fight', target: 'player', t: 0 } : { mode: 'flee', t: 0, threatX: px, threatZ: pz })
-        } else if ((!other || (other.mode === 'walkoff' && !other.cop)) && fled < 4 && slots.current.filter((a) => !a).length > 2) {
+        } else if ((!other || (other.mode === 'walkoff' && !other.cop && !other.ally)) && fled < 4 && slots.current.filter((a) => !a).length > 2) {
           const runner = asActor(p)
           if (runner) {
             Object.assign(runner, { mode: 'flee', t: 0, threatX: px, threatZ: pz })
@@ -556,7 +589,7 @@ export function StreetFights() {
       const provoked = alarmed || (gun.drawn && gun.aiming && inFront(px, pz, gun.yaw, v.x, v.z, 24, 0.12))
       const { cruise, fire } = stepGang(g, { distance, bearing, seen, provoked, playerDown: P.downT >= 0 || P.fall !== null }, dt)
       v.cruise = cruise
-      if (distance < 14 && !g.fleeing && !drive.driving && Math.random() < dt * 0.8) shout('rob', v, voiceOf(String(v.id)), { female: false, reach: 34 })
+      if (distance < 14 && !g.fleeing && !drive.driving && Math.random() < dt * 0.8) shout('rob', v, voiceOf(String(v.id)), { female: false, rough: true, reach: 34 })
       const k = 1 - Math.exp(-7 * dt)
       g.aimYaw += ((g.shots > 0 ? Math.max(-1.9, Math.min(1.9, bearing)) : 0) - g.aimYaw) * k
       g.aimPitch += ((g.shots > 0 ? Math.atan2(from.y - chest, distance) : 0) - g.aimPitch) * k
@@ -647,7 +680,7 @@ export function StreetFights() {
     if (T && P.downT < 0) {
       const before = W.seen
       W.seen += dt
-      const voice = (who: { x: number; z: number; id: string }): boolean => shout(T.club === 'fiebre' ? 'red' : 'blue', who, voiceOf(who.id), { female: false, reach: 45, take: 2 + Math.floor(Math.random() * 2) })
+      const voice = (who: { x: number; z: number; id: string }): boolean => shout(Math.random() < 0.5 ? 'paint' : T.club === 'fiebre' ? 'redBad' : 'blueBad', who, voiceOf(who.id), { female: false, rough: true, reach: 45 })
       const room = comeAtOnce(T.guard) - fightersOnPlayer()
       // Those who had walked off come back as well.
       const back = slots.current.filter((a): a is Actor => !!a && a.mode === 'walkoff' && a.health > 12)
@@ -667,21 +700,51 @@ export function StreetFights() {
         }
         if (!sent && room > 1 && calls(T.guard) && W.call <= 0) {
           W.call = CALL_EVERY
-          const from = Math.random() * Math.PI * 2
-          for (let k = 0, put = 0; k < 16 && put < 2; k++) {
-            // Out of the player's sight if possible, and with nothing in between.
-            const yaw = P.facing + Math.PI + (k < 8 ? (from % 1.6) - 0.8 : from) + k * 0.4
-            const d = 15 + (k % 3) * 3
-            const [dx, dz] = [Math.sin(yaw), Math.cos(yaw)]
-            const y = playerRig.position.y + 0.9
-            if (tooDeep(px + dx * d, pz + dz * d) || world.castRay(new rapier.Ray({ x: px + dx * 0.6, y, z: pz + dz * 0.6 }, { x: dx, y: 0, z: dz }), d, true, flags | rapier.QueryFilterFlags.EXCLUDE_KINEMATIC, undefined, undefined, playerRig.body ?? undefined)) continue
-            put++
-            combat.spawns.push({ x: px + dx * d, z: pz + dz * d, yaw: yaw + Math.PI, shirt: KIT[T.club][put === 1 ? 'shirt' : 'hood'], cop: false, club: T.club, start: 'fight', vx: 0, vz: 0 })
-          }
+          comeOver(T.club, 'fight')
         }
       }
     }
     combat.trespass = null
+
+    // ---- The player's own lads step in when somebody goes for the player ----
+    const mine = coloursOf(useCast.getState().id, false)!
+    const foes = P.downT >= 0 ? [] : slots.current.filter((a): a is Actor => !!a && !a.ally && a.mode !== 'down' && a.mode !== 'held' && a.mode !== 'rise' && a.mode !== 'flee' && (a.target === 'player' || a.grudge) && threatens(a, mine) && Math.hypot(a.x - px, a.z - pz) < 32)
+    const R = rally.current
+    R.call -= dt
+    R.t = foes.length ? R.t + dt : 0
+    // Nobody left to fight: they stay around as whoever they were.
+    if (!foes.length) for (const a of slots.current) if (a?.ally && a.mode === 'walkoff') a.ally = false
+    if (foes.length) {
+      const busy = (f: Actor): number => slots.current.filter((o) => o?.ally && o.target === f).length
+      const send = (a: Actor): void => {
+        a.ally = true
+        if (a.mode === 'walkoff') Object.assign(a, { mode: 'fight', target: pickFoe(foes, a, busy), t: 0 })
+      }
+      for (const a of slots.current) {
+        if (!a?.ally) continue
+        // Whoever runs away is let go: the player comes first.
+        if (a.mode === 'fight' && a.target instanceof Object && a.target.mode === 'flee') calm(a)
+        if (a.mode === 'walkoff' && a.health > 12) send(a)
+      }
+      const room = standBy(mine, px, pz) - slots.current.filter((a) => a?.ally && a.mode !== 'down').length
+      if (R.t > RALLY_AFTER && room > 0) {
+        const around = [...slots.current.filter((a): a is Actor => !!a && !a.ally && a.mode === 'walkoff' && a.health > 12), ...combat.nearby.filter((p) => !combat.removed.has(p.id))]
+        let sent = 0
+        for (const who of helpers(around, mine, px, pz, room)) {
+          const a = 'human' in who ? who : acquire(who)
+          if (!a) break
+          a.drawn = false
+          send(a)
+          combat.allies++
+          if (sent++ === 0) says(foes[0]!.cop ? 'allyCop' : mine === 'fiebre' ? 'allyRed' : 'allyBlue', a)
+        }
+        if (sent) combat.note = { text: mine === 'fiebre' ? 'Los leprosos te bancan' : 'Los canallas te bancan', until: now + 3000 }
+        else if (R.call <= 0 && comeRunning(mine, px, pz)) {
+          R.call = RALLY_EVERY
+          comeOver(mine, 'ally')
+        }
+      }
+    }
 
     // ---- People put on the street by cars and patrols ----
     while (combat.spawns.length) {
@@ -694,7 +757,12 @@ export function StreetFights() {
         if (s.byPlayer) a.attacker = 'player'
         knockDown(a, { x: s.vx, y: s.vy ?? 1, z: s.vz }, s.from !== undefined)
       } else if (s.start === 'held') Object.assign(a, { mode: 'held', attacker: 'player' })
-      else Object.assign(a, { mode: 'fight', target: 'player' })
+      else if (s.start === 'ally') {
+        const foe = slots.current.find((o) => o && !o.ally && o.mode === 'fight' && o.target === 'player' && threatens(o, s.club!))
+        combat.allies++
+        Object.assign(a, foe ? { ally: true, mode: 'fight', target: foe } : { ally: true })
+        says(foe?.cop ? 'allyCop' : s.club === 'fiebre' ? 'allyRed' : 'allyBlue', a)
+      } else Object.assign(a, { mode: 'fight', target: 'player' })
       if (s.start === 'fight' && !s.club) says(s.cop ? 'police' : 'fight', a)
     }
 
@@ -728,7 +796,7 @@ export function StreetFights() {
         h.rising(dt)
         if (a.t > RISE_TIME) {
           says(a.id.startsWith('spawn-') ? 'robbed' : 'hey', a, a.attacker === 'player' ? 0.6 : 0)
-          const back = a.attacker === 'player' && !drive.driving && !aloft() && (a.cop || a.armed || Math.random() < 0.25)
+          const back = (a.attacker === 'player' || (a.cop && toPlayer < 25)) && !drive.driving && !aloft() && P.downT < 0 && (a.cop || a.armed || Math.random() < 0.25)
           Object.assign(a, back ? { mode: 'fight', target: 'player', t: 0, shootIn: 0.6 } : { mode: 'flee', t: 0, threatX: px, threatZ: pz })
         }
         continue
@@ -795,6 +863,8 @@ export function StreetFights() {
           const dist = Math.hypot(dx, dz)
           turnTowards(a, Math.atan2(dx, dz), dt)
           h.aim(0, 0)
+          // Hand to hand with somebody else: the gun goes away.
+          if (a.armed && target !== 'player') h.wield(false)
           if (a.cop && a.armed && target === 'player' && policeDraw(starsFor(wanted.heat), gun.drawn || tools.held === 'knife')) a.drawn = true
           if (a.weapon && a.drawn && target === 'player') {
             const { range, every, aim, damage } = a.weapon
@@ -843,14 +913,16 @@ export function StreetFights() {
           } else {
             // Fists: brawler.ts decides, this carries it out.
             const b = a.brawl
-            const rush = slots.current.filter((o) => o && o !== a && o.mode === 'fight' && o.target === target && !o.drawn && (o.brawl.plan === 'close' || o.brawl.plan === 'strike')).length
+            const rush = slots.current.filter((o) => o && o !== a && o.mode === 'fight' && o.target === target && (target !== 'player' || !o.drawn) && (o.brawl.plan === 'close' || o.brawl.plan === 'strike')).length
             const threatened =
               target === 'player'
                 ? P.punchT >= 0 && P.punchT < MOVES[P.move ?? 'jab'].impact && inFront(px, pz, P.facing, a.x, a.z, 2.3, 0.8)
                 : !!target && target.target === a && target.brawl.t >= 0 && target.brawl.t < MOVES[target.brawl.move].impact
             const before = b.t
             const thrown = stepBrawler(b, { dist, threatened, turn: rush < AT_ONCE }, Math.random, dt) === 'throw'
-            const { ahead, aside } = footwork(b, dist)
+            const { ahead: walk, aside } = footwork(b, dist)
+            // Whoever comes to help comes running.
+            const ahead = a.ally && dist > 6 ? FLEE_SPEED : walk
             const [ux, uz] = [dx / (dist || 1), dz / (dist || 1)]
             const pace = Math.hypot(ahead, aside)
             const moved = pace > 0.15 && step(a, ux * ahead + uz * aside, uz * ahead - ux * aside, pace)
@@ -874,7 +946,7 @@ export function StreetFights() {
             } else {
               const run = moved && ahead > 2.4
               guardPose(h, h.model, run ? 0 : b.plan === 'guard' ? 1 : dist < 5 ? 0.5 : 0)
-              h.animate(run ? 'Jog_Fwd_Loop' : moved ? 'Walk_Loop' : 'Idle_Loop', dt, moved && ahead < -0.2 ? -1.2 : moved && !run ? 1.2 : 1)
+              h.animate(run ? (ahead > 5 ? 'Sprint_Loop' : 'Jog_Fwd_Loop') : moved ? 'Walk_Loop' : 'Idle_Loop', dt, moved && ahead < -0.2 ? -1.2 : moved && !run ? 1.2 : 1)
             }
             if (dist > 40) calm(a)
           }

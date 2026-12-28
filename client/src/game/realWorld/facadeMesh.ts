@@ -2,9 +2,12 @@ import { fillLifts, levelOf, raiseRows, slackAt } from './buildingLevel'
 import { Color, ShapeUtils, Vector2 } from 'three'
 import { Bay, BAY_WIDTH, Era, facadeEra, facadeFinish, Finish, packCode, STOREY_HEIGHT, type BayType, type FinishType } from './facadeAtlas'
 import { FACADES, HOUSES, hashString, pitchedRoof, RIDGE_HEIGHT, ridgeAcross } from './mesh'
+import { BOLD, floorsOf, isHouse, PAINTS } from './houses'
+import { barrioAt } from './barrios'
 import { Surroundings } from './surroundings'
+import { behindFront } from '../world/venues'
 import { clubZone, dangerAt } from './barrios'
-import { designFor, MURAL_ASPECT } from './murals'
+import { CREST_ASPECT, CRESTS, designFor, MURAL_ASPECT } from './murals'
 import type { ChunkBuilding, ChunkRoad } from './types'
 
 export interface FacadeMesh {
@@ -160,21 +163,25 @@ export function buildFacades(buildings: readonly ChunkBuilding[], roads?: readon
     // One winding for everybody: walking along an edge keeps the building on the left-hand side of its outward normal.
     if (signedArea(pts) > 0) pts = pts.reverse()
     const seed = hashString(b.id)
-    const storeys = Math.max(1, Math.min(MAX_STOREYS, Math.round(b.height / STOREY_HEIGHT)))
+    const house = isHouse(b.kind) ? b.kind : null
+    const [italian, english, chalet, plain, petit, selfBuilt] = [house === 'chorizo', house === 'ingles', house === 'chalet', house === 'racional', house === 'petit', house === 'obra']
+    const storeys = house ? floorsOf(house, b.height) : Math.max(1, Math.min(MAX_STOREYS, Math.round(b.height / STOREY_HEIGHT)))
     const villa = b.kind === 'villa'
-    const paints = villa ? BARE : b.kind === 'fonavi' ? ESTATE : storeys <= 3 ? HOUSES : FACADES
+    const paints = house ? (italian && barrioAt(pts[0]![0], pts[0]![1]) === 'Pichincha' ? BOLD : PAINTS[house]) : villa ? BARE : b.kind === 'fonavi' ? ESTATE : storeys <= 3 ? HOUSES : FACADES
     base.set(paints[(seed >>> 4) % paints.length]!)
     out.tint.copy(base)
     const storeyH = b.height / storeys
     const tower = storeys >= 5
     const plant = PLANT.has(b.kind)
-    const era = villa || b.kind === 'fonavi' ? Era.Rational : facadeEra(seed, storeys)
+    const era = italian || petit ? Era.Old : english ? Era.Old : chalet || selfBuilt ? ((seed >>> 17) % 3 ? Era.Modern : Era.Rational) : plain ? Era.Rational : villa || b.kind === 'fonavi' ? Era.Rational : facadeEra(seed, storeys)
     const style = era + 4 * ((seed >>> 21) % 2)
-    const finish: FinishType = villa ? ((seed >>> 4) % paints.length < 5 ? Finish.Brick : (seed >>> 4) % paints.length < 6 ? Finish.Concrete : Finish.Plaster) : era === Era.Old ? Finish.Plaster : facadeFinish(seed, storeys)
+    // What was never rendered: hollow brick, or the grey of the first coat.
+    const raw = selfBuilt ? (seed >>> 12) % 10 : 9
+    const finish: FinishType = english ? Finish.Brick : selfBuilt ? (raw < 3 ? Finish.Brick : raw < 5 ? Finish.Concrete : Finish.Plaster) : house ? Finish.Plaster : villa ? ((seed >>> 4) % paints.length < 5 ? Finish.Brick : (seed >>> 4) % paints.length < 6 ? Finish.Concrete : Finish.Plaster) : era === Era.Old ? Finish.Plaster : facadeFinish(seed, storeys)
     const code = (bay: BayType, f: FinishType = finish) => packCode(bay, f, style)
     const flat = !pitchedRoof(b)
     const rhythm = (seed >>> 9) % 4
-    const parapet = villa ? 0 : flat ? (era === Era.Old && !tower ? 1.05 : 0.85) : 0
+    const parapet = villa ? 0 : selfBuilt ? 0.3 : petit ? 0.3 : plain ? 1 : flat ? (era === Era.Old && !tower ? 1.05 : 0.85) : 0
 
     const { drop, lift } = levelOf(b)
     const slack = slackAt(pts[0]![0], pts[0]![1])
@@ -197,11 +204,12 @@ export function buildFacades(buildings: readonly ChunkBuilding[], roads?: readon
       let blind = true
       if (length < 0.05) return
       if (drop > 0.04) out.wall(a, c, -drop, 0, nextId(), code(Bay.Blank), 0.7, 0.8)
-      const count = Math.max(1, Math.round(length / BAY_WIDTH))
+      const count = Math.max(1, Math.round(length / (italian || petit || english ? 2.45 : BAY_WIDTH)))
       const width = length / count
       const at = (t: number): Pt => [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t]
       const yaw = Math.atan2(n[0], n[1])
-      const entrance = e === door ? Math.floor(count / 2) : -1
+      // The passage of the old houses runs along one side of the lot.
+      const entrance = e !== door ? -1 : italian && count < 6 ? ((seed >>> 19) % 2 ? count - 1 : 0) : Math.floor(count / 2)
       const trade = front > 0 && !plant && (TRADE.has(b.kind) || (seed >>> 5) % 100 < (villa ? 3 : front === 3 ? 94 : front === 2 ? 46 : tower ? 22 : 7))
       const balcony = (k: number): boolean => {
         if (!front || !room || plant || villa || width < 2.6 || storeys < 2 || (seed >>> 7) % 5 === 0) return false
@@ -212,7 +220,7 @@ export function buildFacades(buildings: readonly ChunkBuilding[], roads?: readon
       }
       // Low houses of the quieter streets have a stretch of wall somebody painted.
       const written = (seed >>> 3) ^ Math.imul(e + 1, 40503)
-      const paintable = modules?.murals !== undefined && front < 2 && storeys <= 8 && length > 5
+      const paintable = modules?.murals !== undefined && !italian && !petit && front < 2 && storeys <= 8 && length > 5
       const rough = paintable && storeys <= 3 ? dangerAt(a[0], a[1]) : 0
       // In the streets of a club, one low wall in two, and the ground floor of some blocks of flats.
       const own = paintable ? clubZone(a[0], a[1]).strength : 0
@@ -223,9 +231,15 @@ export function buildFacades(buildings: readonly ChunkBuilding[], roads?: readon
       const paintOn = (from: number, to: number, y: number, tall: number): void => {
         const w = (to - from) * width - 0.5
         if (w < 3 || tall < 0.7) return
-        const h = Math.min(tall, w / MURAL_ASPECT * 1.35)
         const [x, z] = at((from + to) / 2 / count)
         const turf = clubZone(x, z)
+        // On one wall in six of their own streets, nothing but the shield.
+        if (turf.strength > 0.3 && tall > 1.3 && (written >>> 4) % 6 === 0) {
+          const high = Math.min(tall * 0.92, 2.3, w / CREST_ASPECT)
+          modules!.murals!.push(x + n[0] * 0.03, y + (tall - high) * 0.4, z + n[1] * 0.03, yaw, high * CREST_ASPECT, high, CRESTS[turf.club], lift)
+          return
+        }
+        const h = Math.min(tall, w / MURAL_ASPECT * 1.35)
         modules!.murals!.push(x + n[0] * 0.03, y + Math.max(0, tall - h) * 0.3, z + n[1] * 0.03, yaw, Math.min(w, h * MURAL_ASPECT * 1.1), h, designFor(turf.club, written >>> 2, turf.strength), lift)
       }
       for (let k = 0; k < count; k++) {
@@ -260,18 +274,26 @@ export function buildFacades(buildings: readonly ChunkBuilding[], roads?: readon
             if (plant) bay = Bay.Garage
             else if (k === entrance) bay = tower ? Bay.Lobby : Bay.Door
             else if (trade && width >= 2.4) bay = Bay.Shop
-            else if (front && width >= 2.9 && k === entrance - 1 && (seed >>> 11) % 100 < (tower ? 70 : 45)) bay = Bay.Garage
+            else if (front && !italian && !english && width >= 2.9 && k === entrance - 1 && (seed >>> 11) % 100 < (tower ? 70 : 45)) bay = Bay.Garage
             else if ((tower && front && column % 3) || (villa && column % 5 < 2)) bay = Bay.Blank
             if (paredon && k !== entrance) bay = Bay.Blank
-            if (bay !== Bay.Blank) run = k + 1
+            // A bar or a restaurant brings its own front (BarsAndFood.tsx).
+            const rented = front > 0 && behindFront(mx, mz, n[0], n[1])
+            if (rented) bay = Bay.Blank
+            if (rented || bay !== Bay.Blank) run = k + 1
             else if (paredon && k + 1 - run > best[1]! - best[0]!) best = [run, k + 1]
           } else if (villa && column % 3 === 0) bay = Bay.Blank
           else if (balcony(k)) bay = Bay.Balcony
+          if (front && s === 0 && bay === Bay.Window && (selfBuilt ? column % 8 < 7 : house && !petit ? column % 5 < 3 : villa && column % 2)) bay = Bay.Barred
           // Sides and backs: mostly blank wall with columns of small bathroom and kitchen windows.
           if (quiet && bay === Bay.Window) bay = column % 5 < 2 ? Bay.Blank : column % 5 === 2 ? Bay.Vent : Bay.Window
           const stone = s === 0 && storeys >= 4 && front > 0
           const pid = id + s * 0.137 * 97
-          out.wall(p, q, y0, y1, pid, code(bay, stone ? Finish.Stone : finish), s ? 1 : BASE_SHADE)
+          // The floor added later is still waiting for its render.
+          const later = selfBuilt && s > 0 && finish === Finish.Plaster && (seed >>> 14) % 5 < 3
+          if (later) out.tint.set(BARE[(seed >>> 4) % 5]!)
+          out.wall(p, q, y0, y1, pid, code(bay, later ? Finish.Brick : (stone || (petit && s === 0)) ? Finish.Stone : finish), s ? 1 : BASE_SHADE)
+          if (later) out.tint.copy(base)
           if (bay === Bay.Balcony) {
             const joined = (j: number) => j >= 0 && j < count && balcony(j)
             if (era === Era.Old) modules?.balconies.push(mx, y0, mz, yaw, width, storeyH / STOREY_HEIGHT)
@@ -297,7 +319,10 @@ export function buildFacades(buildings: readonly ChunkBuilding[], roads?: readon
       if (parapet) {
         const inner = (p: Pt): Pt => [p[0] - n[0] * PARAPET_THICK, p[1] - n[1] * PARAPET_THICK]
         const top = b.height + parapet
-        out.wall(a, c, b.height, top, id, code(blind && !front ? Bay.Party : Bay.Blank))
+        // Balusters between piers over the old fronts, or a blind parapet.
+        const open = italian && front > 0 && (seed >>> 23) % 3 > 0
+        if (open) for (let k = 0; k < count; k++) out.wall(at(k / count), at((k + 1) / count), b.height, top, id, code(count > 2 && (k === 0 || k === count - 1) && (seed >>> 25) % 2 ? Bay.Blank : Bay.Balusters))
+        else out.wall(a, c, b.height, top, id, code(blind && !front ? Bay.Party : Bay.Blank))
         out.wall(inner(c), inner(a), b.height, top, id, code(Bay.Party), 0.7, 0.95)
         out.shelf(a, c, n, -PARAPET_THICK, 0, top, true, id, code(Bay.Blank))
       }
@@ -308,10 +333,65 @@ export function buildFacades(buildings: readonly ChunkBuilding[], roads?: readon
         out.band(a, c, n, b.height - 0.12, b.height + 0.12, 0.3, id, trim)
         out.band(a, c, n, b.height - 0.3, b.height - 0.12, 0.14, id, trim)
         out.band(a, c, n, b.height + parapet - 0.02, b.height + parapet + 0.1, 0.09, id, trim)
+        if (italian || petit) {
+          // Pilasters, and the crest in the middle of the parapet.
+          const post = (t: number, w: number, y0: number, y1: number, proud: number): void => {
+            const h = w / 2 / length
+            const u = Math.min(1 - h, Math.max(h, t))
+            out.band(at(u - h), at(u + h), n, y0, y1, proud, id, trim)
+          }
+          for (let k = 0; k <= count; k++) if (italian ? length < 14 || k % 2 === 0 : k === 0 || k === count) {
+            post(k / count, 0.32, 0, b.height - 0.3, 0.07)
+            post(k / count, 0.42, b.height - 0.52, b.height - 0.3, 0.12)
+          }
+          if (italian && length > 5 && (seed >>> 27) % 2) {
+            post(0.5, 1.9, b.height + parapet + 0.08, b.height + parapet + 0.5, 0.05)
+            post(0.5, 1.1, b.height + parapet + 0.5, b.height + parapet + 0.8, 0.05)
+          }
+        }
+        if (petit) {
+          // Slate over the cornice.
+          out.tint.set('#4b5058')
+          const back = ([x, z]: Pt): Pt => [x - n[0] * 0.75, z - n[1] * 0.75]
+          const [y0, y1] = [b.height + parapet, b.height + parapet + 1.9]
+          const [ia, ic] = [back(a), back(c)]
+          const slope = Math.hypot(0.75, 1.9)
+          out.quad([a[0], y0, a[1]], [c[0], y0, c[1]], [ic[0], y1, ic[1]], [ia[0], y1, ia[1]], [(n[0] * 1.9) / slope, 0.75 / slope, (n[1] * 1.9) / slope], id, packCode(Bay.Blank, Finish.Plaster, style), length, slope)
+          out.quad([ic[0], y0, ic[1]], [ia[0], y0, ia[1]], [ia[0], y1, ia[1]], [ic[0], y1, ic[1]], [-n[0], 0, -n[1]], id, packCode(Bay.Party, Finish.Plaster, style), length, 1.9)
+          out.tint.copy(base).lerp(WHITE, 0.35)
+        }
       } else if (flat && !tower) out.band(a, c, n, b.height + parapet - 0.16, b.height + parapet + 0.02, 0.08, id, trim)
+      if (plain) {
+        // One long slab over all the windows of a floor.
+        for (let s = 0; s < storeys; s++) out.band(at(0.02), at(0.98), n, s * storeyH + 2.42, s * storeyH + 2.52, 0.42, id, trim)
+      }
+      if (english) for (let s = 0; s < storeys; s++) out.band(a, c, n, (s + 1) * storeyH - 0.32, (s + 1) * storeyH - 0.14, 0.04, id, packCode(Bay.Blank, Finish.Plaster, style))
+      if (chalet) {
+        // Stone at the foot, but for the door and the garage; boards under the eaves, and a skirt of tiles where there is no gable.
+        out.tint.set('#b3a893')
+        for (let k = 0; k < count; k++) if (e !== door || (k !== entrance && k !== entrance - 1)) out.band(at(k / count), at((k + 1) / count), n, 0, 0.75, 0.05, id, packCode(Bay.Blank, Finish.Stone, style))
+        if (flat) {
+          out.tint.set('#a3482b')
+          const push = ([x, z]: Pt): Pt => [x + n[0] * 0.75, z + n[1] * 0.75]
+          const [pa, pc] = [push(a), push(c)]
+          const slope = Math.hypot(0.75, 0.42)
+          const y = b.height - 0.12
+          out.quad([pa[0], y - 0.42, pa[1]], [pc[0], y - 0.42, pc[1]], [c[0], y, c[1]], [a[0], y, a[1]], [(n[0] * 0.42) / slope, 0.75 / slope, (n[1] * 0.42) / slope], id, trim, length, slope)
+          out.shelf(a, c, n, 0, 0.75, y - 0.42, false, id, trim, 0.55)
+        }
+      }
       if (storeys >= 4) out.band(a, c, n, storeyH, storeyH + 0.22, 0.14, id, trim)
       out.tint.copy(base)
     })
+
+    /** Four sides and a lid. */
+    function stack(x: number, z: number, r: number, y0: number, y1: number, c: number): void {
+      const ring: Pt[] = [[x - r, z + r], [x + r, z + r], [x + r, z - r], [x - r, z - r]]
+      const id = nextId()
+      ring.forEach((p, i) => out.wall(p, ring[(i + 1) % 4]!, y0, y1, id, c))
+      const lid = (p: Pt) => [p[0], y1, p[1]]
+      if (r > 0.1) out.quad(lid(ring[0]!), lid(ring[1]!), lid(ring[2]!), lid(ring[3]!), [0, 1, 0], id, c, r * 2, r * 2)
+    }
 
     function balconyAt(p: Pt, q: Pt, n: Pt, y: number, left: boolean, right: boolean, id: number): void {
       const w = Math.hypot(q[0] - p[0], q[1] - p[1])
@@ -347,9 +427,29 @@ export function buildFacades(buildings: readonly ChunkBuilding[], roads?: readon
     const cz = pts.reduce((sum, p) => sum + p[1], 0) / pts.length
     if (!flat) {
       gable(out, pts, b.height, nextId(), code(Bay.Blank))
+      if (house) {
+        // Boards under the eaves all round, and a chimney.
+        out.tint.set(english ? '#d9d3c4' : '#5a3b26')
+        const id = nextId()
+        for (const { a, c, n, length } of edges) if (length > 2) out.band(a, c, n, b.height - 0.14, b.height + 0.02, 0.26, id, packCode(Bay.Blank, Finish.Plaster, style))
+        if ((seed >>> 22) % 3) {
+          out.tint.set('#b9866a')
+          stack(cx + (pts[1]![0] - cx) * 0.4, cz + (pts[1]![1] - cz) * 0.4, 0.32, b.height, b.height + 2.7, packCode(Bay.Blank, Finish.Brick, style))
+        }
+        out.tint.copy(base)
+      }
       return
     }
     if (plant) return
+    if (selfBuilt && storeys < 3 && (seed >>> 16) % 5 < 3) {
+      // Irons left standing on the corners for the floor to come.
+      out.tint.set('#6b4030')
+      for (const [x, z] of pts.slice(0, 4)) {
+        const [u, v] = [x + (cx - x) * 0.05, z + (cz - z) * 0.05]
+        for (const [i, j] of [[0, 0], [0.16, 0.02], [0.03, 0.17]] as const) stack(u + i, v + j, 0.018, b.height, b.height + 0.95 + ((seed >>> 5) % 5) * 0.08 + i, packCode(Bay.Blank, Finish.Plaster, style))
+      }
+      out.tint.copy(base)
+    }
     // Stair and lift head, with the tank on top of it; low houses keep the tank on the roof slab.
     const main = edges[door]!
     const [tx, tz] = [main.n[1], -main.n[0]]
@@ -363,7 +463,7 @@ export function buildFacades(buildings: readonly ChunkBuilding[], roads?: readon
       const lid = (p: Pt) => [p[0], b.height + hh, p[1]]
       out.quad(lid(ring[0]!), lid(ring[1]!), lid(ring[2]!), lid(ring[3]!), [0, 1, 0], id, packCode(Bay.Blank, Finish.Concrete, style), hw * 2, hd * 2)
     }
-    if (modules && (head || (seed % 3 && fits(pts, cx, cz, 1.1)))) {
+    if (modules && (head || ((seed % 3 || selfBuilt) && fits(pts, cx, cz, 1.1)))) {
       modules.tanks.push(cx, b.height + (head ? 2.86 : 0.16), cz, 0, 1, 1)
       if (head && storeys >= 8) modules.tanks.push(cx + tx * 1.45, b.height + 2.86, cz + tz * 1.45, 0, 1, 1)
     }

@@ -17,7 +17,7 @@ export function Effects() {
       {effects === 'full'
         ? <N8AO aoRadius={2.2} intensity={2.4} distanceFalloff={1} quality="medium" />
         : <></>}
-      <Bloom intensity={0.35} luminanceThreshold={0.85} luminanceSmoothing={0.3} mipmapBlur />
+      <Bloom intensity={0.45} luminanceThreshold={1.05} luminanceSmoothing={0.22} mipmapBlur />
       <HueSaturation saturation={0.045} hue={0.02} />
       <Grade />
       <Vignette offset={0.3} darkness={0.32} />

@@ -20,7 +20,7 @@ export function ZoneName() {
         hide = window.setTimeout(() => setZone(null), SHOWN)
       }
       candidate = name
-    }, 900)
+    }, 350)
     return () => {
       window.clearInterval(id)
       window.clearTimeout(hide)

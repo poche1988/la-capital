@@ -1,4 +1,5 @@
 import data from './barrios.json'
+import limits from './limits.json'
 import { urbanFalloff } from '../../world/urbanZone'
 import { pointInRing } from './areas'
 import type { Club } from '../player/clubKit'
@@ -44,10 +45,16 @@ export const gangSize = (danger: number): number => (danger > 0.8 ? 2 : 1)
 /** Share of the people on the street who are after your phone. */
 export const thugShare = (danger: number): number => 0.004 + 0.13 * danger
 
-/** The settlement, estate or neighbourhood a point is in, as it is called in the city. */
+/** The limits the city itself draws for its neighbourhoods (tools/worldgen/limits.mjs). */
+const LIMITS = (limits as unknown as readonly (readonly [string, readonly number[]])[]).map(([name, ring]) => ({ name, ring, box: ringBox(ring) }))
+export const barrioAt = (x: number, z: number): string | undefined => LIMITS.find(({ ring, box: b }) => x > b[0] && z > b[1] && x < b[2] && z < b[3] && pointInRing(ring, x, z))?.name
+
+/** The settlement, neighbourhood or estate a point is in, as it is called in the city. */
 export function nameAt(x: number, z: number): string {
   const v = villaAt(x, z)
   if (v) return /^villa|^la |^los |^el |^las /i.test(v.name) ? v.name : `Barrio ${v.name}`
+  const b = barrioAt(x, z)
+  if (b) return b
   const f = fonaviAt(x, z)
   if (f) return f.name
   let [best, least] = ['Rosario', 1500 * 1500]

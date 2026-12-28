@@ -42,7 +42,10 @@ export function waterMaterial(park = false, level = false): MeshStandardMaterial
           vec2 uv = .5 + .5*q.xy/max(.001,q.w) + n.xz*vec2(.065,.135);
           vec2 edge = min(uv, 1.-uv);
           float fade = smoothstep(.0,.04,min(edge.x,edge.y))*step(.001,q.w);
-          vec4 r = texture2D(shore, uv);
+          // Filter across ripples in premultiplied space before recovering shore colour.
+          vec2 spread = vec2(.001, .0035) * (1. + 5.*length(n.xz));
+          vec4 r = .5*texture2D(shore, uv)
+                 + .25*(texture2D(shore, uv+spread) + texture2D(shore, uv-spread));
           float fresnel = 1.-abs(dot(normal,normalize(vViewPosition)));
           outgoingLight = mix(outgoingLight,r.rgb/max(.001,r.a),fade*r.a*(.45+.46*fresnel*fresnel));
         }

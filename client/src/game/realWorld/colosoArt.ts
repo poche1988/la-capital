@@ -2,40 +2,11 @@ import { CanvasTexture, RepeatWrapping } from 'three'
 import { createRng } from '../world/rng'
 import { ATLAS, BANNER, PALOMAR_1974, RINGS, seatColors, STRIPS, UPPERS, lengthOf, tallest, type Ring, type Upper } from './coloso'
 import { DOORS, PAINT, SIGN_ATLAS, SIGNS } from './colosoKit'
+import { shield } from './crest'
 import { canvas, drawn, fillText, finish, shade } from './giganteArt'
 
 type Ctx = CanvasRenderingContext2D
 const INK = '#eceae4'
-/** The game's club is fictional: a plain halved shield with invented initials, never the real crest. */
-const INITIALS = 'NOB'
-
-function shieldPath(g: Ctx, x: number, y: number, w: number, h: number): void {
-  g.beginPath()
-  g.moveTo(x, y + h * 0.12)
-  g.quadraticCurveTo(x + w * 0.3, y + h * 0.13, x + w * 0.5, y)
-  g.quadraticCurveTo(x + w * 0.7, y + h * 0.13, x + w, y + h * 0.12)
-  g.bezierCurveTo(x + w * 1.02, y + h * 0.55, x + w * 0.9, y + h * 0.82, x + w * 0.5, y + h)
-  g.bezierCurveTo(x + w * 0.1, y + h * 0.82, x - w * 0.02, y + h * 0.55, x, y + h * 0.12)
-  g.closePath()
-}
-/** Red left, black right, white outline. `ring` draws the outline and the initials only. */
-function shield(g: Ctx, x: number, y: number, w: number, h: number, ring = false): void {
-  if (!ring) {
-    g.save()
-    shieldPath(g, x, y, w, h)
-    g.clip()
-    g.fillStyle = PAINT.red
-    g.fillRect(x, y, w / 2, h)
-    g.fillStyle = PAINT.black
-    g.fillRect(x + w / 2, y, w / 2 + 1, h)
-    g.restore()
-  }
-  shieldPath(g, x, y, w, h)
-  g.strokeStyle = INK
-  g.lineWidth = w * (ring ? 0.045 : 0.06)
-  g.stroke()
-  fillText(g, INITIALS, x + w * 0.17, y + h * 0.31, w * 0.66, h * 0.24, INK)
-}
 
 /** Weathering shared by painted concrete: scuffs, and dirt along the foot of each step. */
 function wear(g: Ctx, y: number, rows: number, rng: () => number): void {

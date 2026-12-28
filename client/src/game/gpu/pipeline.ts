@@ -75,8 +75,10 @@ export function buildPipeline(renderer: WebGPURenderer, scene: Scene, camera: Ca
 
   // Temporal anti-aliasing (it also resolves the GI noise), then a light bloom and the warm grade of the WebGL path.
   const resolved: N = STAGES.has('taa') ? traa(reflected, depth, motion, camera as never) : reflected
-  const graded = saturation(STAGES.has('bloom') ? resolved.add(bloom(resolved, 0.12, 0.35, 1.1)).rgb : resolved.rgb, 1.08)
+  const graded = saturation(STAGES.has('bloom') ? resolved.add(bloom(resolved, 0.17, 0.35, 1.1)).rgb : resolved.rgb, 1.08)
   const vignette = mix(0.7, 1, smoothstep(0.85, 0.3, screenUV.sub(0.5).length()))
-  return show(vec4(graded.mul(vignette), 1))
+  const key = graded.dot(vec3(.2126, .7152, .0722))
+  const tint = mix(vec3(.945, 1.01, 1.065), vec3(1.045, 1, .94), smoothstep(.04, .68, key))
+  return show(vec4(graded.mul(tint).mul(vignette), 1))
 }
 

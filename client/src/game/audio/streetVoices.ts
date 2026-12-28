@@ -26,6 +26,10 @@ export const voiceOf = (id: string): number => {
   return Math.abs(h)
 }
 
+/** Who talks like the street: the lads, supporters, whoever is after your phone, and nearly everybody in a settlement. */
+export const rough = (p: { readonly id: string; readonly x: number; readonly z: number; readonly club?: unknown; readonly barra?: boolean; readonly thug?: boolean }): boolean =>
+  !!p.club || !!p.barra || !!p.thug || (dangerAt(p.x, p.z) > 0.8 && voiceOf(p.id) % 5 !== 0)
+
 /** Whether there is asphalt under (x, z): only asked in the parks, where the rest is grass. */
 function onStreet(x: number, z: number): boolean {
   for (const s of fleet.streets?.streets ?? []) {
@@ -67,7 +71,7 @@ export function stepStreetVoices(dt: number): void {
       const along = (dx * sin + dz * cos) * Math.sign(drive.car.speed)
       const side = Math.abs(dx * cos - dz * sin)
       if (along < -2 || along > 7 || side > 2.6) continue
-      if (shout('near', p, voiceOf(p.id), { female: p.female, reach: 30 }) && Math.random() < 0.25) sfx.scream(p, !!p.female, 0.5)
+      if (shout('near', p, voiceOf(p.id), { female: p.female, rough: rough(p), reach: 30 }) && Math.random() < 0.25) sfx.scream(p, !!p.female, 0.5)
       return
     }
     return
@@ -77,8 +81,8 @@ export function stepStreetVoices(dt: number): void {
   const d = Math.hypot(who.x - x, who.z - z)
   if (clock.seller <= 0 && d > 6 && d < 24 && (park || close > 8)) {
     clock.seller = 25 + Math.random() * 40
-    shout('seller', who, voiceOf(who.id), { female: who.female, v: 0.9, reach: 32 })
-  } else if (who.club && !who.barra && d < 12 && Math.random() < 0.3) shout(who.club === 'fiebre' ? 'red' : 'blue', who, voiceOf(who.id), { female: who.female, take: Math.random() < 0.5 ? 0 : 1 })
-  else if (d < 3.5 && Math.random() < 0.3) shout('hello', who, voiceOf(who.id), { female: who.female, v: 0.7 })
-  else if (d < 13) shout('talk', who, voiceOf(who.id), { female: who.female, v: 0.6, reach: 11 })
+    shout('seller', who, voiceOf(who.id), { female: who.female, rough: false, v: 0.9, reach: 32 })
+  } else if (who.club && !who.barra && d < 12 && Math.random() < 0.3) shout(who.club === 'fiebre' ? 'red' : 'blue', who, voiceOf(who.id), { female: who.female, rough: true })
+  else if (d < 3.5 && Math.random() < 0.3) shout('hello', who, voiceOf(who.id), { female: who.female, rough: rough(who), v: 0.7 })
+  else if (d < 13) shout('talk', who, voiceOf(who.id), { female: who.female, rough: rough(who), v: 0.6, reach: 11 })
 }

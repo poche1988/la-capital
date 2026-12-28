@@ -1,3 +1,5 @@
+import { LampBeams } from './LampBeams'
+import { galvanizedSteel } from './steel'
 import { StreetSolids, type Post } from './StreetSolids'
 import { parkChunk } from './parkRules'
 import { applyRules, cleared, landmarksIn, landmarkTrees } from './landmarkRules'
@@ -32,6 +34,7 @@ import { nearDock } from '../world/stations'
 import { buildAreas } from './areas'
 import { drape } from './drape'
 import { CityFloor } from './CityFloor'
+import { registerDetail } from './flightRange'
 import { relief, reliefStep } from '../../world/relief'
 import { buildTrees } from './trees'
 import { type MeshData } from './mesh'
@@ -79,6 +82,7 @@ materials.ground.polygonOffset = true
 materials.ground.defines = { ...materials.ground.defines, RELIEF_GROUND: '' }
 materials.ground.polygonOffsetFactor = 1.5
 materials.ground.polygonOffsetUnits = 60
+const steel = galvanizedSteel()
 const lampHead = new MeshStandardMaterial({ emissive: '#ffd08a', emissiveIntensity: 0.6, roughness: 0.4 })
 const lampPool = new MeshBasicMaterial({ map: glowTexture(), color: '#ffc477', transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 })
 nightGlows.push({ target: lampHead as unknown as Record<string, unknown>, prop: 'emissiveIntensity', base: 0.5, gain: 6 }, { target: lampPool as unknown as Record<string, unknown>, prop: 'opacity', base: 0, gain: 0.5 })
@@ -93,6 +97,7 @@ for (const [mat, f] of [[materials.dirt, -0.5], [materials.grass, -1], [material
 const ChunkMesh = memo(function ChunkMesh({ chunk, exclusions, chunkSize, boundary }: { chunk: ChunkData; exclusions: readonly Exclusion[]; chunkSize: number; boundary?: readonly number[] }) {
   // Built in a Web Worker; until it arrives the chunk simply isn't drawn (the ground and roads of neighbours stay).
   const [built, setBuilt] = useState<ReturnType<typeof wrap> | null>(null)
+  useLayoutEffect(() => built ? registerDetail(chunk.id) : undefined, [built, chunk.id])
   useEffect(() => {
     let alive = true
     let made: ReturnType<typeof wrap> | null = null
@@ -195,12 +200,13 @@ function Terrain({ chunks, chunkSize }: { chunks: readonly ChunkData[]; chunkSiz
       <Forest trees={built.forest} />
       <Instances items={built.furniture.poles} castShadow>
         <cylinderGeometry args={[0.5, 0.6, 1, 8]} />
-        <meshStandardMaterial roughness={0.6} metalness={0.5} />
+        <meshStandardMaterial roughness={0.88} metalness={0.78} roughnessMap={steel} metalnessMap={steel} bumpMap={steel} bumpScale={0.002} />
       </Instances>
       <Instances items={built.furniture.arms} castShadow>
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial roughness={0.6} metalness={0.5} />
+        <meshStandardMaterial roughness={0.88} metalness={0.78} roughnessMap={steel} metalnessMap={steel} bumpMap={steel} bumpScale={0.002} />
       </Instances>
+      <LampBeams heads={built.furniture.heads} />
       <Instances items={built.furniture.heads}>
         <boxGeometry args={[1, 1, 1]} />
         <primitive object={lampHead} attach="material" />

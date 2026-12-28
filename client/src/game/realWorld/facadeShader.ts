@@ -90,6 +90,17 @@ mat4 facadeBay(vec2 p, vec2 size, float code, float id, float night, vec3 ray, v
   vec4 none = vec4(0.0, 0.0, 0.0, 0.0);
   if (kind < 0.5) { return mat4(none, none, vec4(0.0, 0.0, 0.9, 1.0), none); }
   if (kind > 6.5 && kind < 7.5) { return mat4(none, none, vec4(0.0, 0.0, 0.95, 1.0), none); }
+  // Parapet of small columns, with the sky behind.
+  if (kind > 10.5) {
+    float along = abs(fract(p.x / 0.27) - 0.5) * 0.27;
+    float t = clamp((p.y - 0.16) / max(size.y - 0.3, 0.1), 0.0, 1.0);
+    float belly = 0.05 + 0.045 * sin(3.1416 * min(1.0, t * 1.35)) + 0.03 * step(0.9, t) + 0.03 * step(t, 0.07);
+    float gap = clamp((along - belly) / px.x + 0.5, 0.0, 1.0) * fSpan(p.y, 0.14, size.y - 0.14, px.y) * fSpan(p.x, 0.16, size.x - 0.16, px.x);
+    gap = mix(gap, gap * 0.5, clamp(px.x * 9.0 - 0.4, 0.0, 1.0));
+    return mat4(vec4(mix(vec3(0.02, 0.025, 0.04), vec3(0.3, 0.36, 0.43), day), gap), none, vec4(0.0, 0.0, 0.9, 1.0 - 0.25 * smoothstep(0.02, 0.0, along - belly) * (1.0 - gap) * step(belly * 0.55, along)), none);
+  }
+  float barred = step(9.5, kind);
+  if (barred > 0.5) { kind = 1.0; }
   if (kind > 8.5) {
     float edge = max(fSpan(p.y, size.y - 0.06, size.y + 1.0, px.y), fLine(p.x, 0.05, px.x));
     return mat4(vec4(mix(vec3(0.12, 0.19, 0.2), vec3(0.3, 0.3, 0.31), edge), 1.0), vec4(0.0, 0.0, 0.0, 0.55 * (1.0 - edge)), vec4(0.0, 0.0, mix(0.08, 0.4, edge), 1.0), none);
@@ -107,6 +118,12 @@ mat4 facadeBay(vec2 p, vec2 size, float code, float id, float night, vec3 ray, v
   if (kind > 4.5 && kind < 5.5) { w = size.x - 0.5; h = 2.4; sill = 0.0; depth = 0.3; }
   if (kind > 5.5 && kind < 6.5) { w = 2.75; h = 2.3; sill = 0.0; depth = 0.22; }
   if (kind > 7.5) { w = 2.5; h = 2.55; sill = 0.0; depth = 0.9; }
+  // Rooms four metres and a half high: openings to match, with a fanlight over the door.
+  if (era > 0.5 && era < 1.5 && size.y > 3.9) {
+    if (kind < 1.5) { h = 2.75; sill = 0.55; w = 1.15; }
+    if (kind > 3.5 && kind < 4.5) { h = 3.3; w = 1.3; }
+    if (kind > 1.5 && kind < 2.5) { h = 2.95; }
+  }
   w = min(w, size.x - 0.4);
   h = min(h, size.y - sill - 0.32);
   vec2 lo = vec2((size.x - w) * 0.5, sill);
@@ -241,7 +258,14 @@ mat4 facadeBay(vec2 p, vec2 size, float code, float id, float night, vec3 ray, v
     label = vec3((pick - 4.0 * floor(pick / 4.0) + at.x) / 4.0, (floor(pick / 4.0) + at.y) / 8.0, board);
     cover = max(cover, board);
   }
-  col = mix(trim * jamb, col, pane);
+  // Iron bars in front of the window.
+  vec2 r = p - lo;
+  float bar = barred * max(fLine(fract(r.x / 0.13) * 0.13 - 0.065, 0.02, px.x), max(fLine(r.y - h * 0.12, 0.03, px.y), fLine(r.y - h * 0.88, 0.03, px.y)));
+  bar = max(bar, barred * fLine(abs(fract(r.x / 0.26) - 0.5) * 0.26 - abs(fract(r.y / 0.4) - 0.5) * 0.2, 0.014, px.x) * step(0.5, fRand(id + 41.0)));
+  col = mix(col, vec3(0.03, 0.032, 0.035) + vec3(0.5) * step(0.7, fRand(id + 43.0)), bar);
+  glow = glow * (1.0 - bar);
+  glass = glass * (1.0 - bar);
+  col = mix(trim * jamb, col, max(pane, bar));
   col = mix(stucco, col, open);
   glow = glow * pane * open;
   glass = glass * pane * open;

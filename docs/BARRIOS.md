@@ -18,7 +18,7 @@ These are places where people live. The game shows homes, families and football 
 
 ## Painted walls
 
-`murals.ts` draws 40 designs on one atlas (16 for each club, 8 for the neighbourhood), with the drawings of `muralFigures.ts`. `clubZone(x, z)` says whose streets these are and how strongly: red and black around Parque Independencia and from there to the south and west, blue and yellow around the ground in Arroyito and the whole north. The centre is nobody's and the border is mixed. In the zone of a club about half of the low walls are painted, and most lamp posts. Walls and lamp posts use nicknames and colours only. The clubs' registered names and crests stay out, as CLAUDE.md asks. The 1993 shirt on the number ten carries the word YAMAHA in plain letters at the owner's request, without the trade mark's logo. Beside a ground (`guardOf`, full up to 450 m and gone at 950 m) the rival writes nothing.
+`murals.ts` draws 40 designs on one atlas (16 for each club, 8 for the neighbourhood), with the drawings of `muralFigures.ts`. `clubZone(x, z)` says whose streets these are and how strongly: red and black around Parque Independencia and from there to the south and west, blue and yellow around the ground in Arroyito and the whole north. The centre is nobody's and the border is mixed. In the zone of a club about half of the low walls are painted, and most lamp posts. One painted wall in six carries nothing but the shield of the club (`crest.ts`): the invented one of the stands, halved with "NOB", and its counterpart in blue and yellow stripes with "CAR". The clubs' registered names and real crests stay out, as CLAUDE.md asks. The 1993 shirt on the number ten carries the word YAMAHA in plain letters at the owner's request, without the trade mark's logo. Beside a ground (`guardOf`, full up to 450 m and gone at 950 m) the rival writes nothing.
 
 What the walls say is mostly for the other side, and it is what supporters really use:
 
@@ -44,6 +44,13 @@ Threats, and insults about origin, sexuality or gender, are also part of the rea
 - **The lads on the corner** (`social/gatherings.ts`, `social/barra.ts`): four men with a flag, and sometimes a bass drum, on the pavements of their zone. They recognise the shirt of the player within 20 m. Their own get a cheer. A rival is shouted at first, and attacked by one or two of them if they stay. Without a shirt nobody recognises the player, a drawn gun keeps them away, and painting in front of them is not forgiven. Beside their ground there are more groups, they notice from 32 m and whoever stays gets several of them.
 - **Their walls** (`social/defend.ts`, applied in `combat/StreetFights.tsx`): in the streets of a club nobody paints the colours of the other. They shout, and one to two and a half seconds later the lads and the supporters within 24–50 m go for the painter, up to four at once. Near the ground two more come running if the street was empty. A blow stops the can, and whoever is knocked out finds the paint covered.
 - There are 40 seconds of peace when the game starts and after being knocked out.
+
+- **Their own** (`social/allies.ts`): when the police, the other club or a gunman goes for the player, the lads and supporters of the player's club within 38 m run over and take them on: two anywhere, three in their own streets, four near their ground, where two more come if nobody was in sight. An attacker who is hit turns on whoever hit them and goes back to the player afterwards. It works the same for either club.
+- **Songs**: beside their ground a group sings now and then ([AUDIO.md](AUDIO.md)).
+
+## Limits and names
+
+`limits.json` holds the outline of every neighbourhood as the city draws it, and `nameAt(x, z)` looks a place up: settlement first, then neighbourhood. The HUD shows the name on crossing the line. Written by `tools/worldgen/limits.mjs` from two layers of the Municipalidad de Rosario ([popular names](https://datosabiertos.rosario.gob.ar/dataset/identidades-barriales), [official neighbourhoods](https://datosabiertos.rosario.gob.ar/dataset/barrios)), under the Open Data Commons Attribution License.
 
 ## Street life
 

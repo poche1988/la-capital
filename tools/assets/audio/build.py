@@ -1,11 +1,11 @@
 """
 Sounds of the game, from recordings to client/public/audio and client/src/game/audio/bank.json (docs/AUDIO.md):
-  uv run --python 3.12 --with numpy --with imageio-ffmpeg --with piper-tts --with faster-whisper --with av==15.1.0 python tools/assets/audio/build.py [fx] [loops] [voices]
+  uv run --python 3.12 --with numpy --with imageio-ffmpeg --with piper-tts --with faster-whisper --with av==15.1.0 --with torch --index https://download.pytorch.org/whl/cpu --with pyworld-prebuilt python -X utf8 tools/assets/audio/build.py [fx] [loops] [voices]
 Recordings are kept in tools/worldgen/cache/audio (not in the repository); missing ones are downloaded.
 """
-import difflib, json, os, re, subprocess, sys, unicodedata, urllib.request, wave
+import json, os, re, subprocess, sys, urllib.request
 import numpy as np, imageio_ffmpeg
-from sources import FX, LOOPS, SHOUTS
+from sources import FX, LOOPS
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..', '..')
 CACHE = os.path.join(ROOT, 'tools/worldgen/cache/audio')
@@ -161,31 +161,8 @@ def voices():
         for line in open(os.path.join(CACHE, 'slr', f'{sex}.txt'), encoding='utf8'):
             p = os.path.join(CACHE, 'slr', line.split('\t')[0] + '.wav')
             if os.path.exists(p): put('talkM' if sex == 'male' else 'talkF', load(p, VR), VR)
-    from piper import PiperVoice, SynthesisConfig
-    v = PiperVoice.load(os.path.join(CACHE, 'piper/v.onnx'))
-    from faster_whisper import WhisperModel
-    ear = WhisperModel('small', device='cpu', compute_type='int8', cpu_threads=4)
-    tmp, attempt = os.path.join(CACHE, 'tmp.wav'), os.path.join(CACHE, 'attempt.wav')
-    plain = lambda t: re.sub('[^a-z ]', '', unicodedata.normalize('NFD', t.lower()))
-    def say(text):
-        # The synthesis is different every time: of a few attempts, the one a recogniser understands best.
-        best = -1
-        for i in range(6):
-            with wave.open(attempt, 'wb') as w: v.synthesize_wav(text, w, SynthesisConfig(length_scale=1 + .03 * i, noise_scale=.7 - .05 * i, noise_w_scale=.8 - .06 * i))
-            heard = ' '.join(s.text for s in ear.transcribe(attempt, language='es', beam_size=1)[0])
-            score = difflib.SequenceMatcher(None, plain(text), plain(heard)).ratio()
-            if score > best: best = score; os.replace(attempt, tmp)
-            if best > .93: break
-        print(f'{best:.2f}', group, text, flush=True)
-    for group, lines in SHOUTS.items():
-        for text in lines:
-            say(text)
-            # Louder people strain: more middle, less air.
-            shape = 'highpass=f=140,equalizer=f=1700:t=q:w=0.9:g=5,acompressor=threshold=-20dB:ratio=4:attack=4:release=80:makeup=2'
-            put(group + 'F', load(tmp, VR, '-af', shape), VR)
-            # A man: the whole voice lower, then back to the pace it had.
-            k = .77 + .04 * rng.random()
-            put(group + 'M', load(tmp, VR, '-af', f'asetrate={int(22050 * k)},aresample={VR},atempo={1 / k * 1.02:.4f},{shape}'), VR)
+    import voices as spoken
+    spoken.build(load, put, FF)
     return bank
 
 def main():

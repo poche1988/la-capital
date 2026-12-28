@@ -5,7 +5,7 @@ export const BAY_WIDTH = 3.5
 export const STOREY_HEIGHT = 3.2
 
 /** What a wall panel holds. The shader draws the opening, its depth and the room behind it. */
-export const Bay = { Blank: 0, Window: 1, Balcony: 2, Vent: 3, Door: 4, Shop: 5, Garage: 6, Party: 7, Lobby: 8, Rail: 9 } as const
+export const Bay = { Blank: 0, Window: 1, Balcony: 2, Vent: 3, Door: 4, Shop: 5, Garage: 6, Party: 7, Lobby: 8, Rail: 9, Barred: 10, Balusters: 11 } as const
 export type BayType = (typeof Bay)[keyof typeof Bay]
 
 /** Wall finish the shader projects over the bare wall. */

@@ -44,9 +44,9 @@ export interface Spawned {
   readonly club?: Club
   /**
    * thrown: flies off as a ragdoll and gets up later if they can; held: in the player's hands until
-   * `boarding.victim.throw`; fight: goes for the player.
+   * `boarding.victim.throw`; fight: goes for the player; ally: comes to their aid.
    */
-  readonly start: 'thrown' | 'held' | 'fight'
+  readonly start: 'thrown' | 'held' | 'fight' | 'ally'
   /** The figure in the vehicle, whose place and pose the one on the street takes over. */
   readonly from?: Human
   /** One of the robbers on motorbikes: which of the two looks. */
@@ -114,6 +114,9 @@ export const combat = {
   trespass: null as Trespass | null,
   /** People to put on the street this frame (StreetFights takes them). */
   spawns: [] as Spawned[],
+  /** How many the player has knocked out, and how many of their own have come to help, since the game started. */
+  felled: 0,
+  allies: 0,
   /** Officers on foot standing within 40 m of the player. */
   copsNear: 0,
   /** Whoever is squaring up to the player at arm's length or little more. */

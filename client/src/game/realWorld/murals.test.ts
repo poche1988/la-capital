@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COLS, designFor, DESIGNS, ROWS } from './murals'
+import { ATLAS_H, COLS, designFor, DESIGNS, ROWS } from './murals'
 
 const writers = (club: 'fiebre' | 'guerreros', strength: number) => {
   const count = { fiebre: 0, guerreros: 0, none: 0 }
@@ -11,7 +11,7 @@ describe('painted walls', () => {
   it('fit the atlas, 16 of each club', () => {
     expect(DESIGNS.length).toBeLessThanOrEqual(COLS * ROWS)
     // Phones draw textures up to 4096.
-    expect(ROWS * 170).toBeLessThanOrEqual(4096)
+    expect(ATLAS_H).toBeLessThanOrEqual(4096)
     expect(DESIGNS.slice(0, 16).every((d) => d.club === 'fiebre')).toBe(true)
     expect(DESIGNS.slice(16, 32).every((d) => d.club === 'guerreros')).toBe(true)
   })

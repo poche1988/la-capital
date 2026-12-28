@@ -1,3 +1,4 @@
+import { gabled, isHouse } from './houses'
 import { Color, ShapeUtils, Vector2 } from 'three'
 import { fillLifts } from './buildingLevel'
 import type { Crossing } from './footways'
@@ -17,6 +18,7 @@ export const FACADES = ['#e9e4d8', '#d9d2c3', '#cfc9bd', '#e6d9bd', '#c9c7c2', '
 /** Houses are painted more boldly than apartment blocks: ochre, brick pink, sage, sky blue among the creams. */
 export const HOUSES = ['#e4dccb', '#d8b67e', '#cf9b7d', '#a9b89a', '#d9cdb4', '#a7b9c4', '#c98d74', '#e0cf9f', '#cdc7bb', '#b9a48c', '#d6b3a2', '#94a89c', '#dbd6cb', '#c2a06a'] as const
 const TILE_ROOFS = ['#a3482b', '#8f4127', '#a95a35', '#7d3a24'] as const
+const SHEET_ROOFS = ['#8f9391', '#7c4433', '#a0a3a1', '#6f7d78'] as const
 const FLAT_ROOFS = ['#8d8a82', '#9a958a', '#7d7a73'] as const
 const ROAD_COLORS: Record<RoadKind, string> = {
   primary: '#a4a4a8',
@@ -41,6 +43,7 @@ export function hashString(s: string): number {
 
 /** Tile roofs are the exception in Rosario: most houses end in a flat terrace. */
 export function pitchedRoof(b: ChunkBuilding): boolean {
+  if (isHouse(b.kind)) return gabled(b.kind) && b.footprint.length === 8 && b.height <= GABLE_MAX_HEIGHT
   return b.kind !== 'villa' && b.kind !== 'fonavi' && b.footprint.length === 8 && b.height <= GABLE_MAX_HEIGHT && hashString(b.id) % 100 < 34
 }
 
@@ -101,7 +104,8 @@ function addBuilding(soup: Soup, b: ChunkBuilding, walls: boolean): void {
     const m23: [number, number] = [(c[0] + d[0]) / 2, (c[1] + d[1]) / 2]
     const r0 = [m01[0], h + RIDGE_HEIGHT, m01[1]]
     const r1 = [m23[0], h + RIDGE_HEIGHT, m23[1]]
-    const tile = TILE_ROOFS[(seed >>> 8) % TILE_ROOFS.length] ?? TILE_ROOFS[0]
+    const roofs = b.kind === 'ingles' ? SHEET_ROOFS : TILE_ROOFS
+    const tile = roofs[(seed >>> 8) % roofs.length] ?? TILE_ROOFS[0]
     const top = (p: readonly [number, number]) => [p[0], h, p[1]]
     soup.quad(top(b2), top(c), r1, r0, tile)
     soup.quad(top(d), top(a), r0, r1, tile)

@@ -13,6 +13,7 @@ import { combat, type Club, type NearbyPed } from '../combat/combat'
 import { createRng, pick, range, deriveSeed } from '../world/rng'
 import { clubZone, thugShare, dangerAt } from './barrios'
 import { pingPong } from './paths'
+import { localSidewalk, stablePopulation } from './crowdTiles'
 import { footprintIndex } from './streetFurniture'
 import { streetIndex, walks } from './pedestrianRoutes'
 import { STADIUM_CLUB } from './stadiums'
@@ -49,7 +50,7 @@ interface Walker {
 }
 
 function walkersForChunk(chunk: ChunkData, stadiums: readonly StadiumInfo[], seed: number, clear: (x:number,z:number)=>boolean): Walker[] {
-  const roads = walks(chunk.roads,clear)
+  const roads = walks(chunk.roads,localSidewalk(chunk,clear))
   if (roads.length === 0) return []
   const rng = createRng(deriveSeed(seed, chunk.cx * 7919 + chunk.cz * 104729 + 17))
   const centre = { x: (chunk.cx + 0.5) * 250, z: (chunk.cz + 0.5) * 250 }
@@ -152,15 +153,20 @@ export function RealCrowd({
   const men = useHumans(size, true)
   const women = useHumans(size, true, true)
   const thugs = useCastHumans('thug', 2)
+  const population = useMemo(() => {
+    const keep = stablePopulation<Walker>()
+    return (c: ChunkData, clear: (x:number,z:number)=>boolean) =>
+      keep(c, () => walkersForChunk(c, stadiums, seed, clear))
+  }, [stadiums, seed])
   const walkers = useMemo(
     () => {
       const streets = new Map(chunks.flatMap(c=>c.roads).map(r=>[r.id,r]))
       const offRoad = streetIndex([...streets.values()])
       const occupied = footprintIndex(chunks.flatMap(c=>c.buildings))
       const clear = (x:number,z:number)=>offRoad(x,z) && !occupied(x,z)
-      return chunks.flatMap(c=>walkersForChunk(c, stadiums, seed, clear)).slice(0, MAX_NPCS)
+      return chunks.flatMap(c=>population(c, clear)).slice(0, MAX_NPCS)
     },
-    [chunks, stadiums, seed],
+    [chunks, population],
   )
   const male = useGLTF(strideUrl, false, true)
   const female = useGLTF(second, false, true)
@@ -190,14 +196,16 @@ export function RealCrowd({
     for (const w of walkers) {
       // Walkers taken over by the fight system (or knocked out) are drawn there until they may return.
       const away = combat.removed.get(w.id)
-      if (away !== undefined) {
-        if (away > now) continue
-        combat.removed.delete(w.id)
-      }
+      if (away !== undefined && away > now) continue
       const s = w.offset + clock.elapsedTime * w.speed
       const p = pingPong(w.points, s, 0)
       const distance = Math.hypot(playerRig.position.x - p.x, playerRig.position.z - p.z)
-      if (distance > fogFar * 1.15) continue
+      if (away !== undefined) {
+        bounds.center.set(p.x, 1 + reliefAt(p.x, p.z), p.z)
+        if (distance < 50 || (distance < 180 && view.intersectsSphere(bounds))) continue
+        combat.removed.delete(w.id)
+      }
+      if (distance > (fogFar <= 160 ? 235 : 475)) continue
       const record = (streetPeople[trafficCount++] ??= { x:0,z:0 })
       record.x=p.x
       record.z=p.z
