@@ -1,4 +1,5 @@
 import { useFrame } from '@react-three/fiber'
+import { gaitRate } from '../player/gait'
 import { useRapier } from '@react-three/rapier'
 import { useEffect, useMemo, useRef } from 'react'
 import { BoxGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Matrix4, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, SRGBColorSpace, SphereGeometry, Vector3, type BufferGeometry, Mesh } from 'three'
@@ -462,7 +463,7 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
           p.yaw = g.yaw + Math.PI / 2 - q.yaw
           const joy = match.joy > 0 && q.side === match.winner
           clip = joy && q.speed < 1 ? 'Dance_Loop' : q.speed < 0.25 ? 'Idle_Loop' : q.speed < 2 ? 'Walk_Loop' : q.speed < 4.6 ? 'Jog_Fwd_Loop' : 'Sprint_Loop'
-          rate = joy ? 1.2 : 1
+          rate = clip === 'Dance_Loop' ? 1.2 : gaitRate(clip, q.speed, SIZE * p.build)
           if (q.kick < 0.32) {
             // The leg goes through the ball.
             const k = q.kick / 0.32

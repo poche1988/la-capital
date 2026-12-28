@@ -268,13 +268,20 @@ function walker(base: MeshStandardMaterial, shirt?: Color): MeshStandardMaterial
     const shade = albedo.r.mul(0.4).add(0.77)
     const instance: N = varyingProperty('vec3', 'vInstanceColor')
     const outfit = uniform(new ColorClass()).onObjectUpdate(({ object }) => (object?.userData.walkerShirt as Color | undefined) ?? WHITE)
+    const tint = (key: string): N => shirt
+      ? uniform(new ColorClass()).onObjectUpdate(({ object }) => (object?.userData[key] as Color | undefined) ?? WHITE)
+      : attribute(key, 'vec3')
+    const skin = u.x.greaterThan(.167).and(u.x.lessThan(.333)).or(u.x.greaterThan(.666).and(u.y.lessThan(.5)))
+    const pants = u.x.greaterThan(.833).and(u.y.greaterThan(.5))
+    const body = select(skin, albedo.mul(tint('walkerSkin')).mul(vec3(1.45,2.05,2.7)),
+      select(pants, tint('walkerPants').mul(albedo.r.mul(8).add(.72)), albedo))
     const p: N = varying(positionGeometry)
     const out = abs(p.x)
     // The sleeves of a hooded top reach the wrists; only the rigs have their arms out as modelled.
     const dressed = band.or(out.greaterThan(0.45).and(out.lessThan(0.79)).and(isHood(outfit)))
     m.colorNode = shirt
-      ? vec4(select(dressed, clubCloth(outfit, p).mul(shade), albedo), 1)
-      : vec4(select(band, clubCloth(instance, p).mul(shade), albedo).div(max(instance, vec3(0.02))), 1)
+      ? vec4(select(dressed, clubCloth(outfit, p).mul(shade), body), 1)
+      : vec4(select(band, clubCloth(instance, p).mul(shade), body).div(max(instance, vec3(0.001))), 1)
   }
   if (shirt) sharedRigs.set(base.map, m as unknown as MeshStandardMaterial)
   return m as unknown as MeshStandardMaterial

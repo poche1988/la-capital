@@ -1,4 +1,5 @@
 import { useFrame } from '@react-three/fiber'
+import { resolvedPace } from './gait'
 import { CapsuleCollider, RigidBody, useRapier, type RapierCollider, type RapierRigidBody } from '@react-three/rapier'
 import { Suspense, useEffect, useLayoutEffect, useRef } from 'react'
 import { cameraRig, consumeJump, consumePunch, input, isSprinting, isTouchDevice, readAxes, STICK_RUN } from '../input/input'
@@ -522,12 +523,12 @@ export function PlayerController({ spawn }: Props) {
       m.vx = m.vy = m.vz = 0
     }
 
-    const horizontalSpeed = Math.hypot(m.vx, m.vz)
+    const horizontalSpeed = resolvedPace(Math.hypot(m.vx, m.vz), move.x, move.z, dt)
     // Feet on the pavement or on the grass, one stride after another.
     if (m.grounded && !wading && !swim.on && !down && horizontalSpeed > 0.6) {
       m.stride += (horizontalSpeed * dt) / (0.5 + 0.17 * horizontalSpeed)
       if (m.stride > 1) {
-        m.stride = 0
+        m.stride %= 1
         sfx.step(surroundings.grass, horizontalSpeed)
       }
     } else m.stride = 0.7

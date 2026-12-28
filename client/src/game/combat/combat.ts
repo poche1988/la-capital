@@ -23,6 +23,8 @@ export interface NearbyPed {
   heading: number
   /** Walk-cycle phase (0..1) so a knocked-down walker starts from the pose it was drawn in. */
   phase: number
+  skin?: string
+  legs?: string
   female?: boolean
   build?: number
   scale: number

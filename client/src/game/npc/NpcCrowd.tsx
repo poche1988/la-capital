@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber'
-import { useLayoutEffect, useMemo, useRef } from 'react'
-import { Color, Object3D, type InstancedMesh } from 'three'
+import { useMemo } from 'react'
+import { placeWalker, uploadWalkers, useStrideBatches } from './strideBatches'
+import { walkingPhase } from '../player/gait'
 import type { NeighborhoodData } from '../world/neighborhoodData'
 import { createRng, pick, range } from '../world/rng'
 import { planPopulation, type Faction, type NpcSpawn } from './population'
@@ -29,8 +30,6 @@ interface Walker {
   readonly height: number
 }
 
-const dummy = new Object3D()
-const tint = new Color()
 
 /**
  * Pedestrians walking the sidewalk loop of their nearest block. 80% are ordinary citizens; the 20% fans wear their
@@ -69,63 +68,20 @@ export function NpcCrowd({ data, total, seed }: { data: NeighborhoodData; total:
     })
   }, [data, total, seed])
 
-  const legs = useRef<InstancedMesh>(null)
-  const torso = useRef<InstancedMesh>(null)
-  const head = useRef<InstancedMesh>(null)
-
-  useLayoutEffect(() => {
-    walkers.forEach((w, i) => {
-      legs.current?.setColorAt(i, tint.set(w.legs))
-      torso.current?.setColorAt(i, tint.set(w.shirt))
-      head.current?.setColorAt(i, tint.set(w.skin))
-    })
-    for (const mesh of [legs, torso, head]) if (mesh.current?.instanceColor) mesh.current.instanceColor.needsUpdate = true
-  }, [walkers])
-
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime
-    walkers.forEach((w, i) => {
+  const batches = useStrideBatches(total)
+  useFrame(({clock,camera}) => {
+    for (const batch of batches) batch.count = 0
+    walkers.forEach((w,i) => {
       const block = data.layout.blocks[w.block]
       if (!block) return
-      const s = (w.offset + t * w.speed) * w.dir
-      const p = loopPosition(block.rect, SIDEWALK_INSET, s)
-      const heading = p.heading + (w.dir === 1 ? 0 : Math.PI)
-      const bob = Math.abs(Math.sin(t * w.speed * 3.2 + w.offset)) * 0.06
-      const y = 0.15 + bob
-      const place = (mesh: InstancedMesh | null, dy: number, sx: number, sy: number, sz: number): void => {
-        if (!mesh) return
-        dummy.position.set(p.x, y + dy * w.height, p.z)
-        dummy.rotation.set(0, heading, 0)
-        dummy.scale.set(sx, sy * w.height, sz)
-        dummy.updateMatrix()
-        mesh.setMatrixAt(i, dummy.matrix)
-      }
-      place(legs.current, 0.45, 0.4, 0.9, 0.26)
-      place(torso.current, 1.2, 0.5, 0.7, 0.28)
-      place(head.current, 1.8, 0.3, 0.3, 0.3)
+      const s = w.offset + clock.elapsedTime*w.speed
+      const p = loopPosition(block.rect, SIDEWALK_INSET, s*w.dir)
+      if ((p.x-camera.position.x)**2+(p.z-camera.position.z)**2>475**2) return
+      const scale = .93*w.height
+      const batch = batches[(i%2)*8+Math.round(walkingPhase(s,scale)*8)%8]!
+      placeWalker(batch,p.x,.15,p.z,p.heading+(w.dir===1?0:Math.PI),scale,1,w)
     })
-    for (const mesh of [legs, torso, head]) {
-      if (!mesh.current) continue
-      mesh.current.instanceMatrix.needsUpdate = true
-      mesh.current.computeBoundingSphere()
-    }
+    uploadWalkers(batches)
   })
-
-  const count = walkers.length
-  return (
-    <>
-      <instancedMesh ref={legs} args={[undefined, undefined, count]} castShadow frustumCulled={false}>
-        <boxGeometry />
-        <meshLambertMaterial />
-      </instancedMesh>
-      <instancedMesh ref={torso} args={[undefined, undefined, count]} castShadow frustumCulled={false}>
-        <boxGeometry />
-        <meshLambertMaterial />
-      </instancedMesh>
-      <instancedMesh ref={head} args={[undefined, undefined, count]} castShadow frustumCulled={false}>
-        <boxGeometry />
-        <meshLambertMaterial />
-      </instancedMesh>
-    </>
-  )
+  return <>{batches.map(batch => <primitive key={batch.uuid} object={batch} />)}</>
 }

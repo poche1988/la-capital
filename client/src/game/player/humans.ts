@@ -8,6 +8,8 @@ import { gpu } from '../gpu/registry'
 import { reach, type Limb } from './limbs'
 import { useCast, type HeroId } from './cast'
 import { CLOTH_GLSL } from './clubKit'
+import { gaitPhase } from './gait'
+import { finishSkin } from './skin'
 
 const second = import.meta.env.BASE_URL + 'park/walker_female.glb'
 useGLTF.preload(second, false, true)
@@ -18,16 +20,21 @@ const fightUrl = import.meta.env.BASE_URL + 'park/fight.glb'
 useGLTF.preload(fightUrl, false, true)
 
 // Both LODs use the same atlas and palette. The UV bands are authored in park_people.py.
-export function walkerMaterial(base: MeshStandardMaterial, shirt?: Color) {
+export function walkerMaterial(base: MeshStandardMaterial, shirt?: Color, skin?: Color, pants?: Color) {
   if (gpu.kit) return gpu.kit.walker(base, shirt)
   const material = base.clone()
   material.customProgramCacheKey = () => (shirt ? 'walker-rig' : 'walker-instances')
   material.onBeforeCompile = (shader) => {
     if (shirt) {
       shader.uniforms.walkerShirt = { value: shirt }
-      shader.fragmentShader = 'uniform vec3 walkerShirt;\n' + shader.fragmentShader
+      shader.uniforms.skinTint = { value: skin }
+      shader.uniforms.pantsTint = { value: pants }
+      shader.fragmentShader = 'uniform vec3 walkerShirt, skinTint, pantsTint;\n' + shader.fragmentShader
     } else {
       shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '')
+      shader.vertexShader = 'attribute vec3 walkerSkin, walkerPants; varying vec3 skinTint, pantsTint;\n' +
+        shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nskinTint = walkerSkin; pantsTint = walkerPants;')
+      shader.fragmentShader = 'varying vec3 skinTint, pantsTint;\n' + shader.fragmentShader
     }
     shader.vertexShader = 'varying vec3 vAsModelled;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAsModelled = position;')
     shader.fragmentShader = 'varying vec3 vAsModelled;\n' + CLOTH_GLSL + shader.fragmentShader
@@ -38,7 +45,11 @@ export function walkerMaterial(base: MeshStandardMaterial, shirt?: Color) {
       '#include <map_fragment>',
       `#include <map_fragment>
       if (vMapUv.x < 0.167 || (vMapUv.x > 0.333 && vMapUv.x < 0.5 && vMapUv.y > 0.20)${sleeves})
-        diffuseColor.rgb = clubCloth(${dyed}, vAsModelled) * (0.77 + diffuseColor.r * 0.4);`,
+        diffuseColor.rgb = clubCloth(${dyed}, vAsModelled) * (0.77 + diffuseColor.r * 0.4);
+      else if ((vMapUv.x > .167 && vMapUv.x < .333) || (vMapUv.x > .666 && vMapUv.y < .5))
+        diffuseColor.rgb *= skinTint * vec3(1.45, 2.05, 2.7);
+      else if (vMapUv.x > .833 && vMapUv.y > .5)
+        diffuseColor.rgb = pantsTint * (.72 + diffuseColor.r * 8.0);`,
     )
   }
   return material
@@ -81,6 +92,7 @@ const turn = new Quaternion()
 const above = new Quaternion()
 const tilt = new Quaternion()
 const RIGHT = new Vector3(1, 0, 0)
+const FORWARD = new Vector3(0, 0, 1)
 /** Seconds of a cross-fade between clips. */
 const FADE = 0.17
 const pole = new Vector3()
@@ -137,6 +149,7 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
   const model = clone(scene)
   const mixer = new AnimationMixer(model)
   const shirt = new Color()
+  const skin = new Color('#d9a47a'), pants = new Color('#3d4a5c')
   const materials: MeshStandardMaterial[] = []
   /** Meshes by material name: Skin, Torso, Shirt, Legs, Hair… */
   const parts = new Map<string, Mesh>()
@@ -148,7 +161,9 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
     if (crowd) {
       // Ultra shares one rig material and reads the outfit from here; WebGL gets a material per person.
       part.userData.walkerShirt = shirt
-      const material = walkerMaterial(part.material, shirt)
+      part.userData.walkerSkin = skin
+      part.userData.walkerPants = pants
+      const material = walkerMaterial(part.material, shirt, skin, pants)
       part.material = material
       if (!gpu.kit) materials.push(material)
     }
@@ -178,13 +193,19 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
     if (key !== null && !next) return from
     if (next === from && !restart) return from
     from?.fadeOut(fade)
-    next?.reset().fadeIn(fade).play()
+    if (next) {
+      next.reset().fadeIn(fade).play()
+      if (from && !restart) {
+        const previous = from.getClip(), clip = next.getClip()
+        next.time = gaitPhase(previous.name, from.time / previous.duration, clip.name) * clip.duration
+      }
+    }
     return next
   }
 
   // Aiming bends the back over two vertebrae. The mixer only writes bones whose value changed, so the bend is undone first.
   const bend = ['DEF-spine002', 'DEF-spine003'].map((n) => model.getObjectByName(n)).filter((b) => b !== undefined)
-  const aim = { yaw: 0, pitch: 0 }
+  const aim = { yaw: 0, pitch: 0, roll: 0 }
   /** Rotations as the mixer left them, for the bones moved on top of it this frame. */
   const animated = new Map<Object3D, Quaternion>()
   const touch = (b: Object3D): void => {
@@ -196,8 +217,9 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
     if (hips && rest.t < RISE_BLEND) hips.position.copy(rest.local)
   }
   const applyAim = (): void => {
-    if (!bend.length || (!aim.yaw && !aim.pitch)) return
+    if (!bend.length || (!aim.yaw && !aim.pitch && !aim.roll)) return
     turn.setFromAxisAngle(UP, aim.yaw / bend.length).multiply(tilt.setFromAxisAngle(RIGHT, aim.pitch / bend.length))
+    if (aim.roll) turn.multiply(tilt.setFromAxisAngle(FORWARD, aim.roll / bend.length))
     bend.forEach((b) => {
       touch(b)
       above.identity()
@@ -300,7 +322,9 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
     hide() {
       model.visible = false
     },
-    walk(x: number, z: number, yaw: number, scale: number, color: string, phase: number) {
+    walk(x: number, z: number, yaw: number, scale: number, color: string, phase: number, complexion = '#d9a47a', legs = '#3d4a5c') {
+      skin.set(complexion)
+      pants.set(legs)
       model.visible = true
       model.position.set(x, 0.07, z)
       model.rotation.y = yaw
@@ -398,11 +422,14 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
       fade = FADE
     },
     /** Turns the chest by `yaw` against the hips and tips it by `pitch` (+ down) from the next `animate` on. */
-    aim(yaw: number, pitch: number) {
+    aim(yaw: number, pitch: number, roll = 0) {
       aim.yaw = yaw
       aim.pitch = pitch
+      aim.roll = roll
     },
-    dress(color: string) {
+    dress(color: string, complexion = '#d9a47a', legs = '#3d4a5c') {
+      skin.set(complexion)
+      pants.set(legs)
       shirt.set(color)
     },
     /** Shirt on or off, for characters with a modelled torso. */
@@ -443,7 +470,7 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
       const next = action(name)
       if (!next) return
       straighten()
-      aim.yaw = aim.pitch = 0
+      aim.yaw = aim.pitch = aim.roll = 0
       rest.t = Infinity
       next.reset().play()
       next.time = fraction * next.getClip().duration
@@ -524,6 +551,7 @@ export function useCastHumans(name: CastName, count: number): Human[] {
     scene.traverse((part) => {
       if (!(part instanceof Mesh)) return
       const m = part.material as MeshStandardMaterial
+      finishSkin(m)
       if (m.name !== 'Hair' && m.name !== 'Brows') return
       // Cut-out instead of blending: strands sort correctly, cast shadows and stay out of the transparent pass.
       m.transparent = false

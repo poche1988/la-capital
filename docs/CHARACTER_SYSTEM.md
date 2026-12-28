@@ -1,5 +1,39 @@
 # CHARACTER_SYSTEM
 
+## Character rendering and motion
+
+The city and demo share the eight-pose stride batches in `npc/strideBatches.ts`.
+The city gives nearby actors animated skeletons. Shirt, skin and trouser
+colours follow the walker into a fight. The face occupies the upper right
+of the Blender atlas (glTF UV y below 0.5), above shoes and trousers.
+Keep the atlas masks in `player/humans.ts` and `gpu/ultra.ts` in sync.
+
+Rebuild offline using the [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/)
+and [Quaternius UAL](https://quaternius.com/packs/universalanimationlibrary.html)
+in the caches below. Run `park_people.py` and then `park_stride.py` in factory
+background Blender, once without options and again with `-- --female`.
+These scripts reset the scene. The face uses the body UVs from MPFB
+and the young male and female diffuse images under `people/sys/skins`.
+Use the compression command in PARK.md and run the park and people asset tests.
+
+The rig's cycle lengths in `player/gait.ts` come from sampling the left
+foot tip at 101 equally spaced times in Blender. Measure median horizontal
+velocity over the low part of the step (within 4.5 cm of minimum height),
+multiply by clip duration and record the frame of maximum forward reach.
+Recalibrate after changing the skeleton or clips. The player's step rate
+uses Rapier's allowed displacement. Turning lean only affects the torso.
+Sidewalk routes are straight and ease into turns over 55 cm at each end.
+The ragdoll uses gravity of 9.81 m/s² in the zero-gravity physics world,
+with initial segment velocities derived from rotation around the pelvis.
+Its spherical joints still lack anatomical limits. Walking is clip based
+and does not solve individual foot contacts on stairs.
+
+References: [Three.js animation blending](https://threejs.org/manual/pages/animation-system.html),
+[instancing](https://threejs.org/docs/pages/InstancedMesh.html),
+[PBR materials](https://threejs.org/docs/pages/MeshStandardMaterial.html),
+[Rapier joints](https://rapier.rs/docs/user_guides/rust/joints/),
+[stride warping](https://dev.epicgames.com/documentation/unreal-engine/pose-warping-in-unreal-engine).
+
 ## Playable characters (2026-12-27)
 Players pick a character on the start screen (`ui/HeroSelect.tsx`) while the city loads behind it. The list is `HEROES` in `client/src/game/player/cast.ts`; the choice is remembered, a reload in the same tab (switching to Ultra) skips the screen, and `?jugador=logo` links straight to one (the scripts in tools/screens use it). C, or 💪/👕 on touch, takes the shirt off: it swaps the `Shirt` mesh for the `Torso` mesh, also at the wheel.
 

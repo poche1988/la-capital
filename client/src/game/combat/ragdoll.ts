@@ -39,7 +39,7 @@ const SEGMENTS: readonly Segment[] = [
 const RAGDOLL_GROUP = 0x0002
 const COLLISION_GROUPS = (RAGDOLL_GROUP << 16) | (0xffff & ~RAGDOLL_GROUP)
 /** The physics world has no gravity (characters and cars integrate their own), so ragdolls get a constant force. */
-const GRAVITY = 15
+const GRAVITY = 9.81
 const DENSITY = 985
 
 const UP = new Vector3(0, 1, 0)
@@ -98,12 +98,15 @@ export function createRagdoll(
     const axis = new Quaternion().setFromUnitVectors(UP, local.clone().normalize())
     const centre = local.multiplyScalar(0.5)
 
-    const jitter = 0.6 + (i % 3) * 0.2
+    // Start the whole body rotating about the pelvis. Each segment's centre
+    // inherits the tangential velocity instead of fighting its joint on frame one.
+    const offset = centre.clone().applyQuaternion(q).add(p).sub(placed[0]!.p)
+    const tangent = new Vector3(spin.x, spin.y, spin.z).cross(offset)
     const desc = rapier.RigidBodyDesc.dynamic()
       .setTranslation(p.x, p.y, p.z)
       .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
-      .setLinvel(velocity.x, velocity.y, velocity.z)
-      .setAngvel({ x: spin.x * jitter, y: spin.y, z: spin.z * jitter })
+      .setLinvel(velocity.x + tangent.x, velocity.y + tangent.y, velocity.z + tangent.z)
+      .setAngvel(spin)
       .setLinearDamping(0.12)
       .setAngularDamping(1.6)
       .setCcdEnabled(true)
@@ -118,8 +121,7 @@ export function createRagdoll(
         .setCollisionGroups(COLLISION_GROUPS),
       body,
     )
-    const mass = DENSITY * (Math.PI * radius * radius * half * 2 + (4 / 3) * Math.PI * radius ** 3)
-    body.addForce({ x: 0, y: -GRAVITY * mass, z: 0 }, true)
+    body.addForce({ x: 0, y: -GRAVITY * body.mass(), z: 0 }, true)
     bodies.push(body)
 
     if (s.parent >= 0) {
@@ -156,7 +158,8 @@ export function createRagdoll(
     settled() {
       return bodies.every((b) => {
         const v = b.linvel()
-        return v.x * v.x + v.y * v.y + v.z * v.z < 0.04
+        const w = b.angvel()
+        return v.x * v.x + v.y * v.y + v.z * v.z < 0.04 && w.x*w.x+w.y*w.y+w.z*w.z < .36
       })
     },
     dispose() {

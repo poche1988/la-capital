@@ -7,6 +7,7 @@ import { combat } from '../combat/combat'
 import { isCut, MOVES } from '../combat/moves'
 import { guardPose, kickPose } from '../combat/poses'
 import { playerRig } from './rig'
+import { gaitRate } from './gait'
 import type { AvatarParts } from './avatarParts'
 import type { LocomotionState } from './locomotion'
 import { RISE_TIME, useHero, type UpperBody } from './humans'
@@ -48,6 +49,7 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
   const human = useHero()
   const lastPunch = useRef(0)
   const last = useRef({ shot: 0, reload: 0, recoil: 9, pitch: 0, prone: 0, hung: 0 })
+  const balance = useRef({ facing: 0, speed: 0, bank: 0, lean: 0 })
   const { world, rapier } = useRapier()
   const tumble = useRef<{ body: Ragdoll | null; t: number }>({ body: null, t: 0 })
   useEffect(() => {
@@ -62,6 +64,17 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
   useFrame((_, dt) => {
     if (shade.current) shade.current.visible = !(fly.on && fly.glide.phase === 'air')
     const p = combat.player
+    const b = balance.current
+    const stepTime = Math.max(dt, .001)
+    const change = p.facing - b.facing
+    const paceNow = locomotion.current.speed
+    const lateral = Math.atan2(Math.sin(change), Math.cos(change)) * paceNow / stepTime
+    const acceleration = (paceNow - b.speed) / stepTime
+    const response = 1 - Math.exp(-9 * dt)
+    b.bank += (Math.max(-.22, Math.min(.22, -lateral * .017)) - b.bank) * response
+    b.lean += (Math.max(-.09, Math.min(.16, acceleration * .008)) - b.lean) * response
+    b.facing = p.facing
+    b.speed = paceNow
     const f = p.fall
     const T = tumble.current
     const settle = (): void => {
@@ -161,7 +174,8 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
         }
       }
       const pace = g.v
-      human.animate(air ? 'Sitting_Idle_Loop' : pace < 0.3 ? 'Idle_Loop' : pace < 2.4 ? 'Walk_Loop' : 'Jog_Fwd_Loop', dt, !air && pace > 4.5 ? pace / 4.5 : 1)
+      const gait = air ? 'Sitting_Idle_Loop' : pace < 0.3 ? 'Idle_Loop' : pace < 2.4 ? 'Walk_Loop' : 'Jog_Fwd_Loop'
+      human.animate(gait, dt, gaitRate(gait, pace, SIZE))
       return
     }
     if (last.current.hung) {
@@ -241,8 +255,9 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
               ? 'Jog_Fwd_Loop'
               : 'Sprint_Loop'
     if (!pointing) {
-      human.aim(0, 0)
-      human.animate(name, dt, p.backwards ? -1 : 1)
+      const contact = 1 - air
+      human.aim(0, b.lean * contact + locomotion.current.landing * .14, b.bank * contact)
+      human.animate(name, dt, gaitRate(name, speed, SIZE) * (p.backwards ? -1 : 1))
       return
     }
     // Legs walk, arms hold the revolver.
@@ -260,7 +275,7 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
           : { name: gun.aiming ? 'Pistol_Aim_Neutral' : 'Pistol_Idle_Loop' }
     l.pitch += ((gun.aiming ? gun.pitch : 0) - l.pitch) * (1 - Math.exp(-16 * dt))
     human.aim(-gun.legs, l.pitch)
-    human.animate(name, dt, gun.aiming && gun.back ? -1 : 1, false, upper)
+    human.animate(name, dt, gaitRate(name, speed, SIZE) * (gun.aiming && gun.back ? -1 : 1), false, upper)
     if (spray) human.nozzle(tools.nozzle)
     else human.muzzle(gun.muzzle)
   })

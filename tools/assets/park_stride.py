@@ -23,14 +23,9 @@ body.to_mesh(model.data)
 body.free()
 model.data.update()
 mod=model.modifiers.new('Distance','DECIMATE')
-# The facial features and fingers occupy few pixels but strongly affect silhouette.
-protect=model.vertex_groups.new(name='Reduction')
-for v in model.data.vertices:
-    x,y,z=model.matrix_world @ v.co
-    protect.add([v.index],0 if z>1.56 else .38 if abs(x)>.72 else 1,'REPLACE')
-mod.vertex_group=protect.name
-mod.vertex_group_factor=.035
-mod.ratio=.34
+# Reducing the whole rig by vertex weights spent nearly the entire budget
+# on the head and collapsed the limbs. Use geometric error over the full body.
+mod.ratio=min(.37,4100/len(model.data.polygons))
 mod.use_collapse_triangulate=True
 bpy.ops.object.modifier_move_to_index(modifier=mod.name,index=0)
 bpy.ops.object.modifier_apply(modifier=mod.name)

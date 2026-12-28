@@ -44,15 +44,36 @@ test('the game pack includes the named models used by the layout and the animate
   assert.deepEqual(person.animations.map(a=>a.name).sort(),['Idle_Loop','Jog_Fwd_Loop','Jump_Loop','Sprint_Loop','Walk_Loop'])
 })
 
-test('distant pedestrians share eight distinct textured steps with consistent height',()=>{
-  const file=read('stride.glb')
+for (const name of ['stride.glb','stride_female.glb']) test(name+' preserves limbs and torso in all eight steps',async()=>{
+  const { MeshoptDecoder } = await import('../../client/node_modules/three/examples/jsm/libs/meshopt_decoder.module.js')
+  await MeshoptDecoder.ready
+  const file=read(name)
   const doc=JSON.parse(file.subarray(20,20+file.readUInt32LE(12)).toString())
+  const bin=28+file.readUInt32LE(12)
+  const decoded=new Map()
   assert.equal(doc.nodes.length,8)
   const reach=new Set()
   for(let i=0;i<8;i++){
     const obj=doc.nodes.find(n=>n.name==='Stride'+i)
     const draw=doc.meshes[obj.mesh].primitives[0]
     const box=doc.accessors[draw.attributes.POSITION]
+    const compressed=doc.bufferViews[box.bufferView].extensions.EXT_meshopt_compression
+    if (!decoded.has(box.bufferView)) {
+      const bytes=Buffer.alloc(compressed.count*compressed.byteStride)
+      const start=bin+compressed.byteOffset
+      MeshoptDecoder.decodeGltfBuffer(bytes,compressed.count,compressed.byteStride,
+        file.subarray(start,start+compressed.byteLength),compressed.mode,compressed.filter)
+      decoded.set(box.bufferView,bytes)
+    }
+    const positions=decoded.get(box.bufferView)
+    // Bounds alone pass even when decimation leaves only a few strips below the neck.
+    let legs=0, torso=0
+    for(let k=0;k<box.count;k++){
+      const y=positions.readFloatLE((box.byteOffset??0)+k*compressed.byteStride+4)
+      if(y>.18 && y<.88) legs++
+      if(y>1 && y<1.5) torso++
+    }
+    assert.ok(legs>100 && torso>180, 'Stride'+i+' legs='+legs+' torso='+torso)
     assert.ok(box.max[1]>1.7 && box.max[1]<1.9)
     assert.ok(Math.abs(box.min[1])<.05)
     assert.ok(draw.attributes.TEXCOORD_0!==undefined)

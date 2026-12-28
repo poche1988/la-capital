@@ -1,4 +1,5 @@
 import { floorAt as bridgeFloor } from '../realWorld/bridgeData'
+import { gaitRate } from '../player/gait'
 import { tooDeep } from '../realWorld/waterField'
 import { swim } from '../player/swim'
 import { BULLET, bulletHit, FIRE, harm } from '../vehicle/condition'
@@ -256,7 +257,7 @@ export function StreetFights() {
       const figure = chorro !== undefined ? chorros.find((h, i) => i % 2 === chorro && idle(h)) : cop ? officers.find(idle) : ped.thug ? thugs.find(idle) : undefined
       const human = figure ?? (ped.female ? women : humans)[free]!
       figure?.wield(false)
-      human.dress(ped.shirt)
+      human.dress(ped.shirt, ped.skin, ped.legs)
       human.model.position.set(ped.x, GROUND_Y, ped.z)
       human.model.rotation.set(0, ped.heading, 0)
       human.model.scale.set(ped.build ?? 1, 1, ped.build ?? 1).multiplyScalar(ped.scale)
@@ -907,7 +908,7 @@ export function StreetFights() {
             const closing = dist > range || !a.sight
             const moved = closing && step(a, dx, dz, 2.6)
             h.aim(0, Math.atan2(1.45 - chest, dist))
-            h.animate(moved ? 'Walk_Loop' : 'Idle_Loop', dt, moved ? 1.7 : 1, false, a.recoil < 0.35 ? { name: 'Pistol_Shoot', rate: 1.6, restart: a.recoil === 0 } : { name: 'Pistol_Aim_Neutral' })
+            h.animate(moved ? 'Jog_Fwd_Loop' : 'Idle_Loop', dt, moved ? gaitRate('Jog_Fwd_Loop', 2.6, a.scale) : 1, false, a.recoil < 0.35 ? { name: 'Pistol_Shoot', rate: 1.6, restart: a.recoil === 0 } : { name: 'Pistol_Aim_Neutral' })
             if (a.recoil === 0) a.recoil = 1e-3
             if (dist > 55) calm(a)
           } else {
@@ -946,7 +947,8 @@ export function StreetFights() {
             } else {
               const run = moved && ahead > 2.4
               guardPose(h, h.model, run ? 0 : b.plan === 'guard' ? 1 : dist < 5 ? 0.5 : 0)
-              h.animate(run ? (ahead > 5 ? 'Sprint_Loop' : 'Jog_Fwd_Loop') : moved ? 'Walk_Loop' : 'Idle_Loop', dt, moved && ahead < -0.2 ? -1.2 : moved && !run ? 1.2 : 1)
+              const gait = run ? (ahead > 5 ? 'Sprint_Loop' : 'Jog_Fwd_Loop') : moved ? 'Walk_Loop' : 'Idle_Loop'
+              h.animate(gait, dt, gaitRate(gait, pace, a.scale) * (ahead < -.2 ? -1 : 1))
             }
             if (dist > 40) calm(a)
           }
@@ -955,17 +957,19 @@ export function StreetFights() {
         const dx = a.x - a.threatX
         const dz = a.z - a.threatZ
         turnTowards(a, Math.atan2(dx, dz), dt, 8)
-        if (!step(a, Math.sin(a.yaw), Math.cos(a.yaw), FLEE_SPEED)) a.yaw += Math.PI / 2
-        h.animate('Sprint_Loop', dt)
+        const moved = step(a, Math.sin(a.yaw), Math.cos(a.yaw), FLEE_SPEED)
+        if (!moved) a.yaw += Math.PI / 2
+        h.animate(moved ? 'Sprint_Loop' : 'Idle_Loop', dt, moved ? gaitRate('Sprint_Loop', FLEE_SPEED, a.scale) : 1)
         if (a.t > 7) calm(a)
       } else {
-        if (!step(a, Math.sin(a.yaw), Math.cos(a.yaw), WALK_SPEED)) a.yaw += Math.PI / 2
+        const moved = step(a, Math.sin(a.yaw), Math.cos(a.yaw), WALK_SPEED)
+        if (!moved) a.yaw += Math.PI / 2
         h.aim(0, 0)
         if (a.armed && a.t > 1.5) {
           h.wield(false)
           if (a.cop) a.drawn = false
         }
-        h.animate('Walk_Loop', dt)
+        h.animate(moved ? 'Walk_Loop' : 'Idle_Loop', dt, moved ? gaitRate('Walk_Loop', WALK_SPEED, a.scale) : 1)
         if (toPlayer > 40 || a.t > 25) {
           release(a, 20)
           continue

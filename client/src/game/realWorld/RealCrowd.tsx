@@ -1,18 +1,17 @@
-import { useCastHumans, useHumans, walkerMaterial } from '../player/humans'
+import { useCastHumans, useHumans } from '../player/humans'
 import { streetPeople } from '../vehicle/yield'
 import { playerRig } from '../player/rig'
 import { reliefAt } from '../../world/relief'
 import { useQualitySettings } from '../quality/quality'
-import { useGLTF } from '@react-three/drei'
+import { placeWalker, uploadWalkers, useStrideBatches } from '../npc/strideBatches'
 import { useFrame } from '@react-three/fiber'
 import { useMemo } from 'react'
-import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
-import { Color, Object3D, InstancedMesh, Frustum, Matrix4, Sphere, type Mesh, type MeshStandardMaterial, type BufferGeometry } from 'three'
+import { Frustum, Matrix4, Sphere } from 'three'
 import { KIT } from '../player/clubKit'
 import { combat, type Club, type NearbyPed } from '../combat/combat'
 import { createRng, pick, range, deriveSeed } from '../world/rng'
 import { clubZone, thugShare, dangerAt } from './barrios'
-import { pingPong } from './paths'
+import { sidewalkPose, walkingPhase } from '../player/gait'
 import { localSidewalk, stablePopulation } from './crowdTiles'
 import { footprintIndex } from './streetFurniture'
 import { streetIndex, walks } from './pedestrianRoutes'
@@ -106,12 +105,6 @@ function walkersForChunk(chunk: ChunkData, stadiums: readonly StadiumInfo[], see
   return out
 }
 
-const second = import.meta.env.BASE_URL + 'park/stride_female.glb'
-useGLTF.preload(second, false, true)
-const strideUrl = import.meta.env.BASE_URL + 'park/stride.glb'
-useGLTF.preload(strideUrl, false, true)
-const strideLength = 1.45
-const dummy = new Object3D()
 /** Walkers within this distance of the player can be punched, run over or start a brawl. */
 const NEARBY = 50
 const nearbyPool: NearbyPed[] = []
@@ -128,11 +121,12 @@ function publish(i: number, w: Walker, x: number, z: number, heading: number, ph
   rec.build = w.build
   rec.scale = 0.93 * w.height
   rec.shirt = w.shirt
+  rec.skin = w.skin
+  rec.legs = w.legs
   rec.club = w.club
   rec.thug = w.thug
   combat.nearby[i] = rec
 }
-const tint = new Color()
 const view = new Frustum()
 const clip = new Matrix4()
 const bounds = new Sphere()
@@ -168,24 +162,7 @@ export function RealCrowd({
     },
     [chunks, population],
   )
-  const male = useGLTF(strideUrl, false, true)
-  const female = useGLTF(second, false, true)
-  const batches = useMemo(() => [male, female].flatMap(({ nodes }) => {
-    const material = walkerMaterial((nodes.Stride0 as Mesh<BufferGeometry, MeshStandardMaterial>).material)
-    return Array.from({ length: 8 }, (_, i) => {
-      const batch = new InstancedMesh((nodes['Stride' + i] as Mesh).geometry, material, MAX_NPCS)
-      batch.frustumCulled = false
-      batch.castShadow = true
-      batch.count = 0
-      batch.setColorAt(0, tint)
-      return batch
-    })
-  }), [male, female])
-  useDisposeOnUnmount(batches, (list) => {
-    list[0]?.material.dispose()
-    list[8]?.material.dispose()
-    list.forEach((batch) => batch.dispose())
-  })
+  const batches = useStrideBatches(MAX_NPCS)
 
   useFrame(({ clock, camera }) => {
     view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
@@ -198,7 +175,7 @@ export function RealCrowd({
       const away = combat.removed.get(w.id)
       if (away !== undefined && away > now) continue
       const s = w.offset + clock.elapsedTime * w.speed
-      const p = pingPong(w.points, s, 0)
+      const p = sidewalkPose(w.points, s)
       const distance = Math.hypot(playerRig.position.x - p.x, playerRig.position.z - p.z)
       if (away !== undefined) {
         bounds.center.set(p.x, 1 + reliefAt(p.x, p.z), p.z)
@@ -209,11 +186,11 @@ export function RealCrowd({
       const record = (streetPeople[trafficCount++] ??= { x:0,z:0 })
       record.x=p.x
       record.z=p.z
-      if (distance < NEARBY) publish(near++, w, p.x, p.z, p.heading, (s / strideLength) % 1)
+      const phase = walkingPhase(p.travel, .93 * w.height * w.build)
+      if (distance < NEARBY) publish(near++, w, p.x, p.z, p.heading, phase)
       // Keep nearby offscreen shadow casters, skip distant walkers outside the view.
       bounds.center.set(p.x, 1 + reliefAt(p.x, p.z), p.z)
       if (distance > 32 && !view.intersectsSphere(bounds)) continue
-      const phase = (s / strideLength) % 1
       const thug = w.thug && distance < 45 ? thugs[usedT] : undefined
       if (thug) {
         usedT++
@@ -224,30 +201,20 @@ export function RealCrowd({
       if (person) {
         if (w.female) usedF++
         else usedM++
-        person.walk(p.x, p.z, p.heading, 0.93 * w.height, w.shirt, phase)
+        person.walk(p.x, p.z, p.heading, 0.93 * w.height, w.shirt, phase, w.skin, w.legs)
         person.model.scale.x *= w.build
         person.model.scale.z *= w.build
         continue
       }
       const batch = batches[(w.female ? 8 : 0) + Math.round(phase * 8) % 8]!
-      dummy.position.set(p.x, 0.07, p.z)
-      dummy.rotation.y = p.heading
-      dummy.scale.set(w.build, 1, w.build).multiplyScalar(0.93 * w.height)
-      dummy.updateMatrix()
-      batch.setMatrixAt(batch.count, dummy.matrix)
-      batch.setColorAt(batch.count++, tint.set(w.shirt))
+      placeWalker(batch, p.x, .07, p.z, p.heading, .93*w.height, w.build, w)
     }
     combat.nearby.length = near
     streetPeople.length = trafficCount
     for (let i = usedM; i < men.length; i++) men[i]!.hide()
     for (let i = usedT; i < thugs.length; i++) thugs[i]!.hide()
     for (let i = usedF; i < women.length; i++) women[i]!.hide()
-    for (const batch of batches) {
-      batch.visible = batch.count > 0
-      if (!batch.visible) continue
-      batch.instanceMatrix.needsUpdate = true
-      if (batch.instanceColor) batch.instanceColor.needsUpdate = true
-    }
+    uploadWalkers(batches)
   })
 
   return (
