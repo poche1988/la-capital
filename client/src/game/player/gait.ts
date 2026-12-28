@@ -26,6 +26,24 @@ export function walkingPhase(metres: number, scale: number) {
   return (metres / (cycles.Walk_Loop.stride * scale)) % 1
 }
 
+/** How far somebody has walked who stops now and then: every `leg` metres they stand for `rest` seconds. */
+export function stroll(time: number, speed: number, leg: number, rest: number): { metres: number; still: number } {
+  // They slow down and set off again over EASE seconds, in which they cover half of what they would at full pace.
+  const walk = leg / speed + EASE
+  const cycle = walk + rest
+  const n = Math.floor(time / cycle)
+  const t = time - n * cycle
+  const base = n * leg
+  if (t >= walk) return { metres: base + leg, still: 1 }
+  if (t < EASE) return { metres: base + (speed * t * t) / (2 * EASE), still: 1 - t / EASE }
+  if (t > walk - EASE) {
+    const left = walk - t
+    return { metres: base + leg - (speed * left * left) / (2 * EASE), still: 1 - left / EASE }
+  }
+  return { metres: base + speed * (t - EASE / 2), still: 0 }
+}
+const EASE = 0.7
+
 // Rapier may shorten a step or nudge a stationary capsule out of contact.
 export function resolvedPace(intended: number, dx: number, dz: number, dt: number) {
   return dt > 0 ? Math.min(intended, Math.hypot(dx,dz)/dt) : 0

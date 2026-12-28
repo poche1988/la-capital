@@ -1,4 +1,5 @@
 import { startPoint } from '../game/place'
+import { CITIZENS } from '../game/people/looks'
 import type { Place } from '../world/streets'
 import type { HeroId } from '../game/player/cast'
 import { dropWarmChunks, warmWorld } from '../game/realWorld/worldSource'
@@ -10,7 +11,7 @@ const maps = (...names: string[]): string[] => names.flatMap((n) => ['diff', 'no
 export const FIRST_FILES: readonly string[] = [
   'relief/relief.bin',
   'models/cars.glb', 'models/street.glb', 'models/motos.glb', 'models/offroad.glb', 'models/revolver.glb', 'models/pistol.glb',
-  'park/walker.glb', 'park/walker_female.glb', 'park/fight.glb', 'park/stride.glb', 'park/stride_female.glb',
+  'park/walker.glb', 'park/fight.glb', ...CITIZENS.map((c) => `people/${c.id}.glb`),
   'park/foliage.png', 'park/impostors.png', 'park/forest.glb', 'park/park.glb', 'park/street_lamp_01.glb', 'park/shrub_01.glb', 'park/architecture.glb',
   'people/thug.glb', 'people/cop.glb', 'people/chorro.glb',
   'textures/bark_diff.jpg',

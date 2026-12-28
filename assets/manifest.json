@@ -242,10 +242,22 @@
         "people/chori.glb",
         "people/thug.glb",
         "people/cop.glb",
-        "people/chorro.glb"
+        "people/chorro.glb",
+        "people/nico.glb",
+        "people/dario.glb",
+        "people/hugo.glb",
+        "people/ruben.glb",
+        "people/martin.glb",
+        "people/beto.glb",
+        "people/sofi.glb",
+        "people/cami.glb",
+        "people/paula.glb",
+        "people/juli.glb",
+        "people/marta.glb",
+        "people/elsa.glb"
       ],
       "lods": [],
-      "notes": "Playable characters, the armed thug, the police officer and the robbers on motorbikes: MakeHuman bodies, hair, skins and clothes, refitted by tools/assets/people. Tattoos, shirts and beards are original procedural art; no club crests or brands"
+      "notes": "Playable characters, the twelve neighbours of the crowd, the armed thug, the police officer and the robbers on motorbikes: MakeHuman bodies, hair, skins and clothes, refitted by tools/assets/people. Tattoos, shirts and beards are original procedural art; no club crests or brands"
     },
     {
       "id": "travertine_blocks",

@@ -12,6 +12,7 @@ import { rosarioHour, skyHourAt, sunDirectionAt } from './sun'
 import { sfx } from './audio/sfx'
 import { startWeatherFeed, stepWeather, weather, wetUniform } from './weather/weather'
 import { gpu } from './gpu/registry'
+import { cloudShader, cloudWind, weatherNoise } from './skyClouds'
 
 const realSun = new Vector3()
 const dayHaze = new Color('#94b1ce')
@@ -62,11 +63,12 @@ export function Atmosphere() {
     if (sky.current) sky.current.renderOrder = -1100
     const material = sky.current?.material as ShaderMaterial | undefined
     if (!material) return
+    const noise = weatherNoise()
     // Sky travels with the camera. The stock shader assumes the camera is at the world origin.
     material.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader
         .replace('vWorldPosition - cameraPos )', 'vWorldPosition - cameraPosition )')
-        .replace('void main() {', 'uniform float uOvercast;\nuniform float uFlash;\nvoid main() {')
+        .replace('void main() {', cloudShader + 'uniform float uOvercast;\nuniform float uFlash;\nvoid main() {')
         .replace('gl_FragColor = vec4( retColor, 1.0 );', `
           float elevation = max(direction.y, 0.0);
           float evening = 1.0 - smoothstep(0.12, 0.45, vSunDirection.y);
@@ -82,13 +84,15 @@ export function Atmosphere() {
           daylight = mix(daylight,vec3(.045,.18,.46),smoothstep(.24,.95,elevation));
           daylight += vec3(1.0,.77,.45)*pow(facing,32.) + vec3(7.)*smoothstep(.9995,.9998,facing);
           vec3 graded = mix(mix(daylight,min(retColor,vec3(1.)),.13),dusk,evening);
+          graded = cloudLight(graded, direction, vSunDirection, uOvercast, midnight);
           float lum = dot(graded, vec3(0.2126, 0.7152, 0.0722));
           vec3 cloudy = vec3(lum * 0.96, lum, lum * 1.08) * (1.0 - 0.45 * uOvercast) + vec3(0.025, 0.027, 0.03) * uOvercast;
           gl_FragColor = vec4(mix(graded, cloudy, uOvercast * 0.88) + vec3(0.75, 0.8, 1.0) * uFlash, 1.0);
         `)
-      Object.assign(shader.uniforms, skyWeather)
+      Object.assign(shader.uniforms, skyWeather, {skyNoise:{value:noise},cloudWind:{value:cloudWind}})
     }
     material.needsUpdate = true
+    return () => noise.dispose()
   }, [])
 
   useEffect(() => {
@@ -146,6 +150,10 @@ export function Atmosphere() {
     if (stepWeather(dt)) sfx.thunder(1 + Math.random() * 5)
     const overcast = weather.overcast
     const rain = weather.rain
+    const bearing = weather.windFrom * Math.PI / 180
+    const drift = dt * weather.wind * .022 / 1100
+    cloudWind.x += drift * Math.sin(bearing)
+    cloudWind.y -= drift * Math.cos(bearing)
     // Lightning flickers: two or three strokes inside one flash.
     const flash = weather.flash > 0 ? weather.flash * (0.55 + 0.45 * Math.sin(clock.elapsedTime * 55)) : 0
     wetUniform.value = weather.wet
@@ -156,7 +164,7 @@ export function Atmosphere() {
     // Real sun position over Rosario now (sun.ts); the keyframes keep colours and light levels.
     state.sunDir.copy(realSun)
     sunUniform.value.copy(realSun)
-    scene.environmentIntensity = ((realSun.y > 0.28 ? 0.5 : 0.42) - state.night * 0.25) * (1 - overcast * 0.35)
+    scene.environmentIntensity = ((realSun.y > 0.28 ? 0.74 : 0.52) - state.night * 0.35) * (1 - overcast * 0.35)
     nightUniform.value = Math.min(1, state.night + overcast * 0.25 * (1 - state.night))
     timeUniform.value += dt
     applyNight(nightUniform.value)
@@ -190,7 +198,7 @@ export function Atmosphere() {
     if (h) {
       h.color.copy(overcastTint(state.hemiSky, overcast * 0.75, overcast * 0.12))
       h.groundColor.copy(overcastTint(state.hemiGround, overcast * 0.6, overcast * 0.2))
-      h.intensity = state.hemiIntensity * (.85 - .3 * (1 - state.night) * (1 - overcast)) * (1 + overcast * 0.15) + flash * 5
+      h.intensity = state.hemiIntensity * (.85 - .14 * (1 - state.night) * (1 - overcast)) * (1 + overcast * 0.15) + flash * 5
     }
     const far = flightRange(aerial.ready && fly.on ? fly.height : 0)
     if (camera.far !== far) {

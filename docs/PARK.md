@@ -30,7 +30,7 @@ Use Blender 5.3 with the scripts in tools/assets. Run park_models.py in Blender 
 
 - park_import.py reads the 1K glTF folders for [tree_small_02](https://polyhaven.com/a/tree_small_02), [street_lamp_01](https://polyhaven.com/a/street_lamp_01) and [shrub_01](https://polyhaven.com/a/shrub_01). The client no longer uses its tree output (see [GRAPHICS_OVERHAUL.md](GRAPHICS_OVERHAUL.md)). The high-poly leaves are replaced by crossed alpha-tested cards. Run with ual.glb in the cache.
 - park_people.py combines the CC0 base mesh from [MPFB 2.0.18](https://extensions.blender.org/add-ons/mpfb/) with the [Quaternius Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html). The input ual.glb from the [glTF mirror](https://github.com/J-Ponzo/gltf-universal-animation-library) has SHA-256 b94b87af722757a3e8971d97e0968c4fca3a1963ec49f216c1935618a9723a09. The atlas is procedural.
-- park_stride.py bakes eight phases from walker.glb for distant crowds. The near rigs and instances sample the same phase and shirt palette. Only 2, 5 or 8 pedestrian rigs animate per frame depending on the graphics preset.
+- park_stride.py baked the previous crowd. People now come from tools/assets/people/citizens.py (see [CHARACTER_SYSTEM.md](CHARACTER_SYSTEM.md)).
 - Compress each GLB from the cache with `gltfpack -i INPUT -o client/public/park/NAME.glb -c -kn -noq`. Keep named nodes. Check `node --test tools/assets/park.test.mjs`.
 
 ## Visual comparisons

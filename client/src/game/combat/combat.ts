@@ -5,6 +5,7 @@
 
 import { create } from 'zustand'
 import type { Human } from '../player/humans'
+import type { Look } from '../people/looks'
 import { tools } from './tools'
 import { MOVES, nextCut, nextMove, type MoveName } from './moves'
 
@@ -23,8 +24,8 @@ export interface NearbyPed {
   heading: number
   /** Walk-cycle phase (0..1) so a knocked-down walker starts from the pose it was drawn in. */
   phase: number
-  skin?: string
-  legs?: string
+  /** Who they are and what they wear; worked out from the id when missing. */
+  look?: Look
   female?: boolean
   build?: number
   scale: number
@@ -110,6 +111,8 @@ export const combat = {
   downed: [] as { x: number; z: number }[],
   /** Walker ids that left the crowd (fighting, fleeing, knocked down) with the time they may return. */
   removed: new Map<string, number>(),
+  /** Passers-by the player has just run into, and how fast. */
+  bumped: [] as { id: string; vx: number; vz: number; speed: number }[],
   /** Lads of a club who go for the player this frame, by id. */
   riled: [] as string[],
   /** The player is painting the walls of the other club (Graffiti says so every frame; StreetFights sends its people). */

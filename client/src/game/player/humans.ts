@@ -4,56 +4,23 @@ import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
 import { AnimationClip, AnimationMixer, BoxGeometry, type BufferGeometry, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, LoopOnce, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3, type AnimationAction, type Object3D, SkinnedMesh } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { gpu } from '../gpu/registry'
 import { reach, type Limb } from './limbs'
 import { useCast, type HeroId } from './cast'
-import { CLOTH_GLSL } from './clubKit'
 import { gaitPhase } from './gait'
 import { finishSkin } from './skin'
+import { gpu } from '../gpu/registry'
+import { useCitizenModels, type CitizenModel } from '../people/crowd'
+import { citizenMaterial, newDyes } from '../people/citizenMaterial'
+import { lookOf, type Look } from '../people/looks'
+import { postureOf, turnInModel } from '../people/posture'
+import { relaxHands, type Fists } from '../people/hands'
+import { atEase, FIGHT_IDLE } from '../people/stance'
 
-const second = import.meta.env.BASE_URL + 'park/walker_female.glb'
-useGLTF.preload(second, false, true)
 const url = import.meta.env.BASE_URL + 'park/walker.glb'
 useGLTF.preload(url, false, true)
 /** Punches, hit reactions and the knockdown fall (CC0 Quaternius UAL), bound to the same bones by name. */
 const fightUrl = import.meta.env.BASE_URL + 'park/fight.glb'
 useGLTF.preload(fightUrl, false, true)
-
-// Both LODs use the same atlas and palette. The UV bands are authored in park_people.py.
-export function walkerMaterial(base: MeshStandardMaterial, shirt?: Color, skin?: Color, pants?: Color) {
-  if (gpu.kit) return gpu.kit.walker(base, shirt)
-  const material = base.clone()
-  material.customProgramCacheKey = () => (shirt ? 'walker-rig' : 'walker-instances')
-  material.onBeforeCompile = (shader) => {
-    if (shirt) {
-      shader.uniforms.walkerShirt = { value: shirt }
-      shader.uniforms.skinTint = { value: skin }
-      shader.uniforms.pantsTint = { value: pants }
-      shader.fragmentShader = 'uniform vec3 walkerShirt, skinTint, pantsTint;\n' + shader.fragmentShader
-    } else {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '')
-      shader.vertexShader = 'attribute vec3 walkerSkin, walkerPants; varying vec3 skinTint, pantsTint;\n' +
-        shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nskinTint = walkerSkin; pantsTint = walkerPants;')
-      shader.fragmentShader = 'varying vec3 skinTint, pantsTint;\n' + shader.fragmentShader
-    }
-    shader.vertexShader = 'varying vec3 vAsModelled;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAsModelled = position;')
-    shader.fragmentShader = 'varying vec3 vAsModelled;\n' + CLOTH_GLSL + shader.fragmentShader
-    const dyed = shirt ? 'walkerShirt' : 'vColor.rgb'
-    // The sleeves of a hooded top reach the wrists; only the rigs have their arms out as modelled.
-    const sleeves = shirt ? ' || (abs(vAsModelled.x) > 0.45 && abs(vAsModelled.x) < 0.79 && clubHood(walkerShirt))' : ''
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <map_fragment>',
-      `#include <map_fragment>
-      if (vMapUv.x < 0.167 || (vMapUv.x > 0.333 && vMapUv.x < 0.5 && vMapUv.y > 0.20)${sleeves})
-        diffuseColor.rgb = clubCloth(${dyed}, vAsModelled) * (0.77 + diffuseColor.r * 0.4);
-      else if ((vMapUv.x > .167 && vMapUv.x < .333) || (vMapUv.x > .666 && vMapUv.y < .5))
-        diffuseColor.rgb *= skinTint * vec3(1.45, 2.05, 2.7);
-      else if (vMapUv.x > .833 && vMapUv.y > .5)
-        diffuseColor.rgb = pantsTint * (.72 + diffuseColor.r * 8.0);`,
-    )
-  }
-  return material
-}
 
 /** Bones that hold the gun while the legs keep walking. */
 const UPPER = /^DEF-(spine00[23]|neck|head|shoulder|upper_arm|forearm|hand|thumb|f_)/
@@ -91,6 +58,7 @@ const MUZZLE = new Vector3(0, 0.062, 0.21)
 const turn = new Quaternion()
 const above = new Quaternion()
 const tilt = new Quaternion()
+const bearing = new Quaternion()
 const RIGHT = new Vector3(1, 0, 0)
 const FORWARD = new Vector3(0, 0, 1)
 /** Seconds of a cross-fade between clips. */
@@ -143,13 +111,15 @@ const makeCan = (): { can: Mesh; paint: Mesh } => {
   return { can, paint }
 }
 
-function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd: boolean, gun?: Object3D, pockets = false) {
+/** Everybody's fingers when they hold something (people/hands.ts). */
+let fists: Fists = new Map()
+
+function makeHuman(scene: Object3D, animations: readonly AnimationClip[], wardrobe: readonly CitizenModel[] | null, gun?: Object3D, pockets = false) {
   const knife = pockets ? makeKnife() : null
   const spray = pockets ? makeCan() : null
   const model = clone(scene)
   const mixer = new AnimationMixer(model)
-  const shirt = new Color()
-  const skin = new Color('#d9a47a'), pants = new Color('#3d4a5c')
+  const dyes = newDyes()
   const materials: MeshStandardMaterial[] = []
   /** Meshes by material name: Skin, Torso, Shirt, Legs, Hair… */
   const parts = new Map<string, Mesh>()
@@ -158,16 +128,31 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
     part.castShadow = true
     part.frustumCulled = false
     parts.set((part.material as MeshStandardMaterial).name, part)
-    if (crowd) {
-      // Ultra shares one rig material and reads the outfit from here; WebGL gets a material per person.
-      part.userData.walkerShirt = shirt
-      part.userData.walkerSkin = skin
-      part.userData.walkerPants = pants
-      const material = walkerMaterial(part.material, shirt, skin, pants)
-      part.material = material
-      if (!gpu.kit) materials.push(material)
-    }
   })
+  /** Somebody of the crowd can be any neighbour: they all share the bones, so only the skin and its picture change. */
+  let who = -1
+  let worn: Look | null = null
+  const figure = wardrobe ? (model.getObjectByName('Near') as SkinnedMesh) : null
+  if (wardrobe && figure) {
+    for (const other of ['Far', 'Tiny']) model.getObjectByName(other)?.removeFromParent()
+    figure.receiveShadow = true
+    figure.userData.dyes = dyes
+  }
+  const be = (look: Look): void => {
+    if (worn === look) return
+    worn = look
+    dyes.top.set(look.top)
+    dyes.legs.set(look.legs)
+    dyes.hair.set(look.hair)
+    if (!wardrobe || !figure || who === look.who) return
+    who = look.who
+    const one = wardrobe[who]!
+    figure.geometry = one.near.geometry
+    if (gpu.kit) figure.material = citizenMaterial(one.material, { dyes })
+    else if (materials[0]) Object.assign(materials[0], { map: one.material.map, normalMap: one.material.normalMap })
+    else materials.push((figure.material = citizenMaterial(one.material, { dyes })))
+  }
+  if (wardrobe) be(lookOf('nobody'))
   const clips = new Map(animations.map((clip) => [clip.name, clip]))
   const actions = new Map<string, AnimationAction>()
   const action = (key: string): AnimationAction | undefined => {
@@ -206,6 +191,10 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
   // Aiming bends the back over two vertebrae. The mixer only writes bones whose value changed, so the bend is undone first.
   const bend = ['DEF-spine002', 'DEF-spine003'].map((n) => model.getObjectByName(n)).filter((b) => b !== undefined)
   const aim = { yaw: 0, pitch: 0, roll: 0 }
+  const neck = model.getObjectByName('DEF-neck')
+  const skull = model.getObjectByName('DEF-head')
+  /** Where the eyes go, against the chest (radians), and where they are heading. */
+  const gaze = { yaw: 0, pitch: 0, toYaw: 0, toPitch: 0 }
   /** Rotations as the mixer left them, for the bones moved on top of it this frame. */
   const animated = new Map<Object3D, Quaternion>()
   const touch = (b: Object3D): void => {
@@ -215,6 +204,28 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
     animated.forEach((q, b) => b.quaternion.copy(q))
     animated.clear()
     if (hips && rest.t < RISE_BLEND) hips.position.copy(rest.local)
+  }
+  const posture = postureOf('Walk_Loop').flatMap(([title, pitch]) => {
+    const bone = model.getObjectByName(title)
+    return bone ? [{ bone, pitch }] : []
+  })
+  /** Brings the back up as far as the walk is playing (people/posture.ts), and turns the head to what it looks at. */
+  const applyBearing = (walking: number, dt: number): void => {
+    if (walking > 0.01)
+      for (const { bone, pitch } of posture) {
+        touch(bone)
+        turnInModel(model, bone, bearing.setFromAxisAngle(RIGHT, pitch * walking))
+      }
+    const k = 1 - Math.exp(-6 * dt)
+    gaze.yaw += (gaze.toYaw - gaze.yaw) * k
+    gaze.pitch += (gaze.toPitch - gaze.pitch) * k
+    gaze.toYaw = gaze.toPitch = 0
+    if (Math.abs(gaze.yaw) + Math.abs(gaze.pitch) < 0.004) return
+    for (const [b, share] of [[neck, 0.4], [skull, 0.6]] as const) {
+      if (!b) continue
+      touch(b)
+      turnInModel(model, b, bearing.setFromAxisAngle(UP, gaze.yaw * share).multiply(tilt.setFromAxisAngle(RIGHT, gaze.pitch * share)))
+    }
   }
   const applyAim = (): void => {
     if (!bend.length || (!aim.yaw && !aim.pitch && !aim.roll)) return
@@ -236,8 +247,21 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
     if (upper && lower && end) limbs.set(name, { upper, lower, end })
   }
   const holds = new Map<LimbName, { at: Vector3; weight: number }>()
+  const fingers = { L: [] as Object3D[], R: [] as Object3D[] }
+  model.traverse((o) => {
+    if (fists.has(o.name)) fingers[o.name.endsWith('L') ? 'L' : 'R'].push(o)
+  })
+  const clench = (side: 'L' | 'R'): void => {
+    for (const b of fingers[side]) {
+      touch(b)
+      b.quaternion.copy(fists.get(b.name)!)
+    }
+  }
   const applyHolds = (): void => {
+    if (gun?.visible || knife?.visible || spray?.can.visible) clench('R')
     if (!holds.size) return
+    if (holds.has('armL')) clench('L')
+    if (holds.has('armR')) clench('R')
     model.updateWorldMatrix(true, true)
     model.getWorldQuaternion(above)
     holds.forEach(({ at, weight }, name) => {
@@ -322,18 +346,35 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
     hide() {
       model.visible = false
     },
-    walk(x: number, z: number, yaw: number, scale: number, color: string, phase: number, complexion = '#d9a47a', legs = '#3d4a5c') {
-      skin.set(complexion)
-      pants.set(legs)
+    /** Becomes one of the neighbours, dressed like that. */
+    be,
+    /** Who they are now; null for the characters with a model of their own. */
+    look: (): Look | null => worn,
+    /** Looks towards `yaw` and `pitch` (against the body) from the next frame on; ask again every frame. */
+    glance(yaw: number, pitch = 0) {
+      gaze.toYaw = Math.max(-1.15, Math.min(1.15, yaw))
+      gaze.toPitch = Math.max(-0.4, Math.min(0.4, pitch))
+    },
+    /** One frame of a passer-by: `phase` of the step, `still` from walking (0) to standing (1), `breath` of the idle clip. */
+    walk(x: number, y: number, z: number, yaw: number, wide: number, tall: number, phase: number, still: number, breath: number, dt: number) {
       model.visible = true
-      model.position.set(x, 0.07, z)
+      model.position.set(x, y, z)
       model.rotation.y = yaw
-      model.scale.setScalar(scale)
-      shirt.set(color)
-      const walk = action('Walk_Loop')!
-      if (!walk.isRunning()) walk.play()
+      model.scale.set(wide, tall, wide)
+      const [walk, idle] = [action('Walk_Loop')!, action('Idle_Loop')!]
+      if (active !== walk || !idle.isRunning()) {
+        mixer.stopAllAction()
+        active = walk.reset().play()
+        idle.reset().play()
+        arms = undefined
+      }
+      undo()
       walk.time = phase * walk.getClip().duration
+      idle.time = breath * idle.getClip().duration
+      walk.setEffectiveWeight(1 - still)
+      idle.setEffectiveWeight(still)
       mixer.update(0)
+      applyBearing(1 - still, dt)
     },
     /**
      * Cross-fades to `name`; `restart` replays it even if it is already the active clip (a second punch). With `upper`
@@ -351,6 +392,7 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
         touch(chest)
         chest.rotateX(.012 * Math.sin(mixer.time * 1.65 + chest.id))
       }
+      applyBearing(active && name === 'Walk_Loop' ? active.getEffectiveWeight() : 0, dt)
       applyAim()
       applyHolds()
       applyRest(dt)
@@ -427,11 +469,6 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
       aim.pitch = pitch
       aim.roll = roll
     },
-    dress(color: string, complexion = '#d9a47a', legs = '#3d4a5c') {
-      skin.set(complexion)
-      pants.set(legs)
-      shirt.set(color)
-    },
     /** Shirt on or off, for characters with a modelled torso. */
     shirtless(bare: boolean) {
       const torso = parts.get('Torso')
@@ -499,16 +536,25 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], crowd:
 
 export type Human = ReturnType<typeof makeHuman>
 
-function useClips(): AnimationClip[] {
-  const { animations: base } = useGLTF(url, false, true)
+/** Everybody's clips: those of the library, with people at ease standing and walking like people, not like boxers. */
+export function useClips(): AnimationClip[] {
+  const { animations: base, scene } = useGLTF(url, false, true)
   const { animations: fight } = useGLTF(fightUrl, false, true)
-  return useMemo(() => [...base, ...fight], [base, fight])
+  return useMemo(() => {
+    const idle = base.find((c) => c.name === 'Idle_Loop')!
+    const wary = idle.clone()
+    wary.name = FIGHT_IDLE
+    const hands = relaxHands([...[...base, ...fight].map((c) => (c === idle || c.name === 'Idle_Talking_Loop' ? atEase(c, scene, c !== idle) : c)), wary], scene)
+    fists = hands.fists
+    return hands.clips
+  }, [base, fight, scene])
 }
 
-export function useHumans(count: number, crowd = false, female = false): Human[] {
-  const { scene } = useGLTF(female ? second : url, false, true)
+/** Figures that can be any of the neighbours (`be`). */
+export function useCitizens(count: number): Human[] {
+  const models = useCitizenModels()
   const animations = useClips()
-  const people = useMemo(() => Array.from({ length: count }, () => makeHuman(scene, animations, crowd)), [scene, animations, count, crowd])
+  const people = useMemo(() => Array.from({ length: count }, () => makeHuman(models[0]!.scene, animations, models)), [models, animations, count])
   useDisposeOnUnmount(people, (list) => list.forEach((p) => p.dispose()))
   return people
 }
@@ -564,7 +610,7 @@ export function useCastHumans(name: CastName, count: number): Human[] {
         if (part instanceof Mesh) part.material = steel
       })
       // The wrapper keeps the node transform that undoes the quantisation of the file.
-      const human = makeHuman(scene, animations, false, gun, name === 'logo' || name === 'chori')
+      const human = makeHuman(scene, animations, null, gun, name === 'logo' || name === 'chori')
       if (name === 'chorro' && i % 2) recolour(human.model)
       return human
     })

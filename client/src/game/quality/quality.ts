@@ -10,7 +10,7 @@ export interface QualitySettings {
   readonly fogFar: number
   /** Chunk rings around the player. One ring already covers the low preset's fog distance. */
   readonly chunkRadius: number
-  /** Post-processing: 'off' | 'grade' (bloom, vignette, colour grade) | 'full' (adds anti-aliasing and ambient occlusion). */
+  /** WebGL: grade uses half-resolution contact shading and low SMAA, full uses full-resolution AO and high SMAA. */
   readonly effects: 'off' | 'grade' | 'full'
   /** Ultra swaps the WebGL renderer for WebGPU with node post-processing (global illumination, reflections, TRAA). */
   readonly renderer: 'webgl' | 'webgpu'

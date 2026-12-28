@@ -4,7 +4,8 @@ import { DoubleSide, FrontSide, MeshStandardMaterial, SphereGeometry, Vector3, t
 import { GroundShade } from '../StreetKit'
 import type { Human } from '../player/humans'
 import { nightUniform } from '../timeOfDay'
-import { useCastHumans, useHero, useHumans } from '../player/humans'
+import { lookOf } from '../people/looks'
+import { useCastHumans, useCitizens, useHero } from '../player/humans'
 import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
 import { useCar } from './cars'
 import { bodyPanels, PANELS } from './damage'
@@ -275,7 +276,7 @@ function TaxiSign({ roof }: { roof: readonly [number, number] }) {
  * child of the sprung body, so it rides with the car. The player's own figure joins the same seat (PlayerAtWheel).
  */
 function Drivers({ spec, live }: { spec: VehicleSpec; live: LiveVehicle | null }) {
-  const npc = useHumans(1, true)[0]!
+  const npc = useCitizens(1)[0]!
   const seat = useRef<Group>(null)
   const shirt = useRef('')
   useFrame(({ camera }, dt) => {
@@ -288,7 +289,7 @@ function Drivers({ spec, live }: { spec: VehicleSpec; live: LiveVehicle | null }
     if (npc.model.visible) {
       if (live && shirt.current !== live.driverShirt) {
         shirt.current = live.driverShirt
-        npc.dress(live.driverShirt)
+        npc.be(lookOf('driver' + live.id, { top: live.driverShirt, plain: who === 'cop' }))
       }
       const near = live && seat.current?.parent && Math.hypot(live.x - camera.position.x, live.z - camera.position.z) < 18
       if (near) driveSeated(npc, live, seat.current!.parent as Group)
@@ -326,12 +327,13 @@ const inView = (live: LiveVehicle, camera: { position: { x: number; z: number } 
   live.occupant === 'npc' && Math.hypot(live.x - camera.position.x, live.z - camera.position.z) < range
 
 function CrowdRider({ live, seat }: { live: LiveVehicle; seat: VehicleSpec['seat'] }) {
-  const rider = useHumans(1, true)[0]!
+  const rider = useCitizens(1)[0]!
+  const look = useMemo(() => lookOf('driver' + live.id, { top: live.driverShirt }), [live])
   useFrame(({ camera }, dt) => {
     live.riders[0] = rider
     rider.model.visible = inView(live, camera, 85)
     if (!rider.model.visible || !live.seat?.parent) return
-    rider.dress(live.driverShirt)
+    rider.be(look)
     rideAsDriver(rider, live, live.seat.parent as Group, dt)
   })
   return <primitive object={rider.model} scale={0.91} position={seat as [number, number, number]} />

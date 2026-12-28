@@ -23,6 +23,7 @@ import { fly } from '../fly/fly'
 import { applyHolds, boarding, boardingBusy } from '../vehicle/fleet'
 import { createRagdoll, type Ragdoll } from '../combat/ragdoll'
 import { hurtPlayer } from '../combat/combat'
+import { FIGHT_IDLE } from '../people/stance'
 
 const spot = new Vector3()
 /** How long rolling off a high jump takes. */
@@ -103,7 +104,7 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
       }
       if (!f.stand) {
         // The body of the player controller stays where it was until the figure knows where it will stand.
-        T.body?.update()
+        T.body?.update(dt)
         const hips = T.body?.hips()
         const water = hips ? waterAt(hips.x, hips.z) : null
         if (hips && water && water.depth > START && hips.y < water.surface - 0.1 && T.t > 0.05) {
@@ -123,7 +124,7 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
       }
       if (T.body) {
         // The body has moved there: from here on the figure is animated again.
-        T.body.update()
+        T.body.update(dt)
         human.rise()
         settle()
       }
@@ -219,7 +220,7 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
       const move = p.move ?? 'jab'
       if (move === 'kick' || move === 'flying') {
         kickPose(human, human.model, p.punchT, MOVES[move])
-        human.animate(move === 'flying' ? 'Jump_Loop' : 'Idle_Loop', step)
+        human.animate(move === 'flying' ? 'Jump_Loop' : FIGHT_IDLE, step)
       } else if (isCut(move)) human.animate('Punch_Cross', step, 1 / MOVES[move].time, restart)
       else human.animate(move === 'cross' ? 'Punch_Cross' : 'Punch_Jab', step, move === 'cross' ? CROSS_RATE : JAB_RATE, restart)
       return
@@ -248,7 +249,9 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
       air > 0.45
         ? 'Jump_Loop'
         : speed < 0.12
-          ? 'Idle_Loop'
+          ? pointing || p.stance > 0.15
+            ? FIGHT_IDLE
+            : 'Idle_Loop'
           : speed < 2.1
             ? 'Walk_Loop'
             : speed < 5

@@ -4,7 +4,7 @@ El cliente genera recorridos de ida y vuelta sobre una misma vereda. Los sendero
 
 Por sector se intentan hasta 46 caminantes, con un máximo de 1200 entre los sectores cargados. La distancia de visibilidad limita el grupo activo. El tránsito apunta a 12 autos en baja, 20 en media y 28 en alta o Ultra. El número real depende de las calles disponibles. Las dimensiones de cada vehículo definen la zona de frenado y el barrido de su desplazamiento. El auto del jugador conserva el sistema de impactos existente. La simulación ambiental es local y no decide daño multijugador.
 
-Para regenerar la variante femenina con fuentes locales CC0, ejecutar en Blender en segundo plano tools/assets/park_people.py y después tools/assets/park_stride.py con los argumentos finales `-- --female`. Comprimir walker_female.glb y stride_female.glb con gltfpack usando `-c -kn -noq` desde tools/worldgen/cache/park hasta client/public/park. Ambos modelos usan los créditos de client/public/park/ATTRIBUTION.txt.
+Los peatones y conductores son los doce vecinos descritos en [CHARACTER_SYSTEM.md](CHARACTER_SYSTEM.md).
 
 Para verificar, ejecutar el cliente local en el puerto 5180 y desde tools/screens correr `node traffic.mjs transito`. La prueba inspecciona seis muestras en Oroño e introduce un obstáculo simulado en el grupo de peatones percibidos por un conductor. La captura se guarda antes de introducir el obstáculo. El tráfico inicial es aleatorio.
 

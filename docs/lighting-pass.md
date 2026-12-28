@@ -14,3 +14,17 @@ steel texture on poles and arms up close.
 Medium, high and Ultra use cooler shadows and warmer highlights. Check
 bright signs for bloom and the idle character for subtle chest motion.
 The breathing overlay yields to aiming, hand constraints and recovery.
+
+## Street lighting and surfaces
+
+On WebGL, medium runs N8AO at half width and height with depth-aware
+upsampling and low SMAA. High uses full-resolution AO and high SMAA.
+Both use AgX tone mapping. Low skips the composer. Ultra keeps its own
+WebGPU postprocessing and sky.
+
+Check the palm-lined avenue at `?hora=12&clima=despejado`. Look for
+contact shade under feet, softer edges on foliage, cloud movement and
+irregular cracks across the road. Switch to rainy weather and move the
+camera. Patches of pooled water should stay fixed to the street while
+reflections shift. Road texture variation and pooling run in both
+the WebGL and WebGPU materials.

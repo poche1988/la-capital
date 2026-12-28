@@ -15,7 +15,7 @@ import { Frontages } from './Frontages'
 import { CuboidCollider, RigidBody, TrimeshCollider, useRapier } from '@react-three/rapier'
 import { Suspense, memo, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
-import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, SRGBColorSpace } from 'three'
+import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, MeshBasicMaterial, MeshStandardMaterial, SRGBColorSpace } from 'three'
 import { nightGlows } from '../timeOfDay'
 import { requestChunkBuild } from './chunkBuilder'
 import { toBufferGeometry, type BuiltChunk, type Exclusion } from './chunkBuild'
@@ -146,7 +146,8 @@ const ChunkMesh = memo(function ChunkMesh({ chunk, exclusions, chunkSize, bounda
 // City block interiors: worn earth and paving, well below the brightness of the sidewalks.
 materials.ground.color.set('#989a8e')
 
-const paintMaterial = new MeshLambertMaterial({ vertexColors: true, side: 2, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 })
+const paintMaterial = makeTriplanarMaterial({ name: 'rough_concrete', tileSize: 1.8, brightness: 1.65, normalStrength: .4, vertexColors: true })
+Object.assign(paintMaterial, { side: 2, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 })
 
 function wrap(b: BuiltChunk) {
   return {

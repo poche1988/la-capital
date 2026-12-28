@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import type { Color, MeshStandardMaterial, Object3D, Texture, Vector3 } from 'three'
+import type { DataTexture, MeshStandardMaterial, Object3D, Texture, Vector3 } from 'three'
 
 /**
  * The Ultra preset renders with three's WebGPU renderer and node (TSL) post-processing. That code lives in a separate
@@ -34,7 +34,8 @@ export interface GpuKit {
   triplanar(o: { tileSize: number; brightness: number; normalStrength: number; roughness: number; vertexColors: boolean; reflect: number; flood: number; level: boolean; matte: boolean }, t: TriplanarTextures): MeshStandardMaterial
   water(park: boolean, base: MeshStandardMaterial, level: boolean): MeshStandardMaterial
   facade(base: MeshStandardMaterial, inputs: FacadeInputs): MeshStandardMaterial
-  walker(base: MeshStandardMaterial, shirt?: Color): MeshStandardMaterial
+  /** A neighbour: one figure, or a crowd that takes its poses from a texture (people/crowd.ts). */
+  citizen(base: MeshStandardMaterial, poses: DataTexture | null): MeshStandardMaterial
 }
 
 export const gpu: { kit: GpuKit | null } = { kit: null }

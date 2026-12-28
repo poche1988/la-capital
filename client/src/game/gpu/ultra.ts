@@ -1,4 +1,4 @@
-import { Color as ColorClass, Vector3, type Color, type MeshStandardMaterial, type Texture } from 'three'
+import { Vector3, type MeshStandardMaterial, type Texture } from 'three'
 import { MeshStandardNodeMaterial, WebGPURenderer } from 'three/webgpu'
 import {
   Fn,
@@ -26,7 +26,6 @@ import {
   packNormalToRGB,
   diffuseColor,
   positionWorld,
-  positionGeometry,
   pow,
   select,
   sin,
@@ -36,8 +35,6 @@ import {
   time,
   uniform,
   uv,
-  varying,
-  varyingProperty,
   vec2,
   vec3,
   vec4,
@@ -50,20 +47,21 @@ import { UltraEffects } from './UltraEffects'
 import { nightUniform, sunUniform } from '../timeOfDay'
 import { FACADE_GLSL, MEAN_CONCRETE, MEAN_PLASTER, toWgsl } from '../realWorld/facadeShader'
 import { wetUniform } from '../weather/weather'
-import { DYE, KIT } from '../player/clubKit'
+import { weatherNoise } from '../skyClouds'
+import { citizen } from './citizenNodes'
 import type { FacadeInputs, GpuKit, GpuSky, TriplanarTextures } from './registry'
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL's typings are looser than its runtime; nodes are composed as `any`. */
 type N = any
 
 /** World-space normal turned into the view-space normal a node material's `normalNode` expects. */
-const WHITE = new ColorClass(1, 1, 1)
 const toView = (n: N): N => cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize()
 const lum = (c: N): N => dot(c, vec3(0.2126, 0.7152, 0.0722))
 /** Night factor (0 day … 1 night), read from the WebGL-side uniform once per frame. */
 const night = uniform(0).onFrameUpdate(() => nightUniform.value)
 /** Street wetness (0 dry … 1 soaked) from the live Rosario weather. */
 const wet = uniform(0).onFrameUpdate(() => wetUniform.value)
+const roadNoise = weatherNoise()
 
 /**
  * Screen-space reflectivity for the SSR pass. WebGPU allows 32 bytes of colour attachments per pixel, so it rides in the
@@ -90,10 +88,20 @@ function triplanar(o: Parameters<GpuKit['triplanar']>[0], t: TriplanarTextures):
   })().toVar()
   const tri = (map: Texture): N =>
     texture(map, p.zy.mul(scale)).mul(w.x).add(texture(map, p.xz.mul(scale)).mul(w.y)).add(texture(map, p.xy.mul(scale)).mul(w.z))
-  // Reflective ground (asphalt) darkens and turns glossy when the street is wet.
-  const soak = o.reflect > 0 ? wet : float(0)
+  // Road and bridge decks use the same two projections for colour, grain and normals.
+  const road = o.reflect > 0
+  const uvA: N = p.xz.mul(scale)
+  const uvB: N = vec2(dot(uvA,vec2(.79,-.61)),dot(uvA,vec2(.61,.79))).mul(.73)
+  const noise = (freq: number): N => texture(roadNoise,p.xz.mul(freq/256)).r
+  const patch = noise(.24)
+  const weight = smoothstep(.28,.71,patch)
+  const pavement = (map: Texture): N => mix(texture(map,uvA),texture(map,uvB),weight)
+  const basin = noise(.53).mul(.66).add(noise(2.12).mul(.34))
+  const pooled: N = wet.mul(smoothstep(float(.79).sub(wet.mul(.37)),float(.87).sub(wet.mul(.37)),basin))
+  const soak: N = road ? wet.mul(.46).add(pooled.mul(.54)) : float(0)
   m.colorNode = Fn(() => {
-    const c = tri(t.diff).rgb.mul(o.brightness).mul(soak.mul(0.35).oneMinus())
+    const c = road ? pavement(t.diff).rgb.mul(vec3(.86,.94,1.03)).mul(o.brightness)
+      .mul(patch.mul(.34).add(.83)).mul(soak.mul(.46).oneMinus()) : tri(t.diff).rgb.mul(o.brightness)
     // Nobody paves a ravine: bare ground greens over where it gets steep.
     return vec4(isGround() ? mix(c, vec3(0.16, 0.21, 0.075).mul(dot(c, vec3(0.33)).mul(2.2).add(0.7)), smoothstep(0.09, 0.22, tilt.length())) : c, 1)
   })()
@@ -103,8 +111,15 @@ function triplanar(o: Parameters<GpuKit['triplanar']>[0], t: TriplanarTextures):
     const rise = exp(p.y.max(0).div(-14)).mul(0.75).add(0.25)
     m.emissiveNode = tri(t.diff).rgb.mul(o.brightness).mul(paint).mul(materialColor).mul(vec3(1, 0.78, 0.5)).mul(night.mul(o.flood)).mul(rise).mul(abs(n.y).mul(0.7).oneMinus())
   }
-  m.roughnessNode = o.matte ? float(0.97) : mix(clamp(float(o.roughness).mul(tri(t.rough).g), 0.32, 1), 0.1, soak.mul(0.85))
+  m.roughnessNode = o.matte ? float(0.97) : mix(clamp(float(o.roughness).mul((road ? pavement(t.rough) : tri(t.rough)).g), 0.32, 1), 0.09, soak)
   m.normalNode = Fn(() => {
+    if (road) {
+      const a = texture(t.nor,uvA).xy.mul(2).sub(1)
+      const b = texture(t.nor,uvB).xy.mul(2).sub(1)
+      const slope = mix(a,vec2(dot(b,vec2(.79,.61)),dot(b,vec2(-.61,.79))),weight)
+        .mul(o.normalStrength).mul(pooled.mul(.94).oneMinus()).sub(tilt)
+      return toView(normalize(vec3(slope.x,1,slope.y)))
+    }
     const wn = normalize(n)
     const k = vec2(o.normalStrength, o.normalStrength)
     const tx = texture(t.nor, p.zy.mul(scale)).xyz.mul(2).sub(1)
@@ -117,7 +132,7 @@ function triplanar(o: Parameters<GpuKit['triplanar']>[0], t: TriplanarTextures):
     return toView(normalize(pn.sub(vec3(tilt.x, 0, tilt.y).mul(pn.y))))
   })()
   // Dry asphalt barely glints; wet asphalt mirrors shop windows, lamps and tail lights.
-  if (o.reflect > 0) m.mrtNode = reflectivity(float(o.reflect).mul(wet.mul(2.4).add(0.18)), mix(0.32, 0.08, wet))
+  if (road) m.mrtNode = reflectivity(float(o.reflect).mul(soak.mul(2.4).add(0.18)), mix(0.32, 0.08, soak))
   return m as unknown as MeshStandardMaterial
 }
 
@@ -223,70 +238,6 @@ function facade(base: MeshStandardMaterial, f: FacadeInputs): MeshStandardMateri
   return m as unknown as MeshStandardMaterial
 }
 
-/**
- * Shirt and trouser bands of the walker atlas take the outfit colour. Rigs share one material (one pipeline) and read
- * their colour from `userData.walkerShirt` per object; crowds use the instance colour. Node materials multiply the
- * instance colour into the whole albedo, so in crowds the other bands divide it back out.
- */
-const sharedRigs = new Map<Texture | null, MeshStandardMaterial>()
-
-/** The same drawing as CLOTH_GLSL (player/clubKit.ts). */
-const dye = (hex: string): N => vec3(...(new ColorClass(hex).toArray() as [number, number, number]))
-const worn = (c: N, hex: string): N => c.distance(dye(hex)).lessThan(0.004)
-const isHood = (c: N): N => worn(c, KIT.fiebre.hood).or(worn(c, KIT.guerreros.hood))
-function clubCloth(c: N, p: N): N {
-  const red = worn(c, KIT.fiebre.shirt).or(worn(c, KIT.fiebre.hood))
-  const club = red.or(worn(c, KIT.guerreros.shirt)).or(worn(c, KIT.guerreros.hood))
-  const w = max(fwidth(p.x), 0.0005)
-  const [a, b] = [select(red, dye(DYE.red), dye(DYE.blue)), select(red, dye(DYE.black), dye(DYE.yellow))]
-  const edge = (v: N): N => smoothstep(w.negate(), w, v)
-  const band = abs(fract(p.x.div(0.13).add(0.25)).sub(0.5)).mul(0.13).sub(0.0325)
-  const shirt = select(red, mix(b, a, edge(p.x)), mix(b, a, edge(band)))
-  const chest = edge(float(0.045).sub(abs(p.y.sub(1.19))))
-  const hood = mix(select(red, dye(DYE.black), dye(DYE.navy)), select(red, a, b), chest)
-  const q = p.xy.sub(vec2(0.085, 1.33)).div(0.05)
-  const side = select(q.y.greaterThan(0), float(0.85), max(float(1).sub(q.y.mul(q.y).div(1.44)), 0).sqrt().mul(0.85))
-  const crest = p.z.greaterThan(0).and(abs(q.x).lessThan(side)).and(q.y.lessThan(1)).and(q.y.greaterThan(-1.2))
-  const rim = abs(q.x).greaterThan(side.sub(0.2)).or(q.y.greaterThan(0.8))
-  const shield = select(rim, dye(DYE.white), select(q.x.mul(q.y.sub(0.1)).greaterThan(0), a, b))
-  return select(club, select(crest, shield, select(isHood(c), hood, shirt)), c)
-}
-
-function walker(base: MeshStandardMaterial, shirt?: Color): MeshStandardMaterial {
-  const cached = shirt ? sharedRigs.get(base.map) : undefined
-  if (cached) return cached
-  const m = new MeshStandardNodeMaterial()
-  m.map = base.map
-  m.color.copy(base.color)
-  m.roughness = base.roughness
-  m.metalness = base.metalness
-  m.normalMap = base.normalMap
-  if (base.map) {
-    const u: N = uv()
-    const band = u.x.lessThan(0.167).or(u.x.greaterThan(0.333).and(u.x.lessThan(0.5)).and(u.y.greaterThan(0.2)))
-    const albedo = texture(base.map, u).rgb.mul(uniform(m.color))
-    const shade = albedo.r.mul(0.4).add(0.77)
-    const instance: N = varyingProperty('vec3', 'vInstanceColor')
-    const outfit = uniform(new ColorClass()).onObjectUpdate(({ object }) => (object?.userData.walkerShirt as Color | undefined) ?? WHITE)
-    const tint = (key: string): N => shirt
-      ? uniform(new ColorClass()).onObjectUpdate(({ object }) => (object?.userData[key] as Color | undefined) ?? WHITE)
-      : attribute(key, 'vec3')
-    const skin = u.x.greaterThan(.167).and(u.x.lessThan(.333)).or(u.x.greaterThan(.666).and(u.y.lessThan(.5)))
-    const pants = u.x.greaterThan(.833).and(u.y.greaterThan(.5))
-    const body = select(skin, albedo.mul(tint('walkerSkin')).mul(vec3(1.45,2.05,2.7)),
-      select(pants, tint('walkerPants').mul(albedo.r.mul(8).add(.72)), albedo))
-    const p: N = varying(positionGeometry)
-    const out = abs(p.x)
-    // The sleeves of a hooded top reach the wrists; only the rigs have their arms out as modelled.
-    const dressed = band.or(out.greaterThan(0.45).and(out.lessThan(0.79)).and(isHood(outfit)))
-    m.colorNode = shirt
-      ? vec4(select(dressed, clubCloth(outfit, p).mul(shade), body), 1)
-      : vec4(select(band, clubCloth(instance, p).mul(shade), body).div(max(instance, vec3(0.001))), 1)
-  }
-  if (shirt) sharedRigs.set(base.map, m as unknown as MeshStandardMaterial)
-  return m as unknown as MeshStandardMaterial
-}
-
 // --- Sky --------------------------------------------------------------------------------------------------------------
 
 function sky(): GpuSky {
@@ -342,4 +293,4 @@ async function createRenderer(props: Record<string, unknown>): Promise<unknown> 
   return renderer
 }
 
-export const kit: GpuKit = { createRenderer, Effects: UltraEffects, sky, triplanar, water, facade, walker }
+export const kit: GpuKit = { createRenderer, Effects: UltraEffects, sky, triplanar, water, facade, citizen }

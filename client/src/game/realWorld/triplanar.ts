@@ -115,7 +115,18 @@ export function makeTriplanarMaterial(o: TriplanarOptions): MeshStandardMaterial
           return texture2D(t, p.zy * tpScale) * w.x + texture2D(t, p.xz * tpScale) * w.y + texture2D(t, p.xy * tpScale) * w.z;
         }`,
       )
-      .replace('#include <map_fragment>', o.name === 'lawn' ?
+      .replace('#include <map_fragment>', o.reflect ?
+        `vec2 roadUV = vTpPos.xz * tpScale;
+         vec2 rotated = mat2(.79,.61,-.61,.79) * roadUV * .73;
+         float roadPatch = tpNoise(vTpPos.xz*.24);
+         float mixRoad = smoothstep(.28,.71,roadPatch);
+         vec3 aggregate = mix(texture2D(tpDiff,roadUV).rgb,texture2D(tpDiff,rotated).rgb,mixRoad);
+         float basin = .66*tpNoise(vTpPos.xz*.53)+.34*tpNoise(vTpPos.xz*2.12);
+         float pooled = tpWet*smoothstep(.79-.37*tpWet,.87-.37*tpWet,basin);
+         float moisture = .46*tpWet+.54*pooled;
+         diffuseColor.rgb *= aggregate*tpBright*vec3(.86,.94,1.03)
+           *(.83+.34*roadPatch)*(1.-.46*moisture);`
+        : o.name === 'lawn' ?
         `vec2 field = vTpPos.xz * tpScale;
          vec3 fine = texture2D(tpDiff,field).rgb;
          vec3 broad = texture2D(tpDiff,mat2(.11,.17,-.17,.11)*field).rgb;
@@ -139,9 +150,18 @@ export function makeTriplanarMaterial(o: TriplanarOptions): MeshStandardMaterial
         #include <roughnessmap_fragment>`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.78, 0.5) * tpFlood * tpNight * (0.25 + 0.75 * exp(-max(vTpPos.y, 0.0) / 14.0)) * (1.0 - 0.7 * abs(normalize(vTpNrm).y));`)
-      .replace('#include <roughnessmap_fragment>', o.name === 'lawn' ? 'float roughnessFactor = mix(.97, .35, tpWet);' : 'float roughnessFactor = mix(clamp(roughness * tpSample(tpRough, vTpPos, tpWeights(vTpNrm)).g, 0.32, 1.0), 0.12, tpWet * 0.85);')
+      .replace('#include <roughnessmap_fragment>', o.reflect ?
+        `float grit = mix(texture2D(tpRough,roadUV).g,texture2D(tpRough,rotated).g,mixRoad);
+         float roughnessFactor = mix(clamp(roughness*grit,.36,.96),.09,moisture);`
+        : o.name === 'lawn' ? 'float roughnessFactor = mix(.97, .35, tpWet);' : 'float roughnessFactor = mix(clamp(roughness * tpSample(tpRough, vTpPos, tpWeights(vTpNrm)).g, 0.32, 1.0), 0.12, tpWet * 0.85);')
       .replace(
         '#include <normal_fragment_maps>',
+        o.reflect ? `{
+          vec2 a = texture2D(tpNor,roadUV).xy*2.-1.;
+          vec2 b = mat2(.79,-.61,.61,.79)*(texture2D(tpNor,rotated).xy*2.-1.);
+          vec2 slope = mix(a,b,mixRoad)*tpNormal*(1.-.94*pooled)-vTpTilt;
+          normal = normalize(mat3(viewMatrix)*vec3(slope.x,1.,slope.y));
+        }` :
         `{
           vec3 wn = normalize(vTpNrm);
           vec3 w = tpWeights(wn);
@@ -157,6 +177,6 @@ export function makeTriplanarMaterial(o: TriplanarOptions): MeshStandardMaterial
         }`,
       )
   }
-  mat.customProgramCacheKey = () => `tp:${o.name}:${o.tileSize}:${o.brightness ?? 1.6}:${o.normalStrength ?? 1}:${o.level ?? false}`
+  mat.customProgramCacheKey = () => `tp:${o.name}:${o.tileSize}:${o.brightness ?? 1.6}:${o.normalStrength ?? 1}:${o.level ?? false}:${!!o.reflect}`
   return mat
 }

@@ -18,7 +18,8 @@ import { MOOD_EVERY, moodOf, noticeAt, TRUCE, WARNING } from './barra'
 import { newDog } from '../dogs/dogs'
 import { dogs } from '../dogs/dogs'
 import { BREEDS } from '../dogs/breeds'
-import { useHumans, type Human } from '../player/humans'
+import { useCitizens, type Human } from '../player/humans'
+import { lookOf } from '../people/looks'
 import { playerRig } from '../player/rig'
 import { useQualitySettings } from '../quality/quality'
 import { cleared } from '../realWorld/landmarkRules'
@@ -157,8 +158,9 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
   const { world, rapier } = useRapier()
   const { fogFar } = useQualitySettings()
   const light = fogFar <= 160
-  const men = useHumans(light ? 6 : 10, true)
-  const women = useHumans(light ? 2 : 5, true, true)
+  // Kept apart so that a round of mate always finds the women it was planned with.
+  const men = useCitizens(light ? 6 : 10)
+  const women = useCitizens(light ? 2 : 5)
   const kit = useMemo(() => {
     const root = new Group()
     const cloth = new MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })
@@ -390,7 +392,7 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
           if (!h) continue
           busy.add(h)
           p.human = h
-          h.dress(p.shirt)
+          h.be(lookOf(p.id, { female: p.female, top: p.shirt }))
           h.pose('Idle_Loop', Math.random())
         }
     }

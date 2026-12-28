@@ -21,6 +21,6 @@ class GradeEffect extends Effect {
   }
 }
 
-const grade = new GradeEffect(0.012, 0.07)
+const grade = new GradeEffect(0.018, 0.04)
 
 export const Grade = () => <primitive object={grade} dispose={null} />
