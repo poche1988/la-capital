@@ -160,16 +160,20 @@ export function gripAt(spec: VehicleSpec, side: number, steer: number, out: Vect
 /** Poses a figure on the bike: hands on the grips and feet on the pegs, whatever the bars and the lean do. */
 export function rideAsDriver(h: Human, v: LiveVehicle, frame: Group, dt: number): void {
   const m = v.spec.moto!
+  const { bike } = v.spec
   frame.updateWorldMatrix(true, false)
   for (const [i, side] of [[0, 1], [1, -1]] as const) {
     gripAt(v.spec, side, v.car.steer, hands[i]).applyMatrix4(frame.matrixWorld)
     // Stopped, the left foot goes down.
     const stand = side === 1 && Math.abs(v.car.speed) < 0.6
-    feet[i].set(side * (m.peg[0] + (stand ? 0.14 : 0)), stand ? 0.1 : m.peg[1] + 0.09, m.peg[2]).applyMatrix4(frame.matrixWorld)
+    feet[i].set(side * (m.peg[0] + (stand ? 0.14 : 0)), stand ? 0.1 : m.peg[1] + 0.09, m.peg[2])
+    // On a bicycle they go round with the pedals.
+    if (bike && !stand) feet[i].set(side * m.peg[0], m.peg[1] + 0.09 - side * Math.cos(v.crank) * bike.crank, m.peg[2] - 0.05 - side * Math.sin(v.crank) * bike.crank)
+    feet[i].applyMatrix4(frame.matrixWorld)
     h.hold(i === 0 ? 'armL' : 'armR', hands[i])
     h.hold(i === 0 ? 'legL' : 'legR', feet[i])
   }
-  h.aim(0, 0.16 + Math.min(0.2, Math.abs(v.car.speed) * 0.009))
+  h.aim(0, (bike ? bike.stoop : 0.16) + Math.min(0.2, Math.abs(v.car.speed) * 0.009))
   h.animate('Driving_Loop', dt)
 }
 

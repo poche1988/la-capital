@@ -1,4 +1,4 @@
-# Water, vehicles and body: the San Andreas rules
+# Water, vehicles, flight, radio and body: the San Andreas rules
 
 How water, driving, damage and the player's body work, and which rules of GTA: San Andreas they follow. Only published behaviour and figures were used as a reference; no code, data or assets of that game are here.
 
@@ -27,9 +27,33 @@ How water, driving, damage and the player's body work, and which rules of GTA: S
 | One wheel | Shift on a motorbike lifts the front wheel, or the rear one when braking; past the balance point it falls | `stunts.ts` |
 | Jumping out | E while moving: the player rolls and gets hurt, the car goes on alone | `bail.ts` |
 
-`world/spots.json` holds 12 ramps and 8 workshops, placed by `tools/worldgen/spots.mjs` on open ground away from streets. A workshop repairs and repaints the car and clears the stars, as Pay 'n' Spray does, but not with police watching.
+`world/spots.json` holds 12 ramps and 10 workshops, placed by `tools/worldgen/spots.mjs`: the ramps on open ground away from streets, the workshops at the end of alleys. Both the workshops (T) and the paramotor (P) are on the map. A workshop repairs and repaints the car and clears the stars, as Pay 'n' Spray does, but not with police watching.
 
 From three stars the police close the street ahead with two patrol cars across it.
+
+## Bicycles
+
+Three kinds: a mountain bike, a beach cruiser and the city's public bicycle (`vehicle/bikeSpecs.ts`, geometry in `bikes.ts`). They use the motorbike's physics with a speed limited by the legs: 6.4 m/s easy, 11.2 m/s with Shift, which uses stamina. They have no engine, never burn and cannot lift a wheel.
+
+`world/stations.json` holds 90 docks of the public bicycles at their real places (`tools/worldgen/stations.mjs`). They are green dots on the map. Two more bicycles stand by the café of the Laguito.
+
+## Paramotor
+
+It waits by the café of the Laguito (`fly/`). E straps it on, running with W inflates the wing and takes off, W climbs, A/D turn, S brakes, Shift dives. The brakes soften the landing; held too long they stall the wing. Landing on water leaves the player swimming without the gear, and the paramotor is back at its place later. The flight model is `glider.ts`, pure and tested.
+
+## Radio
+
+Inside a vehicle, R and T change between ten real stations of Rosario, live (`audio/stations.ts`, `audio/radio.ts`). The last stop of the dial is silence. The browser plays the station's own public stream; nothing is recorded, passed on or stored. If the addresses of a station stop answering, a new one is looked up in the open directory radio-browser.info. When there is no signal the HUD says so. Bicycles have no radio.
+
+**Phones and tablets** (`audio/unlock.ts`): Safari only allows sound from a finished touch and silences Web Audio with the ring switch, so sound starts on `touchend` or `click`, the page declares itself a media player, and the context is resumed after a call.
+
+## Jumping, climbing and fighting
+
+- **Jump** (`player/jump.ts`): 1.07 m holding Space, 0.4 m with a tap. A press just before landing or just after leaving an edge still counts.
+- **Climb**: Space in front of a ledge between 0.4 and 2.35 m high climbs it. In the air the hands grab the ledge, so a wall of about 3 m can be climbed with a jump.
+- **Combination** (`combat/moves.ts`): jab, cross and kick; running, a flying kick. Kicks knock people down and get through a guard.
+- **Guard and dodge**: X or the right button covers up, and a guard raised at the last moment parries. With Space it dodges.
+- **Other people** (`combat/brawler.ts`): they keep their distance, circle, come in one or two at a time, throw one to three blows and get out. The better ones cover up or step back. Beaten ones run away.
 
 ## Body and skills
 
@@ -44,19 +68,24 @@ Running flat out uses stamina. Falls hurt from about four metres. Four skills go
 | F or left click (held) | dive |
 | Space | swim up |
 | Tab | skills |
+| F or left click | punch and kick |
+| X or right click | guard; with Space, dodge |
+| Space | jump or climb |
+| R / T | in a vehicle, next and previous station |
 
 On touch screens the same actions use the existing buttons.
 
 ## Limits
 
 - Skills are kept in this browser and stunts only give points. In multiplayer the server must own skills, damage and any reward. No money is paid.
-- Not done: shooting from a moving vehicle, climbing and ledges, police helicopter, boats, and weight or muscle.
+- Not done: shooting from a moving vehicle, police helicopter, boats, and weight or muscle.
 - People other than the player do not swim: thrown into water, they stay on the bed.
+- The sound fix for iPhone and iPad follows Safari's documented rules and was not tried on a real device.
 - Depths are invented. No survey of the river or the lagoons was used.
 
 ## Tests
 
-`waterField.test.ts`, `floating.test.ts`, `physics.test.ts`, `swim.test.ts` and `skills.test.ts`.
+`waterField.test.ts`, `floating.test.ts`, `physics.test.ts`, `swim.test.ts`, `skills.test.ts`, `bikes.test.ts`, `glider.test.ts`, `jump.test.ts`, `fighting.test.ts` and `radio.test.ts`.
 
 ## Sources
 

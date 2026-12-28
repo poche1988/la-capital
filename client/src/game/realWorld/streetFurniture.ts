@@ -3,6 +3,7 @@ import type { Box } from '../world/types'
 import { hashString } from './mesh'
 import { isPedestrianRoute } from './pedestrianRoutes'
 import { addTree, nearRoad } from './trees'
+import { clubAt, dangerAt } from './barrios'
 import type { ForestTree } from './forestLod'
 import type { ChunkData, RoadKind } from './types'
 
@@ -97,6 +98,11 @@ export function buildFurniture(chunks: readonly ChunkData[]): Furniture {
         const [x, z] = at(nextLamp - travelled, side)
         if (blocked(x, z)) continue
         out.poles.push({ position: [x, 3.6, z], scale: [0.16, 7.2, 0.16], color: '#3b3f44' })
+        // In the neighbourhoods the posts wear the colours of the club.
+        if (dangerAt(x, z) > 0.3 && (seed + lampIndex) % 5 < 3) {
+          const [low, high] = clubAt(x, z) === 'fiebre' ? ['#a3181c', '#191613'] : ['#1b3f9c', '#e9bd1f']
+          out.benches.push({ position: [x, 0.55, z], scale: [0.25, 1.1, 0.25], color: low! }, { position: [x, 1.6, z], scale: [0.24, 1, 0.24], color: high! })
+        }
         // arm reaches over the street; head hangs at its end
         const [ax, az] = [x - nx * side * 0.9, z - nz * side * 0.9]
         out.arms.push({ position: [(x + ax) / 2, 7.15, (z + az) / 2], scale: [0.1, 0.1, 1.8], color: '#3b3f44', rot: [0, Math.atan2(-nx * side, -nz * side), 0] })

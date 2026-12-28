@@ -1,9 +1,11 @@
 import data from './landmarks.json'
 import { applyPark } from './parkRules'
+import { villaChunk } from './villaHouses'
+import { fonaviAt } from './barrios'
 import { raise } from './bridgeData'
 import { pointInRing } from './areas'
 import { SPECIES, type ForestTree } from './forestLod'
-import type { ChunkData, ChunkRoad } from './types'
+import type { ChunkBuilding, ChunkData, ChunkRoad } from './types'
 
 /** A modelled landmark, written by tools/assets/landmarks/plan.mjs. Metres; x east, z south of the Monumento. */
 export interface LandmarkInfo {
@@ -106,15 +108,24 @@ const mostly = (ring: readonly number[]): boolean => {
   return inside > n * 0.6
 }
 
+/** Blocks of the housing estates: the map rarely has their height, which is three floors over a ground floor. */
+function estate(b: ChunkBuilding): ChunkBuilding {
+  if (b.kind === 'villa' || !fonaviAt(b.footprint[0]!, b.footprint[1]!)) return b
+  const f = b.footprint
+  let area = 0
+  for (let i = 0; i + 1 < f.length; i += 2) area += f[i]! * f[(i + 3) % f.length]! - f[(i + 2) % f.length]! * f[i + 1]!
+  return Math.abs(area) / 2 > 110 ? { ...b, kind: 'fonavi', height: b.est ? 12.4 : b.height } : b
+}
+
 const done = new WeakMap<ChunkData, ChunkData>()
 /** The chunk as drawn: the park's corrections plus the landmarks' own grounds. */
 export function applyRules(chunk: ChunkData): ChunkData {
   let out = done.get(chunk)
   if (!out) {
-    const c = applyPark(chunk)
+    const c = applyPark(villaChunk(chunk))
     out = {
       ...c,
-      buildings: c.buildings.filter((b) => !hidden.has(b.id)),
+      buildings: c.buildings.filter((b) => !hidden.has(b.id)).map(estate),
       roads: c.roads.flatMap((r) => cut(narrow.has(r.id) ? { ...r, width: NARROW, oneWay: true } : widths.has(r.id) ? { ...r, width: widths.get(r.id)! } : r)).flatMap(raise),
       areas: c.areas.filter((a) => !mostly(a.ring)),
       trees: c.trees.filter((t) => !cleared(t.x, t.z)),

@@ -5,6 +5,8 @@ import { drape } from './drape'
 import { parkChunk } from './parkRules'
 import { BufferAttribute, BufferGeometry } from 'three'
 import { buildDecks, buildFacades, type FacadeMesh } from './facadeMesh'
+import { splitVillas } from './villaHouses'
+import { muralMesh } from './murals'
 import { infillBuildings } from './infill'
 import { buildBuildings, buildRoadDetails, buildRoads, type MeshData } from './mesh'
 import type { ChunkData } from './types'
@@ -35,9 +37,12 @@ export interface BuiltChunk {
   readonly facades: GeometryArrays
   readonly roofs: GeometryArrays
   readonly decks: GeometryArrays
+  /** Corrugated iron over the houses of the settlements. */
+  readonly sheets: GeometryArrays
   readonly roads: GeometryArrays
   readonly paint: GeometryArrays
   readonly sidewalk: GeometryArrays
+  readonly murals: GeometryArrays
   readonly collider: { readonly vertices: Float32Array; readonly indices: Uint32Array }
   readonly buildingCount: number
 }
@@ -105,7 +110,7 @@ export function buildChunk(chunk: ChunkData, opts: BuildOptions): BuiltChunk {
     ...(opts.boundary ? { boundary: opts.boundary } : {}),
     excluded: (x, z) => excludedAt(opts.exclusions, x, z),
   })
-  const kept = clearStreets([...mapped, ...infill],opts.adjacentRoads ?? chunk.roads)
+  const kept = clearStreets(splitVillas([...mapped, ...infill]), opts.adjacentRoads ?? chunk.roads)
   const solid = buildBuildings(kept)
   // Bridges and their ramps are models of their own.
   const streets = chunk.roads.filter((r) => !r.heights)
@@ -113,15 +118,17 @@ export function buildChunk(chunk: ChunkData, opts: BuildOptions): BuiltChunk {
   const details = buildRoadDetails(streets, crossings, opts.adjacentRoads ?? chunk.roads)
   const indices = new Uint32Array(solid.positions.length / 3)
   for (let i = 0; i < indices.length; i++) indices[i] = i
-  const modules = { balconies: [] as number[], shops: [] as number[], condensers: [] as number[], tanks: [] as number[] }
+  const modules = { balconies: [] as number[], shops: [] as number[], condensers: [] as number[], tanks: [] as number[], murals: [] as number[] }
   const facades = facadeArrays(buildFacades(kept, opts.adjacentRoads ?? chunk.roads, modules))
   return {
     facades,
+    murals: muralMesh(modules.murals),
     details: { Condenser: new Float32Array(modules.condensers), Tank: new Float32Array(modules.tanks) },
     balconies: new Float32Array(modules.balconies),
     shops: new Float32Array(modules.shops),
     roofs: arrays(buildBuildings(kept, 'roofs')),
-    decks: arrays(buildDecks(kept), true),
+    decks: arrays(buildDecks(kept.filter((b) => b.kind !== 'villa')), true),
+    sheets: arrays(buildDecks(kept.filter((b) => b.kind === 'villa')), true),
     roads: onGround(arrays(buildRoads([...streets.filter((r) => r.kind !== 'footway'), ...paths], opts.adjacentRoads ?? chunk.roads), true)),
     paint: onGround(arrays(details.paint, true)),
     sidewalk: onGround(arrays(details.sidewalk, true)),
@@ -133,7 +140,7 @@ export function buildChunk(chunk: ChunkData, opts: BuildOptions): BuiltChunk {
 /** Every buffer of a built chunk, for zero-copy transfer out of the worker. */
 export function transferables(b: BuiltChunk): ArrayBuffer[] {
   const out = new Set<ArrayBuffer>()
-  for (const g of [b.facades, b.roofs, b.decks, b.roads, b.paint, b.sidewalk])
+  for (const g of [b.facades, b.roofs, b.decks, b.roads, b.paint, b.sidewalk, b.murals, b.sheets])
     for (const a of [g.position, g.normal, g.color, g.uv, g.bay, g.index, g.lift]) if (a) out.add(a.buffer as ArrayBuffer)
   out.add(b.balconies.buffer as ArrayBuffer)
   for (const rows of Object.values(b.details)) out.add(rows.buffer as ArrayBuffer)

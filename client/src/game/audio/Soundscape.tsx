@@ -4,10 +4,13 @@ import { input, readAxes } from '../input/input'
 import { drive } from '../vehicle/vehicleStore'
 import { nightUniform } from '../timeOfDay'
 import { weather } from '../weather/weather'
-import { fleet } from '../vehicle/fleet'
+import { fleet, playerCar } from '../vehicle/fleet'
 import { playerRig } from '../player/rig'
 import { audio, falloff, unlockAudio } from './sfx'
+import { fly } from '../fly/fly'
 import { engineNote } from './engine'
+import { radioFor, readyRadio } from './radio'
+import { GESTURES } from './unlock'
 
 interface Loops {
   engineA: OscillatorNode
@@ -117,15 +120,19 @@ export function Soundscape() {
   const loops = useRef<Loops | null>(null)
 
   useEffect(() => {
-    const unlock = (): void => unlockAudio()
-    const events = ['pointerdown', 'keydown', 'touchstart'] as const
-    for (const e of events) window.addEventListener(e, unlock, { passive: true })
+    const unlock = (): void => {
+      unlockAudio()
+      readyRadio()
+    }
+    for (const e of GESTURES) window.addEventListener(e, unlock, { passive: true, capture: true })
     return () => {
-      for (const e of events) window.removeEventListener(e, unlock)
+      for (const e of GESTURES) window.removeEventListener(e, unlock, { capture: true })
+      radioFor(false)
     }
   }, [])
 
   useFrame(() => {
+    radioFor(drive.driving && !playerCar()?.spec.bike && !playerCar()?.flood.drowned)
     const a = audio()
     if (!a) return
     loops.current ??= startLoops()
@@ -134,16 +141,19 @@ export function Soundscape() {
     const t = a.ctx.currentTime
     const speed = Math.abs(drive.car.speed)
     const throttle = drive.driving ? Math.max(0, Math.abs(readAxes(input.keys).z)) : 0
-    const note = engineNote(speed, throttle)
+    // The paramotor: a small two-stroke that never changes gear.
+    const note = fly.on ? engineNote(3 + fly.glide.power * 9, fly.glide.power) : engineNote(speed, throttle)
     // One small cylinder sings higher than a car.
-    const pitch = fleet.live.get(fleet.playerCarId ?? -1)?.spec.moto ? 1.5 : 1
+    const spec = fleet.live.get(fleet.playerCarId ?? -1)?.spec
+    const pitch = fly.on ? 2.1 : spec?.moto ? 1.5 : 1
+    const motor = fly.on || (drive.driving && !spec?.bike)
     l.engineA.frequency.setTargetAtTime(note.hz * pitch, t, 0.05)
     l.engineB.frequency.setTargetAtTime((note.hz * pitch) / 2, t, 0.05)
     l.engineFilter.frequency.setTargetAtTime(note.cutoff, t, 0.08)
-    l.engineGain.gain.setTargetAtTime(drive.driving ? note.gain : 0, t, 0.12)
+    l.engineGain.gain.setTargetAtTime(motor ? note.gain : 0, t, 0.12)
 
     l.roadFilter.frequency.setTargetAtTime(300 + speed * 22, t, 0.1)
-    l.roadGain.gain.setTargetAtTime(drive.driving ? Math.min(0.16, speed * 0.008) : 0, t, 0.1)
+    l.roadGain.gain.setTargetAtTime(fly.on ? Math.min(0.14, fly.glide.v * 0.009) : drive.driving ? Math.min(0.16, speed * (motor ? 0.008 : 0.005)) : 0, t, 0.1)
 
     // Tyres squeal while they slide or lock (dynamics.ts skid); wet tyres hiss instead.
     const squeal = drive.driving ? drive.fx.skid * (1 - weather.wet * 0.7) : 0

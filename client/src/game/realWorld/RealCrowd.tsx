@@ -11,6 +11,7 @@ import { Color, Object3D, InstancedMesh, Frustum, Matrix4, Sphere, type Mesh, ty
 import type { Faction } from '../npc/population'
 import { combat, type Club, type NearbyPed } from '../combat/combat'
 import { createRng, pick, range, deriveSeed } from '../world/rng'
+import { thugShare, dangerAt } from './barrios'
 import { pingPong } from './paths'
 import { footprintIndex } from './streetFurniture'
 import { streetIndex, walks } from './pedestrianRoutes'
@@ -23,8 +24,6 @@ const FAN_SHARE_NEAR_STADIUM = 0.6
 const FAN_SHARE_ELSEWHERE = 0.1
 const NEAR_STADIUM = 220
 const AWAY_FAN_SHARE = 0.12
-/** Of the men without club colours; about one pedestrian in forty carries a gun. */
-const THUG_SHARE = 0.055
 
 const SKIN = ['#f1c9a5', '#d9a47a', '#b9805a', '#8d5a3b', '#e8b890'] as const
 const SHIRTS = ['#e8e2d0', '#6f8fa3', '#c9b26a', '#7ea17a', '#b87a8a', '#d9d9d9', '#5a6a7a', '#c8884a'] as const
@@ -86,7 +85,7 @@ function walkersForChunk(chunk: ChunkData, stadiums: readonly StadiumInfo[], see
       club = team
     }
     const female = rng() < .5
-    const thug = !female && !club && trouble() < THUG_SHARE
+    const thug = !female && !club && trouble() < thugShare(dangerAt(road[0]!, road[1]!))
     if (thug) look = { shirt: '#1b1b1f', legs: '#2c3a52' }
     out.push({
       id: `${chunk.id}#${i}`,

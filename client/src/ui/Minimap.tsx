@@ -7,7 +7,12 @@ import type { WorldIndex } from '../game/realWorld/types'
 import type { Overview } from '../game/realWorld/chunkStore'
 import { cityView, mapOffset, panView, zoomView, type MapView } from './mapView'
 import { fleet } from '../game/vehicle/fleet'
+import { HOME } from '../game/fly/fly'
 import { WORKSHOPS } from '../game/world/spots'
+import { STATIONS } from '../game/world/stations'
+
+/** Marks with a letter: workshops and the powered paraglider. */
+const MARKS = [...WORKSHOPS.map(({ x, z }) => ({ x, z, letter: 'T', color: '#ff8a1f' })), { x: HOME.x, z: HOME.z, letter: 'P', color: '#4fc3f7' }]
 
 const MINI_SIZE = 200
 const MINI_RADIUS = 160
@@ -135,16 +140,24 @@ function drawBase(canvas: HTMLCanvasElement, index: WorldIndex, view: MapView, b
   ctx.font = `bold ${big ? 13 : 11}px system-ui`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  for (const shop of WORKSHOPS) {
-    const [x, y] = [toX(shop.x), toY(shop.z)]
+  ctx.fillStyle = '#8be04e'
+  for (const dock of STATIONS) {
+    const [x, y] = [toX(dock.x), toY(dock.z)]
     if (x < 0 || y < 0 || x > w || y > h) continue
-    ctx.fillStyle = '#ff8a1f'
+    ctx.beginPath()
+    ctx.arc(x, y, 3.5, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  for (const mark of MARKS) {
+    const [x, y] = [toX(mark.x), toY(mark.z)]
+    if (x < 0 || y < 0 || x > w || y > h) continue
+    ctx.fillStyle = mark.color
     ctx.fillRect(x - 7, y - 7, 14, 14)
     ctx.save()
     ctx.translate(x, y)
     ctx.rotate(-heading)
     ctx.fillStyle = '#1b1206'
-    ctx.fillText('T', 0, 1)
+    ctx.fillText(mark.letter, 0, 1)
     ctx.restore()
   }
   ctx.textAlign = 'start'

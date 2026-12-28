@@ -82,6 +82,9 @@ export interface LiveVehicle {
   fall: { readonly vx: number; readonly vy: number; readonly vz: number; readonly spin: number } | null
   /** Motorbikes: somebody is standing it up again (0 lying … 1 upright). */
   lift: number
+  /** Bicycles: angle of the cranks (rad; the left pedal is down at 0), and whether the rider is pedalling. */
+  crank: number
+  pedalling: boolean
   /** Two armed robbers on a motorbike (gang.ts). */
   gang: Gang | null
 }
@@ -139,6 +142,8 @@ export const useFleet = create<FleetStore>((set) => ({
 }))
 
 const NPC_SHIRTS = ['#d9d4c7', '#3d5a80', '#8c2f39', '#2f4f3a', '#e0b84c', '#555b66', '#c96f3b', '#ffffff']
+/** Bicycles keep this much closer to the kerb than cars (m). */
+export const KERB = 1.1
 export const COP_SHIRT = '#1b2848'
 
 export function createLive(e: FleetEntry, roll = Math.random()): LiveVehicle {
@@ -156,7 +161,7 @@ export function createLive(e: FleetEntry, roll = Math.random()): LiveVehicle {
     z: e.z,
     car: createCar(e.yaw),
     damage: newDamage(),
-    condition: newCondition(),
+    condition: newCondition(!!spec.bike),
     flood: newFlood(),
     flight: newFlight(),
     shove: { x: 0, z: 0, spin: 0 },
@@ -169,7 +174,7 @@ export function createLive(e: FleetEntry, roll = Math.random()): LiveVehicle {
     ahead: newAhead(),
     waited: 0,
     travelled: 0,
-    lane: path ? laneOf(path.at.street.width) : 2,
+    lane: path ? laneOf(path.at.street.width) + (spec.bike ? KERB : 0) : 2,
     cruise: e.route?.speed ?? 9,
     stuck: 0,
     reversing: 0,
@@ -179,6 +184,8 @@ export function createLive(e: FleetEntry, roll = Math.random()): LiveVehicle {
     down: false,
     fall: null,
     lift: 1,
+    crank: 0.6,
+    pedalling: e.role === 'traffic',
     gang: e.gang ? { passenger: true, calm: 1.5, shots: 0, shootIn: 0, recoil: 9, aimYaw: 0, aimPitch: 0, fleeing: false } : null,
   }
 }

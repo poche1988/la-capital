@@ -16,8 +16,9 @@ const COLORS: Record<AreaKind, readonly string[]> = {
   wood: ['#9fb586', '#94ab7c', '#a9bd90'],
   pitch: ['#a9d095', '#b4d89e'],
   water: ['#3f7f8c'],
+  dirt: ['#c9ad8d', '#bfa386', '#cdb497'],
 }
-const HEIGHT: Record<AreaKind, number> = { grass: 0.010, park: 0.012, wood: 0.014, pitch: 0.02, water: 0.025 }
+const HEIGHT: Record<AreaKind, number> = { dirt: 0.006, grass: 0.010, park: 0.012, wood: 0.014, pitch: 0.02, water: 0.025 }
 /** Metres of ground covered by one repeat of the grass texture. */
 export const GRASS_TILE = 5
 
@@ -38,14 +39,14 @@ export function waterLevel(ring: readonly number[]): number {
 }
 
 /** Triangulated flat polygons for land areas or water. Holes (multipolygons) are not supported yet. */
-export function buildAreas(areas: readonly ChunkArea[], water: boolean): AreaMesh {
+export function buildAreas(areas: readonly ChunkArea[], water: boolean, kind?: AreaKind): AreaMesh {
   const positions: number[] = []
   const colors: number[] = []
   const uvs: number[] = []
   const lifts: number[] = []
   const color = new Color()
   for (const a of areas) {
-    if ((a.kind === 'water') !== water) continue
+    if ((a.kind === 'water') !== water || (kind ? a.kind !== kind : a.kind === 'dirt')) continue
     const pts: Vector2[] = []
     for (let i = 0; i + 1 < a.ring.length; i += 2) pts.push(new Vector2(a.ring[i], a.ring[i + 1]))
     if (pts.length < 3) continue

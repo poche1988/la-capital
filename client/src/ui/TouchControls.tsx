@@ -2,6 +2,7 @@ import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { input, lookBy, stickFromOffset, tapKey, toggleAerial } from '../game/input/input'
 import { useGunHud } from '../game/combat/gun'
 import { useCast } from '../game/player/cast'
+import { useFlyHud } from '../game/fly/fly'
 import { useVehicleHud } from '../game/vehicle/vehicleStore'
 
 const STICK_RADIUS = 56
@@ -89,6 +90,7 @@ async function toggleFullscreen(): Promise<void> {
  */
 export function TouchControls() {
   const { nearCar, driving } = useVehicleHud()
+  const flight = useFlyHud()
   const armed = useGunHud((s) => s.drawn)
   const bare = useCast((s) => s.bare)
   const base = useRef<HTMLDivElement>(null)
@@ -141,7 +143,25 @@ export function TouchControls() {
       </div>
 
       <div className="touch-buttons">
-        {(nearCar || driving) && (
+        {(flight.near || (flight.on && !flight.air)) && (
+          <button type="button" className="touch-btn touch-action" onPointerDown={() => (input.interactQueued = true)}>
+            {flight.on ? 'Dejar' : 'Volar'}
+          </button>
+        )}
+        {flight.air && (
+          <button
+            type="button"
+            className="touch-btn touch-handbrake"
+            aria-label="Bajar rápido"
+            onPointerDown={() => (input.diveHeld = true)}
+            onPointerUp={() => (input.diveHeld = false)}
+            onPointerCancel={() => (input.diveHeld = false)}
+            onPointerLeave={() => (input.diveHeld = false)}
+          >
+            Picar
+          </button>
+        )}
+        {!flight.near && !flight.on && (nearCar || driving) && (
           <button type="button" className="touch-btn touch-action" onPointerDown={() => (input.interactQueued = true)}>
             {driving ? 'Bajar' : 'Subir'}
           </button>
@@ -164,11 +184,26 @@ export function TouchControls() {
             Freno
           </button>
         )}
-        {!driving && (
+        {!driving && !flight.on && (
           <div className="touch-pair">
-            <button type="button" className="touch-btn touch-jump" aria-label="Saltar" onPointerDown={() => (input.jumpQueued = true)}>
-              ⤒
-            </button>
+            <div className="touch-column touch-left">
+              {!armed && (
+                <button
+                  type="button"
+                  className="touch-btn touch-gun"
+                  aria-label="Cubrirse; con el salto, esquivar"
+                  onPointerDown={() => (input.guardHeld = true)}
+                  onPointerUp={() => (input.guardHeld = false)}
+                  onPointerCancel={() => (input.guardHeld = false)}
+                  onPointerLeave={() => (input.guardHeld = false)}
+                >
+                  🛡
+                </button>
+              )}
+              <button type="button" className="touch-btn touch-jump" aria-label="Saltar o trepar" onPointerDown={() => (input.jumpQueued = true)}>
+                ⤒
+              </button>
+            </div>
             <div className="touch-column">
               <button type="button" className="touch-btn touch-gun" aria-pressed={armed} aria-label={armed ? 'Guardar el revólver' : 'Sacar el revólver'} onPointerDown={() => (input.weaponQueued = true)}>
                 <RevolverIcon />

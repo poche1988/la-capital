@@ -2,7 +2,7 @@ import { dent } from './damage'
 import { useFrame } from '@react-three/fiber'
 import { CuboidCollider, RigidBody, useRapier, type RapierCollider, type RapierRigidBody } from '@react-three/rapier'
 import { useEffect, useMemo, useRef } from 'react'
-import { input, readAxes } from '../input/input'
+import { input, readAxes, STICK_RUN } from '../input/input'
 import { createPlayerController } from '../player/characterController'
 import { playerRig } from '../player/rig'
 import { weather } from '../weather/weather'
@@ -10,7 +10,7 @@ import { combat } from '../combat/combat'
 import { sfx } from '../audio/sfx'
 import { applyCar, useCarParts } from './carParts'
 import { forward, leanFor, stepCar, travelYaw } from './dynamics'
-import { boarding, createLive, fleet, useFleet, type FleetEntry, type LiveVehicle } from './fleet'
+import { boarding, createLive, fleet, KERB, useFleet, type FleetEntry, type LiveVehicle } from './fleet'
 import { floorAt, floorHandles } from '../realWorld/bridgeData'
 import { cityGround } from '../realWorld/cityGround'
 import { HOLE, tooDeep, waterAt } from '../realWorld/waterField'
@@ -18,7 +18,7 @@ import { reliefAt } from '../../world/relief'
 import { splash, wake } from '../realWorld/splashes'
 import { blastAt, detonate, felt, newestBlast } from '../combat/blasts'
 import { commitCrime } from '../police/wanted'
-import { driverGrip, holdOn, practise, score, skill } from '../player/skills'
+import { driverGrip, holdOn, practise, run, score, skill } from '../player/skills'
 import { bailOut, blowUp } from './bail'
 import { burn, crashCost, harm, tyres } from './condition'
 import { AFLOAT, draftOf, floatStep, traction, trim, wade, type Hull } from './floating'
@@ -30,6 +30,7 @@ import { extendTrip, forget, laneOf } from './roadGraph'
 import { bendSpeed, crossingOf, gapTo, lookAhead, pathPose, yields } from './traffic'
 import { drive } from './vehicleStore'
 import { blockedStep, pedestrianGap, streetPeople } from './yield'
+import { EASY_PEDAL, HARD_PEDAL } from './kinds'
 import { CRASH_SPEED, KNOCK_SPEED, spill, startWreck, type Wreck } from './moto'
 import { VehicleModel } from './VehicleModel'
 
@@ -252,7 +253,7 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
       if (fleet.streets && !p.ended && p.length - live.travelled < HORIZON) {
         extendTrip(fleet.streets, p, live.travelled + HORIZON + 30, Math.random, live.gang && !live.gang.fleeing ? playerRig.position : undefined)
         forget(p, live.travelled)
-        live.lane = laneOf(p.at.street.width)
+        live.lane = laneOf(p.at.street.width) + (spec.bike ? KERB : 0)
       }
       const remaining = p.ended ? p.length - live.travelled : Infinity
       // Gap to whatever is ahead along the way, bumper to bumper: the player, or another vehicle.
@@ -265,7 +266,7 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
       for (const o of fleet.live.values()) {
         if (o === live || Math.abs(o.y - live.y) > STOREY || Math.hypot(o.x - live.x, o.z - live.z) > 45) continue
         const g = gapTo(ahead, live.travelled, o, 1.9) - myHalf - o.spec.collider.halfExtents[2]
-        if (g < gap) [gap, stoppedAhead] = [g, Math.abs(o.car.speed) < 0.5 && o.role !== 'traffic']
+        if (g < gap) [gap, stoppedAhead] = [g, (Math.abs(o.car.speed) < 0.5 && o.role !== 'traffic') || (!!o.spec.bike && !spec.bike)]
         // Paths that cross at a corner: one of the two waits before it.
         if (live.waited < 0 || o.role !== 'traffic' || !o.path || o.occupant !== 'npc') continue
         const c = crossingOf(ahead, lookAhead(o.ahead, o.path, o.travelled))
@@ -342,6 +343,13 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
       if (driving) {
         const axes = readAxes(input.keys)
         controls = { throttle: axes.z, steer: -axes.x, handbrake: input.keys.has('Space'), grip }
+        if (spec.bike) {
+          // The legs are the engine: an easy pace, or all they have while there is breath left.
+          const push = axes.z > 0 && (input.keys.has('ShiftLeft') || input.keys.has('ShiftRight') || input.stick.z >= STICK_RUN)
+          const hard = run(push, dt, 0.6)
+          live.pedalling = axes.z > 0 && s.speed < (hard ? HARD_PEDAL : EASY_PEDAL)
+          if (axes.z > 0) controls = { ...controls, throttle: live.pedalling ? axes.z * (hard ? 1 : 0.75) : 0 }
+        }
       } else if (live.role === 'police' && live.occupant === 'cop' && !live.hold) {
         controls = { ...patrol(live, dt), grip }
         // They do not follow anybody into the river.
@@ -493,7 +501,7 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
       }
       // On one wheel.
       let rear = 0
-      if (spec.moto && driving && !flight.air && !inWater) {
+      if (spec.moto && !spec.bike && driving && !flight.air && !inWater) {
         const lean = input.keys.has('ShiftLeft') || input.keys.has('ShiftRight')
         const out = wheelStep(oneWheel.current, lean, throttle, s.speed, skill('bike'), dt)
         if (out === 'fall') {
@@ -521,6 +529,10 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
     body.setNextKinematicRotation({ x: Math.sin(tilt) * Math.cos(h), y: Math.cos(tilt) * Math.sin(h), z: -Math.sin(tilt) * Math.sin(h), w: Math.cos(tilt) * Math.cos(h) })
     // Parked, a motorbike rests on its stand.
     if (spec.moto && live.occupant === 'none' && Math.abs(s.speed) < 0.4) s.roll += (STAND_LEAN - s.roll) * (1 - Math.exp(-6 * dt))
+    if (spec.bike) {
+      if (live.role === 'traffic') live.pedalling = s.speed > 0.4
+      if (live.pedalling && live.occupant !== 'none') live.crank = (live.crank + Math.min(s.speed * 1.8, 2.6 + s.speed * 0.62) * dt) % (Math.PI * 2)
+    }
     applyCar(parts, s)
     if (spec.moto && parts.body.current) {
       // Turning about the wheel that stays down, not about the middle of the bike.
@@ -541,7 +553,7 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
       c.halfWidth = spec.collider.halfExtents[0] + 0.15
       c.halfLength = spec.collider.halfExtents[2] + 0.25
       const inside = !boarding.onFoot && boarding.carId === live.id
-      drive.fx.skid = inside ? s.skid : 0
+      drive.fx.skid = !inside ? 0 : !spec.bike ? s.skid : s.skid > 0.45 ? s.skid * 0.4 : 0
       drive.fx.speed = s.speed
       const sy = Math.sin(s.yaw)
       const cy = Math.cos(s.yaw)

@@ -1,5 +1,6 @@
 import carSpecs from './carSpecs.json'
 import motoSpecs from './motoSpecs.json'
+import { bikeSpecs, type BikeId } from './bikeSpecs'
 import { boardingSpots } from './boardPath'
 import { COMPACT_CAR, type CarConfig } from './dynamics'
 
@@ -11,7 +12,7 @@ import { COMPACT_CAR, type CarConfig } from './dynamics'
  */
 export type CarId = keyof typeof carSpecs
 export type MotoId = keyof typeof motoSpecs
-export type VehicleKind = CarId | MotoId | 'jeep' | 'baqueano'
+export type VehicleKind = CarId | MotoId | BikeId | 'jeep' | 'baqueano'
 
 export interface DoorSpec {
   /** z of the front (hinge) edge, door length, and bottom/top heights. */
@@ -40,6 +41,8 @@ export interface VehicleSpec {
   readonly body: 'car' | 'offroad' | 'moto'
   /** Motorbikes: grips and pegs (left side), the passenger's place, and the steering axis. */
   readonly moto?: MotoSpec
+  /** Pedalled: no engine, no fuel, no radio. Length of the cranks, and how far the rider leans over the bars. */
+  readonly bike?: { readonly crank: number; readonly stoop: number }
   /** No doors and no roof: getting in needs no door, and people show from outside. */
   readonly open?: boolean
   /** Rapier cuboid; its bottom sits 3 cm below the wheel soles. */
@@ -79,7 +82,7 @@ const PICKUP: Drive = { maxSpeed: 26, accel: 7.4, brake: 14, lateralGrip: 26 }
 const SUV: Drive = { maxSpeed: 26, accel: 7.6, brake: 15, lateralGrip: 28 }
 
 /** Kerb weight plus a driver. Anything not listed is a small car. */
-const MASS: Partial<Record<VehicleKind, number>> = { bora: 1390, a3: 1380, corolla: 1420, cronos: 1210, prisma: 1160, bj30: 1650, commander: 1850, amarok: 2180, hilux: 2130, ranger: 2250, kangoo: 1420, ecosport: 1380, taxi: 1240, police: 1560, jeep: 1880, baqueano: 1720, moto110: 175, moto150: 215 }
+const MASS: Partial<Record<VehicleKind, number>> = { bora: 1390, a3: 1380, corolla: 1420, cronos: 1210, prisma: 1160, bj30: 1650, commander: 1850, amarok: 2180, hilux: 2130, ranger: 2250, kangoo: 1420, ecosport: 1380, taxi: 1240, police: 1560, jeep: 1880, baqueano: 1720, moto110: 175, moto150: 215, bici: 88, playera: 92, publica: 96 }
 const massOf = (kind: VehicleKind): number => MASS[kind] ?? 1130
 
 /** Top of the head and ankles above the root of a seated figure. */
@@ -160,6 +163,35 @@ function moto(kind: MotoId, drive: Drive, paints: readonly string[]): VehicleSpe
   }
 }
 
+/** Pace of an easy ride and of pedalling hard (m/s). */
+export const EASY_PEDAL = 6.4
+export const HARD_PEDAL = 11.2
+
+/** Bicycles (bikes.ts): motorbikes with legs for an engine. */
+function bike(kind: BikeId, paints: readonly string[]): VehicleSpec {
+  const c = bikeSpecs[kind]
+  return {
+    kind,
+    label: c.label,
+    body: 'moto',
+    bike: { crank: c.crank, stoop: c.stoop },
+    moto: { grip: c.grip, peg: c.peg, pillion: c.seat, pillionPeg: c.peg, head: c.head, rake: c.rake },
+    collider: { halfExtents: [0.26, 0.5, c.length / 2], centreY: 0.47 },
+    wheelRadius: c.wheelRadius,
+    axleFront: c.axleFront,
+    axleRear: c.axleRear,
+    track: 0,
+    config: { ...COMPACT_CAR, maxSpeed: 14, maxReverse: 1.2, accel: 3.4, brake: 7, rolling: 0.35, drag: 0.05, maxSteer: 0.68, lateralGrip: 17, wheelBase: c.axleFront - c.axleRear, wheelRadius: c.wheelRadius, leans: true },
+    mass: massOf(kind),
+    door: { front: 0.4, length: 0.8, bottom: 0.1, top: 1, side: 0.24 },
+    seat: c.seat,
+    feet: c.peg[1] + ANKLE,
+    paints,
+    lampY: c.lampY,
+    nose: c.length / 2,
+  }
+}
+
 export const VEHICLES: Readonly<Record<VehicleKind, VehicleSpec>> = {
   c3: car('c3'),
   '208': car('208', { maxSpeed: 27 }, ['#eceeee', '#f4f4f1', '#a9adb1', '#565b61', '#121316', '#b3232a', '#1d4f9c', '#d98e1f']),
@@ -185,6 +217,9 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleSpec>> = {
   jeep: offroad('jeep', false, ['#55613f', '#2d3a2a', '#8c7a55', '#a63a2b', '#e2ddd0', '#353e4a', '#998470', '#e2a641', '#536678', '#353836']),
   moto110: moto('moto110', { maxSpeed: 23, accel: 8.6 }, ['#1d4f9c', '#b3232a', '#121316', '#eceeee', '#7d8287', '#1f6b4a']),
   moto150: moto('moto150', { maxSpeed: 28, accel: 10.5 }, ['#b3232a', '#121316', '#1f3f73', '#33373c', '#d98e1f']),
+  bici: bike('bici', ['#1f3f73', '#121316', '#b3232a', '#2f6b3a', '#d98e1f', '#5b2a6b']),
+  playera: bike('playera', ['#7fb7b0', '#b3232a', '#e8ded0', '#1f3f73', '#d86a8a', '#121316']),
+  publica: bike('publica', ['#ff9433']),
   baqueano: offroad('baqueano', true, ['#a80f12']),
 }
 
@@ -213,6 +248,8 @@ export const TRAFFIC: readonly (readonly [VehicleKind, number])[] = [
   ['jeep', 1],
   ['moto110', 13],
   ['moto150', 7],
+  ['bici', 4],
+  ['playera', 3],
 ]
 const TOTAL = TRAFFIC.reduce((sum, [, weight]) => sum + weight, 0)
 

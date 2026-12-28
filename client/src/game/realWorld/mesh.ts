@@ -41,7 +41,7 @@ export function hashString(s: string): number {
 
 /** Tile roofs are the exception in Rosario: most houses end in a flat terrace. */
 export function pitchedRoof(b: ChunkBuilding): boolean {
-  return b.footprint.length === 8 && b.height <= GABLE_MAX_HEIGHT && hashString(b.id) % 100 < 34
+  return b.kind !== 'villa' && b.kind !== 'fonavi' && b.footprint.length === 8 && b.height <= GABLE_MAX_HEIGHT && hashString(b.id) % 100 < 34
 }
 
 /** Whether the ridge joins the midpoints of the first and third sides (the shorter pair), whatever the winding. */

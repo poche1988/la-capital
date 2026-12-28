@@ -1,9 +1,11 @@
 import { useFrame } from '@react-three/fiber'
 import { useRapier } from '@react-three/rapier'
-import { Vector3 } from 'three'
+import { Vector3, type Group } from 'three'
 import { useEffect, useRef, type RefObject } from 'react'
 import { GroundShade } from '../StreetKit'
-import { combat, PUNCH_TIME } from '../combat/combat'
+import { combat } from '../combat/combat'
+import { MOVES } from '../combat/moves'
+import { guardPose, kickPose } from '../combat/poses'
 import { playerRig } from './rig'
 import type { AvatarParts } from './avatarParts'
 import type { LocomotionState } from './locomotion'
@@ -14,6 +16,7 @@ import { waterAt } from '../realWorld/waterField'
 import { splash } from '../realWorld/splashes'
 import { drive } from '../vehicle/vehicleStore'
 import { FLOAT, START, swim } from './swim'
+import { fly } from '../fly/fly'
 import { applyHolds, boarding, boardingBusy } from '../vehicle/fleet'
 import { createRagdoll, type Ragdoll } from '../combat/ragdoll'
 import { hurtPlayer } from '../combat/combat'
@@ -23,8 +26,8 @@ const spot = new Vector3()
 export const ROLL_TIME = 0.8
 
 /** Clip lengths (Quaternius UAL) squeezed into one punch. */
-const JAB_RATE = 0.83 / PUNCH_TIME
-const CROSS_RATE = 1.0 / PUNCH_TIME
+const JAB_RATE = 0.83 / MOVES.jab.time
+const CROSS_RATE = 1.0 / MOVES.cross.time
 
 /** Size of the figures, and how far they stand above the root of the avatar. */
 const SIZE = 0.91
@@ -34,11 +37,15 @@ const PRONE = 0.44
 /** Shortest and longest time on the ground after coming off a motorbike. */
 const DOWN_MIN = 1.3
 const DOWN_MAX = 3.4
+/** Hanging in the harness: how far the seated figure is raised, and the height it swings about. */
+const HUNG = 0.4
+const PIVOT = 1.3
+const brakes = { armL: new Vector3(), armR: new Vector3() }
 
 export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: RefObject<LocomotionState> }) {
   const human = useHero()
   const lastPunch = useRef(0)
-  const last = useRef({ shot: 0, reload: 0, recoil: 9, pitch: 0, prone: 0 })
+  const last = useRef({ shot: 0, reload: 0, recoil: 9, pitch: 0, prone: 0, hung: 0 })
   const { world, rapier } = useRapier()
   const tumble = useRef<{ body: Ragdoll | null; t: number }>({ body: null, t: 0 })
   useEffect(() => {
@@ -49,7 +56,9 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
       combat.player.fall = null
     }
   }, [human])
+  const shade = useRef<Group>(null)
   useFrame((_, dt) => {
+    if (shade.current) shade.current.visible = !(fly.on && fly.glide.phase === 'air')
     const p = combat.player
     const f = p.fall
     const T = tumble.current
@@ -127,12 +136,55 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
       last.current.prone = 0
       human.model.position.y = LIFT
     }
+    if (fly.on && human.model.parent) {
+      const g = fly.glide
+      const root = human.model.parent
+      fly.mount = root
+      const l = last.current
+      const air = g.phase === 'air'
+      l.hung += ((air ? 1 : 0) - l.hung) * (1 - Math.exp(-4 * dt))
+      // Pilot and wing lean as one, about the shoulders.
+      const roll = -g.bank
+      human.model.rotation.set(-g.swing, 0, roll)
+      human.model.position.set(PIVOT * Math.sin(roll), LIFT + HUNG * l.hung + PIVOT * (1 - Math.cos(roll)), -PIVOT * Math.sin(-g.swing))
+      human.wield(false)
+      if (g.inflate > 0.15 || g.power > 0.2) {
+        root.updateWorldMatrix(true, false)
+        for (const [name, side] of [['armL', 1], ['armR', -1]] as const) {
+          // The brakes hang from the risers; a turn pulls one of them.
+          const pull = Math.min(1, g.brake + Math.max(0, side * g.bank) * 1.1)
+          const y = 1.86 - 0.62 * pull
+          spot.set(side * 0.3 + (y - PIVOT) * Math.sin(-roll), y, 0.12 + 0.12 * pull)
+          human.hold(name, brakes[name].copy(root.localToWorld(spot)), Math.min(1, g.inflate * 1.4))
+        }
+      }
+      const pace = g.v
+      human.animate(air ? 'Sitting_Idle_Loop' : pace < 0.3 ? 'Idle_Loop' : pace < 2.4 ? 'Walk_Loop' : 'Jog_Fwd_Loop', dt, !air && pace > 4.5 ? pace / 4.5 : 1)
+      return
+    }
+    if (last.current.hung) {
+      last.current.hung = 0
+      human.model.rotation.set(0, 0, 0)
+      human.model.position.set(0, LIFT, 0)
+    }
     human.wield(gun.drawn)
     if (boardingBusy() && boarding.clip) {
       human.aim(0, boarding.lean)
       applyHolds(human, boarding.holds)
       human.animate(boarding.clip, dt, boarding.clipRate, boarding.restart)
       boarding.restart = false
+      return
+    }
+    if (p.climb) {
+      // Hands on the edge until the hips are over it.
+      const c = p.climb
+      const grip = 1 - Math.max(0, (c.k - 0.62) / 0.2)
+      for (const [name, side] of [['armL', 1], ['armR', -1]] as const) {
+        brakes[name].set(c.x + Math.cos(c.yaw) * 0.22 * side + Math.sin(c.yaw) * 0.06, c.y + 0.03, c.z - Math.sin(c.yaw) * 0.22 * side + Math.cos(c.yaw) * 0.06)
+        human.hold(name, brakes[name], Math.max(0, Math.min(1, grip)))
+      }
+      human.aim(0, 0.35 * Math.sin(Math.PI * c.k))
+      human.animate(c.k < 0.5 ? 'Jump_Loop' : 'Crouch_Idle_Loop', dt)
       return
     }
     if (p.downT >= 0) {
@@ -142,7 +194,13 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
     if (p.punchT >= 0) {
       const restart = p.punchId !== lastPunch.current
       lastPunch.current = p.punchId
-      human.animate(p.punchSide ? 'Punch_Cross' : 'Punch_Jab', dt, p.punchSide ? CROSS_RATE : JAB_RATE, restart)
+      // A good blow hangs in the air for an instant.
+      const step = combat.freeze > 0 ? dt * 0.1 : dt
+      const move = p.move ?? 'jab'
+      if (move === 'kick' || move === 'flying') {
+        kickPose(human, human.model, p.punchT, MOVES[move])
+        human.animate(move === 'flying' ? 'Jump_Loop' : 'Idle_Loop', step)
+      } else human.animate(move === 'cross' ? 'Punch_Cross' : 'Punch_Jab', step, move === 'cross' ? CROSS_RATE : JAB_RATE, restart)
       return
     }
     if (p.rollT < ROLL_TIME) {
@@ -154,6 +212,17 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
       return
     }
     const { air, speed } = locomotion.current
+    if (!gun.drawn) {
+      if (p.jumpT < 0.22 && speed < 6) {
+        human.animate('Jump_Start', dt, 2.4, p.jumpT === 0)
+        return
+      }
+      if (p.landT < 0.32 && speed < 1.5) {
+        human.animate('Jump_Land', dt, 1.7, p.landT === 0)
+        return
+      }
+      guardPose(human, human.model, p.stance)
+    }
     const name =
       air > 0.45
         ? 'Jump_Loop'
@@ -165,7 +234,7 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
               ? 'Jog_Fwd_Loop'
               : 'Sprint_Loop'
     if (!gun.drawn) {
-      human.animate(name, dt)
+      human.animate(name, dt, p.backwards ? -1 : 1)
       return
     }
     // Legs walk, arms hold the revolver.
@@ -188,7 +257,9 @@ export function Avatar({ parts, locomotion }: { parts: AvatarParts; locomotion: 
   })
   return (
     <group ref={parts.root}>
-      <GroundShade width={1.25} length={0.87} height={0.071} />
+      <group ref={shade}>
+        <GroundShade width={1.25} length={0.87} height={0.071} />
+      </group>
       <primitive object={human.model} scale={SIZE} position-y={LIFT} />
     </group>
   )

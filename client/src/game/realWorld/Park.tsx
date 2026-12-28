@@ -6,6 +6,7 @@ import { useGLTF } from '@react-three/drei'
 import { useFrame, useLoader } from '@react-three/fiber'
 import { useRef, useEffect, useMemo, useState } from 'react'
 import { Forest } from './Forest'
+import { planted } from '../social/gatherings'
 import { parkForest } from './parkForest'
 import { Lawn } from './Lawn'
 import { lawnMask } from './lawnMask'
@@ -303,6 +304,11 @@ export function Park() {
     return { vertices, indices:new Uint32Array(parts.index.array) }
   },[models])
   const forest = useMemo(() => parkForest(layout.tree), [layout])
+  useEffect(() => {
+    planted.park = posts
+    planted.version++
+    return () => void (planted.park = [])
+  }, [posts])
   const lawn = useMemo(() => lawnMask(layout.layers), [layout])
   const [trees, setTrees] = useState<InstancedMesh[]>([])
   const mirror = useRef<ReturnType<typeof shoreReflection> | null>(null)

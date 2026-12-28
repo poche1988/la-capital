@@ -32,6 +32,8 @@ Players pick a character on the start screen (`ui/HeroSelect.tsx`) while the cit
 - combat/Blood.tsx + loodPool.ts: pooled instanced droplets with gravity that leave splats, and pools that spread under knocked-out bodies.
 - Dev hook: window.__lc.combat, .input and .drive in development.
 
+Jumping, climbing, the combination of blows, guard, dodge and how other people fight are in [GAMEPLAY.md](GAMEPLAY.md).
+
 ## Planned
 - M3b: CC0 rigged humanoid (Quaternius / Kenney) with skeletal clips and cross-fades, behind the same `Pose`/state interface; recolourable parts (hair, skin, shirt, trousers, shoes, faction); enter/exit vehicle, flag carrying, painting clips.
 - Spike: `pmndrs/ecctrl` (MIT) against the current kinematic controller.

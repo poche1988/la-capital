@@ -18,8 +18,12 @@ export interface Condition {
   byPlayer: boolean
   /** Front left, front right, rear left, rear right. */
   readonly flat: [boolean, boolean, boolean, boolean]
+  /** Nothing in it burns (bicycles). */
+  readonly dry: boolean
 }
-export const newCondition = (): Condition => ({ health: NEW, fuse: Infinity, burnt: false, byPlayer: false, flat: [false, false, false, false] })
+/** What a bicycle keeps however hard it is hit: scratched, never smoking. */
+const SCRATCHED = 660
+export const newCondition = (dry = false): Condition => ({ dry, health: NEW, fuse: Infinity, burnt: false, byPlayer: false, flat: [false, false, false, false] })
 
 export function smokeOf(c: Pick<Condition, 'health'>): Smoke {
   return c.health < FIRE ? 'fire' : c.health < 390 ? 'black' : c.health < 550 ? 'grey' : c.health < 650 ? 'white' : 'none'
@@ -30,7 +34,7 @@ export const crashCost = (closing: number): number => (closing < 3 ? 0 : 6.2 * (
 
 export function harm(c: Condition, amount: number, byPlayer = false): void {
   if (c.burnt || amount <= 0) return
-  c.health = Math.max(0, c.health - amount)
+  c.health = Math.max(c.dry ? SCRATCHED : 0, c.health - amount)
   if (byPlayer) c.byPlayer = true
   if (c.health < FIRE && c.fuse === Infinity) c.fuse = FUSE
 }

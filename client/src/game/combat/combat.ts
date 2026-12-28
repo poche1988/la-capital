@@ -5,6 +5,7 @@
 
 import { create } from 'zustand'
 import type { Human } from '../player/humans'
+import { MOVES, nextMove, type MoveName } from './moves'
 
 export type Club = 'fiebre' | 'guerreros'
 
@@ -55,10 +56,7 @@ export interface Spawned {
 export const PLAYER_MAX_HEALTH = 100
 export const COP_MAX_HEALTH = 70
 export const PED_MAX_HEALTH = 34
-/** Seconds of a punch, and when in it the fist lands. */
-export const PUNCH_TIME = 0.5
-export const PUNCH_IMPACT = 0.2
-export const PUNCH_RANGE = 1.6
+/** Half-angle of a blow. */
 export const PUNCH_CONE = 0.75
 /** A walker taken out of the crowd comes back on its route after this long (seconds), out of sight. */
 export const RESPAWN_AFTER = 60
@@ -68,8 +66,22 @@ export const combat = {
     health: PLAYER_MAX_HEALTH,
     /** Seconds since the current punch started; < 0 when not punching. */
     punchT: -1,
-    /** Alternates jab (0) and cross (1). */
-    punchSide: 0,
+    /** What they are throwing, or threw last, and seconds since it started. */
+    move: null as MoveName | null,
+    moveT: 9,
+    /** Seconds with the guard up (< 0: down), and since the last dodge started. */
+    guardT: -1,
+    dodgeT: 9,
+    /** 0 at ease … 1 fists up; and whether the feet go backwards. */
+    stance: 0,
+    backwards: false,
+    /** Push of the last blow, for the controller to take up. */
+    knock: { x: 0, z: 0 },
+    /** Seconds since a jump started and since a landing that is worth showing. */
+    jumpT: 9,
+    landT: 9,
+    /** On the way over a wall: 0…1, and the edge the hands hold (world, over the ground). */
+    climb: null as { k: number; x: number; y: number; z: number; yaw: number } | null,
     /** Seconds since the player was last hit (drives the flinch and health regeneration). */
     hurtT: 99,
     /** Seconds spent knocked out; < 0 when standing. */
@@ -94,6 +106,10 @@ export const combat = {
   spawns: [] as Spawned[],
   /** Officers on foot standing within 40 m of the player. */
   copsNear: 0,
+  /** Whoever is squaring up to the player at arm's length or little more. */
+  foe: null as { x: number; z: number; dist: number } | null,
+  /** Seconds everything holds still when a good blow lands. */
+  freeze: 0,
   /** Seconds the camera keeps shaking. */
   shake: 0,
   /** HUD message (knockout) and when it expires (performance.now()). */
@@ -134,10 +150,8 @@ export function impactVelocity(yaw: number, speed: number, sideJitter: number): 
   return { x: fx * forward + Math.cos(yaw) * sideJitter, y: lift, z: fz * forward - Math.sin(yaw) * sideJitter }
 }
 
-/** Punch damage: the cross (second punch of a combo) hits harder. */
-export function punchDamage(side: number, roll: number): number {
-  return Math.round((side === 1 ? 14 : 10) + roll * 4)
-}
+/** Health a blow costs. */
+export const blowDamage = (move: MoveName, roll: number): number => Math.round(MOVES[move].damage[0] + roll * MOVES[move].damage[1])
 
 /** Fans stick up for their own club; everyone else mostly runs. */
 export function reactsByFighting(club: Club | null, roll: number): boolean {
@@ -154,7 +168,8 @@ export const STREET_BRAWL_CHANCE = 0.15
  * STREET_BRAWL_CHANCE (`roll`), any two people standing close together.
  */
 export function pickBrawl(peds: readonly NearbyPed[], px: number, pz: number, radius: number, roll: number): [NearbyPed, NearbyPed] | null {
-  const near = peds.filter((p) => Math.hypot(p.x - px, p.z - pz) < radius)
+  // Friends having mate or a game do not come to blows.
+  const near = peds.filter((p) => !p.id.startsWith('social') && Math.hypot(p.x - px, p.z - pz) < radius)
   for (const a of near) {
     if (!a.club) continue
     for (const b of near) if (b.club && b.club !== a.club && Math.hypot(a.x - b.x, a.z - b.z) < RIVAL_BRAWL_RANGE) return [a, b]
@@ -183,11 +198,14 @@ export function hurtPlayer(amount: number, knockout = 'TE DESMAYASTE'): void {
   }
 }
 
-export function queuePunch(): boolean {
+/** Throws the next blow of the combination, if the last one is far enough along. */
+export function queuePunch(running = false): boolean {
   const p = combat.player
-  if (p.downT >= 0 || (p.punchT >= 0 && p.punchT < PUNCH_TIME * 0.7)) return false
-  p.punchT = 0
-  p.punchSide = 1 - p.punchSide
+  if (p.downT >= 0) return false
+  const move = nextMove(p.move, p.moveT, running)
+  if (!move) return false
+  p.punchT = p.moveT = 0
+  p.move = move
   p.punchId++
   return true
 }

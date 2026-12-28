@@ -3,6 +3,7 @@ import data from './spots.json'
 /** Workshops and stunt ramps, placed by tools/worldgen/spots.mjs. */
 export interface Workshop {
   readonly name: string
+  /** Middle of the door, at the end of an alley, and the way a car drives in. */
   readonly x: number
   readonly z: number
   readonly yaw: number
@@ -15,6 +16,8 @@ export interface Ramp {
 }
 export const WORKSHOPS: readonly Workshop[] = data.workshops
 export const RAMPS: readonly Ramp[] = data.ramps
+/** The shed: half its width, depth and height. */
+export const SHED = { half: 3.5, depth: 7.4, height: 3.5 } as const
 export const RAMP = { length: 11.5, width: 4.6, height: 4.2 } as const
 
 /** Along (from the lip, + past it) and across a ramp's run. */
@@ -26,6 +29,7 @@ export const nearRamp = (x: number, z: number): boolean => RAMPS.some((r) => Mat
 
 /** The run-up and the landing are kept free of trees and lamps. */
 export function keepClear(x: number, z: number): boolean {
+  for (const w of WORKSHOPS) if (Math.abs(x - w.x) < 9 && Math.abs(z - w.z) < 9) return true
   for (const r of RAMPS) {
     if (Math.abs(x - r.x) > 90 || Math.abs(z - r.z) > 90) continue
     const { along, aside } = onRun(r, x, z)

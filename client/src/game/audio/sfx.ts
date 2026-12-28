@@ -3,6 +3,8 @@
  * the first user gesture (browsers require it). Everything goes through one master gain that the HUD can mute.
  */
 
+import { becomePlayer } from './unlock'
+
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
 let noise: AudioBuffer | null = null
@@ -20,10 +22,12 @@ export function audio(): { ctx: AudioContext; out: GainNode; noise: AudioBuffer 
   return ctx && master && noise ? { ctx, out: master, noise } : null
 }
 
-/** Creates the context on the first gesture. Safe to call repeatedly. */
+/** Creates the context on the first gesture, and wakes it up on any later one. Safe to call repeatedly. */
 export function unlockAudio(): void {
+  becomePlayer()
   if (ctx) {
-    if (ctx.state === 'suspended') void ctx.resume()
+    // Safari also has 'interrupted', after a call or a locked screen.
+    if (ctx.state !== 'running') void ctx.resume().catch(() => undefined)
     return
   }
   const Ctor = globalThis.AudioContext ?? (globalThis as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
@@ -36,6 +40,12 @@ export function unlockAudio(): void {
   noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
   const data = noise.getChannelData(0)
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+  // Older versions of iOS only start the clock when something is played in the gesture itself.
+  const first = ctx.createBufferSource()
+  first.buffer = ctx.createBuffer(1, 1, 22050)
+  first.connect(ctx.destination)
+  first.start(0)
+  if (ctx.state !== 'running') void ctx.resume().catch(() => undefined)
 }
 
 export function isMuted(): boolean {
@@ -107,6 +117,11 @@ export const sfx = {
     thump(150, 55, (0.55 + strength * 0.35) * v, 0.16)
     noiseBurst('lowpass', 2400, 0.7, (0.35 + strength * 0.25) * v, 0.003, 0.08, 600)
   },
+  /** A blow stopped by the forearms; turned aside, it slaps. */
+  block(clean: boolean): void {
+    thump(clean ? 260 : 190, 90, 0.35, 0.07)
+    noiseBurst('bandpass', clean ? 2300 : 1100, 1.1, clean ? 0.5 : 0.3, 0.002, 0.07, 500)
+  },
   /** Someone hitting the ground. */
   fall(v = 1): void {
     if (v < 0.03) return
@@ -162,6 +177,43 @@ export const sfx = {
   /** One stroke of a swimmer. */
   stroke(): void {
     noiseBurst('bandpass', 700, 0.6, 0.13, 0.12, 0.3, 1500)
+  },
+  /** A bark or a yelp: a rough falling voice through the shape of a muzzle. `hz` is the size of the dog. */
+  bark(hz: number, distance = 0, growl = false): void {
+    const a = audio()
+    const v = falloff(distance * 1.4) * 0.5
+    if (!a || v < 0.02) return
+    const t = a.ctx.currentTime
+    const long = growl ? 0.5 : 0.13 + Math.random() * 0.05
+    const osc = a.ctx.createOscillator()
+    osc.type = 'sawtooth'
+    const tone = hz * (0.94 + Math.random() * 0.12) * (growl ? 0.4 : 1)
+    osc.frequency.setValueAtTime(tone * 0.8, t)
+    osc.frequency.exponentialRampToValueAtTime(tone * 1.7, t + long * 0.25)
+    osc.frequency.exponentialRampToValueAtTime(tone * 0.7, t + long)
+    const env = a.ctx.createGain()
+    env.gain.setValueAtTime(0.0001, t)
+    env.gain.exponentialRampToValueAtTime(v * (growl ? 0.4 : 1), t + 0.012)
+    env.gain.exponentialRampToValueAtTime(0.0001, t + long)
+    for (const [k, q, g] of [[2.6, 3, 1], [5.4, 4, 0.55]] as const) {
+      const f = a.ctx.createBiquadFilter()
+      f.type = 'bandpass'
+      f.frequency.value = hz * k
+      f.Q.value = q
+      const amount = a.ctx.createGain()
+      amount.gain.value = g
+      osc.connect(f).connect(amount).connect(env)
+    }
+    env.connect(a.out)
+    osc.start(t)
+    osc.stop(t + long + 0.03)
+    if (!growl) noiseBurst('bandpass', hz * 4, 1.2, 0.3 * v, 0.006, long * 0.8, hz * 2)
+  },
+  /** A ball being kicked. */
+  kick(v = 1): void {
+    if (v < 0.03) return
+    thump(210, 90, 0.4 * v, 0.09)
+    noiseBurst('lowpass', 1500, 0.8, 0.18 * v, 0.002, 0.05, 500)
   },
   /** Coming up for air. */
   gasp(): void {

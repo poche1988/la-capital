@@ -16,10 +16,12 @@ import type { WorldIndex } from '../realWorld/types'
 import { clearWanted, coolDown, starsFor, unitsFor, wanted } from '../police/wanted'
 import { patrolControls } from '../police/patrol'
 import { AFLOAT } from './floating'
+import { fly, flyInteract } from '../fly/fly'
 import { boarding, COP_SHIRT, fleet, playerCar, useFleet, type LiveVehicle } from './fleet'
 import { interact, forceOut, nearestEnterable, stepBoarding, type Probe } from './boardingLogic'
 import { pickPaint, pickTrafficKind, toWorld, VEHICLES } from './kinds'
 import { PROWL } from './gang'
+import { dangerAt, gangEvery, gangSize } from '../realWorld/barrios'
 import { buildPath, laneOffset, sampleAt } from './pathFollow'
 import { buildGraph, extendTrip, placesOn, startTrip } from './roadGraph'
 import { useVehicleHud, drive } from './vehicleStore'
@@ -41,8 +43,8 @@ const POLICE_GONE = 260
 /** Seconds stopped beside a patrol car before the player is arrested in their car. */
 const BUST_TIME = 2.5
 /** Seconds before the first pair of robbers on a motorbike shows up, and between one pair and the next. */
-const GANG_FIRST = 40
-const GANG_EVERY = 75
+/** Share of the wait already gone at the start (barrios.ts says how long it is in each part of the city). */
+const GANG_START = 0.35
 
 /** Seconds between one roadblock and the next. */
 const BLOCK_EVERY = 22
@@ -88,7 +90,7 @@ function PlayerHeadlights() {
     l.position.set(lx, v.y + v.spec.lampY + reliefAt(lx, lz), lz)
     target.position.set(tx, v.y + reliefAt(tx, tz), tz)
     target.updateMatrixWorld()
-    l.intensity = 155 * nightUniform.value ** 2
+    l.intensity = (v.spec.bike ? 30 : 155) * nightUniform.value ** 2
   })
   return (
     <>
@@ -143,7 +145,7 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
   const { fogFar } = useQualitySettings()
   const trafficLimit = fogFar <= 160 ? 12 : fogFar <= 200 ? 20 : 28
   const entries = useFleet((s) => s.entries)
-  const clock = useRef({ age: 0, streets: 9, key: '', traffic: 0, police: 0, bust: 0, gang: GANG_EVERY - GANG_FIRST, block: BLOCK_EVERY })
+  const clock = useRef({ age: 0, streets: 9, key: '', traffic: 0, police: 0, bust: 0, gang: GANG_START, block: BLOCK_EVERY })
   const hud = useRef({ near: false, driving: false, kmh: 0, health: 1, afloat: false })
 
   // The player's 4x4 parked by the spawn.
@@ -213,7 +215,7 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
     const { add, remove } = useFleet.getState()
     const stars = starsFor(wanted.heat)
 
-    if (consumeInteract()) interact(probe)
+    if (consumeInteract() && !flyInteract()) interact(probe)
     stepBoarding(dt, probe)
 
     // ---- The streets of the sectors around the player ----
@@ -270,21 +272,26 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
         const trip = startTrip(fleet.streets, at.exit, at.distance)
         extendTrip(fleet.streets, trip, 80)
         taken.push(at)
-        add({ kind, paint: pickPaint(VEHICLES[kind], Math.random()), x: at.x, y: at.y, z: at.z, yaw: at.yaw, role: 'traffic', route: { trip, speed: 7 + Math.random() * 4 } })
+        add({ kind, paint: pickPaint(VEHICLES[kind], Math.random()), x: at.x, y: at.y, z: at.z, yaw: at.yaw, role: 'traffic', route: { trip, speed: VEHICLES[kind].bike ? 4.3 + Math.random() * 1.4 : 7 + Math.random() * 4 } })
       }
       taken.length = 0
     }
 
-    // ---- Motochorros: one pair at a time, looking for the player through the streets ----
-    c.gang += dt
-    if (c.gang > GANG_EVERY && fleet.streets) {
-      c.gang = 0
-      const at = [...fleet.live.values()].some((v) => v.gang) ? null : findPlace(60)
+    // ---- Motochorros, looking for the player through the streets: all the time in a settlement, hardly ever downtown ----
+    const danger = dangerAt(px, pz)
+    c.gang += dt / gangEvery(danger)
+    if (c.gang > 1 && fleet.streets) {
+      let riding = 0
+      for (const v of fleet.live.values()) if (v.gang) riding++
+      const more = gangSize(danger) - riding
+      const at = more > 0 ? findPlace(60) : null
+      // The second bike comes right behind the first.
+      c.gang = at && more > 1 ? 1 - 3 / gangEvery(danger) : 0
       if (at) {
         const trip = startTrip(fleet.streets, at.exit, at.distance)
         extendTrip(fleet.streets, trip, 80, Math.random, playerRig.position)
         add({ kind: 'moto110', paint: pickPaint(VEHICLES.moto110, Math.random()), x: at.x, y: at.y, z: at.z, yaw: at.yaw, role: 'traffic', gang: true, route: { trip, speed: PROWL } })
-      } else c.gang = GANG_EVERY - 5
+      } else if (more > 0) c.gang = 1 - 5 / gangEvery(danger)
     }
     for (const v of fleet.live.values()) if (v.gang?.fleeing && Math.hypot(v.x - px, v.z - pz) > 95 && unseen(camera, v.x, v.z, v.y)) remove(v.id)
 
@@ -376,7 +383,7 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
     } else clock.current.bust = 0
 
     // ---- HUD (only on change) ----
-    const near = boarding.phase === 'none' && nearestEnterable(px, pz) !== null
+    const near = boarding.phase === 'none' && !fly.on && nearestEnterable(px, pz) !== null
     const kmh = Math.round(Math.abs(drive.car.speed) * 3.6)
     const h = hud.current
     const mine = drive.driving ? playerCar() : null
@@ -384,7 +391,7 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
     const afloat = !!mine && mine.flood.draft > AFLOAT
     if (near !== h.near || drive.driving !== h.driving || kmh !== h.kmh || health !== h.health || afloat !== h.afloat) {
       hud.current = { near, driving: drive.driving, kmh, health, afloat }
-      useVehicleHud.getState().set({ nearCar: near, driving: drive.driving, kmh, health, afloat })
+      useVehicleHud.getState().set({ nearCar: near, driving: drive.driving, kmh, health, afloat, bike: !!mine?.spec.bike })
     }
   })
 

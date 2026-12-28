@@ -34,7 +34,8 @@ export interface ChunkRoad {
   readonly heights?: readonly number[]
 }
 
-export type AreaKind = 'park' | 'grass' | 'wood' | 'water' | 'pitch'
+/** 'dirt': trodden earth of the settlements (villaHouses.ts), not in the map files. */
+export type AreaKind = 'dirt' | 'park' | 'grass' | 'wood' | 'water' | 'pitch'
 
 export interface ChunkArea {
   readonly id: string

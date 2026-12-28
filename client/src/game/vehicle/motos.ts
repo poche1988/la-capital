@@ -1,5 +1,7 @@
 import { useGLTF } from '@react-three/drei'
 import { Mesh, type BufferGeometry, type MeshStandardMaterial, type Object3D } from 'three'
+import { bikeGeometry } from './bikes'
+import { bikeSpecs, type BikeId } from './bikeSpecs'
 import { plain } from './cars'
 import type { MotoId } from './kinds'
 
@@ -12,8 +14,13 @@ export const MOTO_PARTS = ['Paint', 'Trim', 'Rear', 'ForkPaint', 'ForkTrim', 'Fr
 export type MotoGeometry = Readonly<Record<(typeof MOTO_PARTS)[number], BufferGeometry>>
 const known = new WeakMap<Object3D, Map<MotoId, MotoGeometry>>()
 
-export function useMoto(id: MotoId): MotoGeometry {
+export function useMoto(id: MotoId | BikeId): MotoGeometry & { readonly Crank?: BufferGeometry } {
   const { scene } = useGLTF(url, false, true)
+  if (id in bikeSpecs) return bikeGeometry(id as BikeId)
+  return motorbike(scene, id as MotoId)
+}
+
+function motorbike(scene: Object3D, id: MotoId): MotoGeometry {
   let bikes = known.get(scene)
   if (!bikes) known.set(scene, (bikes = new Map()))
   let bike = bikes.get(id)

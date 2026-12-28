@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { MOVES } from './moves'
 import {
   carContact,
   combat,
@@ -7,8 +8,7 @@ import {
   inFront,
   pickBrawl,
   PLAYER_MAX_HEALTH,
-  punchDamage,
-  PUNCH_TIME,
+  blowDamage,
   queuePunch,
   reactsByFighting,
   type NearbyPed,
@@ -20,7 +20,7 @@ function ped(id: string, x: number, z: number, club: NearbyPed['club'] = null): 
 
 describe('combat rules', () => {
   beforeEach(() => {
-    Object.assign(combat.player, { health: PLAYER_MAX_HEALTH, punchT: -1, punchSide: 0, hurtT: 99, downT: -1, punchId: 0 })
+    Object.assign(combat.player, { health: PLAYER_MAX_HEALTH, punchT: -1, move: null, moveT: 9, hurtT: 99, downT: -1, punchId: 0 })
     combat.shake = 0
   })
 
@@ -54,19 +54,19 @@ describe('combat rules', () => {
   })
 
   it('makes the cross hit harder and fans fight back more often', () => {
-    expect(punchDamage(1, 0)).toBeGreaterThan(punchDamage(0, 0))
+    expect(blowDamage('cross', 0)).toBeGreaterThan(blowDamage('jab', 0))
     expect(reactsByFighting('fiebre', 0.7)).toBe(true)
     expect(reactsByFighting(null, 0.7)).toBe(false)
   })
 
   it('alternates jab and cross and ignores button mashing mid-punch', () => {
     expect(queuePunch()).toBe(true)
-    expect(combat.player.punchSide).toBe(1)
+    expect(combat.player.move).toBe('jab')
     combat.player.punchT = 0.1
     expect(queuePunch()).toBe(false)
-    combat.player.punchT = PUNCH_TIME
+    combat.player.moveT = MOVES.jab.time
     expect(queuePunch()).toBe(true)
-    expect(combat.player.punchSide).toBe(0)
+    expect(combat.player.move).toBe('cross')
     expect(combat.player.punchId).toBe(2)
   })
 

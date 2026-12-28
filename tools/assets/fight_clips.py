@@ -9,7 +9,8 @@ import bpy
 from pathlib import Path
 
 CLIPS = ['Punch_Jab', 'Punch_Cross', 'Hit_Chest', 'Hit_Head', 'Death01', 'Interact', 'Sitting_Enter', 'Sitting_Exit', 'Driving_Loop',
-         'Pistol_Idle_Loop', 'Pistol_Aim_Neutral', 'Pistol_Shoot', 'Pistol_Reload', 'Crouch_Idle_Loop', 'Swim_Fwd_Loop', 'Swim_Idle_Loop', 'Roll']
+         'Pistol_Idle_Loop', 'Pistol_Aim_Neutral', 'Pistol_Shoot', 'Pistol_Reload', 'Crouch_Idle_Loop', 'Swim_Fwd_Loop', 'Swim_Idle_Loop', 'Roll',
+         'Jump_Start', 'Jump_Land', 'Punch_Enter', 'Idle_Talking_Loop', 'Sitting_Idle_Loop', 'Sitting_Talking_Loop', 'Dance_Loop', 'Crouch_Fwd_Loop', 'PickUp_Table']
 src = Path(__file__).resolve().parents[1] / 'worldgen/cache/park'
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=str(src / 'ual.glb'))

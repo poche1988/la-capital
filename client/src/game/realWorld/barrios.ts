@@ -1,0 +1,69 @@
+import data from './barrios.json'
+import { urbanFalloff } from '../../world/urbanZone'
+import { pointInRing } from './areas'
+
+/** Neighbourhoods, written by tools/worldgen/barrios.mjs. Metres; x east, z south of the Monumento. */
+export interface Villa {
+  readonly name: string
+  /** Homes counted by the national register (RENABAP). */
+  readonly homes: number
+  readonly ring: readonly number[]
+}
+export const VILLAS: readonly Villa[] = data.villas
+export const FONAVIS: readonly { readonly name: string; readonly box: readonly number[] }[] = data.fonavis
+const NAMES = data.names as unknown as readonly (readonly [string, number, number])[]
+
+const CELL = 250
+const cells = new Map<string, Villa[]>()
+export const ringBox = (r: readonly number[]): [number, number, number, number] => {
+  let [x0, z0, x1, z1] = [Infinity, Infinity, -Infinity, -Infinity]
+  for (let i = 0; i + 1 < r.length; i += 2) [x0, z0, x1, z1] = [Math.min(x0, r[i]!), Math.min(z0, r[i + 1]!), Math.max(x1, r[i]!), Math.max(z1, r[i + 1]!)]
+  return [x0, z0, x1, z1]
+}
+for (const v of VILLAS) {
+  const [x0, z0, x1, z1] = ringBox(v.ring)
+  for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++)
+    for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) cells.set(`${i}_${j}`, [...(cells.get(`${i}_${j}`) ?? []), v])
+}
+const NONE: readonly Villa[] = []
+export const villasIn = (cx: number, cz: number): readonly Villa[] => cells.get(`${cx}_${cz}`) ?? NONE
+export const villaAt = (x: number, z: number): Villa | undefined => villasIn(Math.floor(x / CELL), Math.floor(z / CELL)).find((v) => pointInRing(v.ring, x, z))
+export const fonaviAt = (x: number, z: number): (typeof FONAVIS)[number] | undefined => FONAVIS.find(({ box: b }) => x > b[0]! && z > b[1]! && x < b[2]! && z < b[3]!)
+
+/** How rough a place is, 0…1: settlements and estates most, the centre and Bv. Oroño least. */
+export function dangerAt(x: number, z: number): number {
+  if (villaAt(x, z)) return 1
+  if (fonaviAt(x, z)) return 0.85
+  return 0.08 + 0.32 * urbanFalloff(x, z)
+}
+
+/** Seconds between two attempts of the motochorros, and how many bikes come at once. */
+export const gangEvery = (danger: number): number => 420 - 375 * Math.pow(danger, 0.6)
+export const gangSize = (danger: number): number => (danger > 0.8 ? 2 : 1)
+/** Share of the people on the street who are after your phone. */
+export const thugShare = (danger: number): number => 0.004 + 0.13 * danger
+
+/** The settlement, estate or neighbourhood a point is in, as it is called in the city. */
+export function nameAt(x: number, z: number): string {
+  const v = villaAt(x, z)
+  if (v) return /^villa|^la |^los |^el |^las /i.test(v.name) ? v.name : `Barrio ${v.name}`
+  const f = fonaviAt(x, z)
+  if (f) return f.name
+  let [best, least] = ['Rosario', 1500 * 1500]
+  for (const [name, nx, nz] of NAMES) {
+    const d = (nx - x) ** 2 + (nz - z) ** 2
+    if (d < least) [best, least] = [name, d]
+  }
+  return best
+}
+
+export type Club = 'fiebre' | 'guerreros'
+/** Whose colours the walls and the lamp posts wear: each club around its ground, block by block elsewhere. */
+export function clubAt(x: number, z: number): Club {
+  const [i, j] = [Math.floor(x / 420), Math.floor(z / 420)]
+  const roll = Math.abs(Math.sin(i * 127.1 + j * 311.7) * 43758.5453) % 1
+  const toPark = Math.hypot(x + 2750, z - 900)
+  const toArroyito = Math.hypot(x + 4000, z + 3700)
+  const pull = Math.max(-0.45, Math.min(0.45, (toArroyito - toPark) / 7000))
+  return roll < 0.5 + pull ? 'fiebre' : 'guerreros'
+}

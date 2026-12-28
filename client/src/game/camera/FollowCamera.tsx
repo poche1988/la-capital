@@ -7,6 +7,7 @@ import { playerRig } from '../player/rig'
 import { reliefAt } from '../../world/relief'
 import { drive } from '../vehicle/vehicleStore'
 import { aerialView, CAR_ROOM, chaseYaw, createGlide, wrapAngle } from './chase'
+import { fly } from '../fly/fly'
 import { boarding } from '../vehicle/fleet'
 import { combat } from '../combat/combat'
 import { gun } from '../combat/gun'
@@ -30,7 +31,7 @@ const AERIAL_TIME = 1.1
 /** Orbiting third-person camera that pulls in when geometry is between it and the player. */
 export function FollowCamera() {
   const { world, rapier } = useRapier()
-  const state = useRef({ distance: cameraRig.distance, target: new Vector3(), initialised: false, aim: 0, room: 0, aerial: 0, lead: new Vector3() })
+  const state = useRef({ distance: cameraRig.distance, target: new Vector3(), initialised: false, aim: 0, room: 0, sky: 0, aerial: 0, lead: new Vector3() })
   const glide = useRef(createGlide())
   const direction = useRef(new Vector3())
 
@@ -44,8 +45,9 @@ export function FollowCamera() {
     if (input.keys.has('ArrowDown')) cameraRig.pitch = clamp(cameraRig.pitch + KEY_TURN_SPEED * dt * 0.5, -0.15, 1.2)
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].some((k) => input.keys.has(k))) cameraRig.lastLook = performance.now()
     // Chase camera: while driving, swing back behind the car once the player stops aiming the camera.
-    if (drive.driving && Math.abs(drive.car.speed) > 2 && performance.now() - cameraRig.lastLook > RECENTRE_DELAY_MS) {
-      cameraRig.yaw += wrapAngle(chaseYaw(drive.car.yaw) - cameraRig.yaw) * (1 - Math.exp(-RECENTRE_RATE * dt))
+    const flying = fly.on && fly.glide.phase === 'air'
+    if (((drive.driving && Math.abs(drive.car.speed) > 2) || flying) && performance.now() - cameraRig.lastLook > RECENTRE_DELAY_MS) {
+      cameraRig.yaw += wrapAngle(chaseYaw(flying ? fly.glide.yaw : drive.car.yaw) - cameraRig.yaw) * (1 - Math.exp(-RECENTRE_RATE * dt))
     }
 
     // Getting in or out moves the point to follow from the feet to the car and back: glide there instead of jumping.
@@ -62,8 +64,11 @@ export function FollowCamera() {
     focus.y += HEAD_HEIGHT
 
     s.room += ((boarding.onFoot ? 0 : 1) - s.room) * (1 - Math.exp(-2.6 * dt))
+    // Far enough back for the wing to be in the picture.
+    s.sky += ((fly.on ? (flying ? 1 : 0.45) : 0) - s.sky) * (1 - Math.exp(-1.6 * dt))
     s.aerial = clamp(s.aerial + (drive.driving && cameraRig.aerial ? dt : -dt) / AERIAL_TIME, 0, 1)
-    const view = aerialView(s.aerial, drive.driving ? drive.car.speed : 0, cameraRig.distance * (1 + (CAR_ROOM - 1) * s.room), cameraRig.pitch)
+    const view = aerialView(s.aerial, drive.driving ? drive.car.speed : 0, cameraRig.distance * (1 + (CAR_ROOM - 1) * s.room + 1.05 * s.sky), cameraRig.pitch)
+    focus.y += 2.2 * s.sky
     const ahead = 1 - Math.exp(-2.5 * dt)
     s.lead.x += (Math.sin(drive.car.yaw) * view.lead - s.lead.x) * ahead
     s.lead.z += (Math.cos(drive.car.yaw) * view.lead - s.lead.z) * ahead
@@ -114,8 +119,9 @@ export function FollowCamera() {
     if (water && camera.position.y < water.surface + 0.35 && (water.bed < -0.2 || !swim.under)) camera.position.y = water.surface + 0.35
     swim.eye = water !== null && camera.position.y < water.surface
     // Everything so far is measured from the ground; the eye and what it looks at are drawn on the relief.
-    camera.position.y += reliefAt(camera.position.x, camera.position.z)
-    focus.y += reliefAt(focus.x, focus.z)
+    // Up in the air both go with the pilot, not with the ground each has below.
+    camera.position.y += flying ? reliefAt(playerRig.position.x, playerRig.position.z) : reliefAt(camera.position.x, camera.position.z)
+    focus.y += flying ? reliefAt(playerRig.position.x, playerRig.position.z) : reliefAt(focus.x, focus.z)
     camera.lookAt(focus)
   })
 

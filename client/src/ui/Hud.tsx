@@ -9,6 +9,9 @@ import { useEffect, useState } from 'react'
 import { timeOfDay } from '../game/timeOfDay'
 import { describeWeather, weather } from '../game/weather/weather'
 import { HEROES, useCast } from '../game/player/cast'
+import { RadioHud } from './RadioHud'
+import { ZoneName } from './ZoneName'
+import { useFlyHud } from '../game/fly/fly'
 import { GunHud } from './GunHud'
 import { BodyHud } from './BodyHud'
 import { useBodyHud } from '../game/player/swim'
@@ -30,17 +33,24 @@ function changeLevel(setLevel: (l: QualityLevel) => void, next: QualityLevel): v
   requestAnimationFrame(() => requestAnimationFrame(() => window.location.reload()))
 }
 
-function carHint(driving: boolean, kmh: number, afloat: boolean): string {
+function flyHint({ near, on, air, metres, kmh }: { near: boolean; on: boolean; air: boolean; metres: number; kmh: number }): string | null {
+  if (air) return isTouchDevice ? `${metres} m · ${kmh} km/h · joystick: arriba gas, abajo freno, a los lados girar` : `${metres} m · ${kmh} km/h · W gas (subir) · S frenar y aterrizar suave · A/D girar · Shift bajar rápido`
+  if (on) return isTouchDevice ? 'Joystick arriba: correr hasta despegar · «Dejar»: sacarte el paramotor' : 'Mantené W: correr hasta despegar · A/D girar · E sacarte el paramotor'
+  return near ? (isTouchDevice ? 'Tocá «Volar» para ponerte el paramotor' : 'E: ponerte el paramotor') : null
+}
+
+function carHint(driving: boolean, kmh: number, afloat: boolean, bike: boolean): string {
   if (afloat) return isTouchDevice ? '¡El auto se hunde! Tocá «Bajar» para salir nadando' : '¡El auto se hunde! E: salir nadando'
+  if (bike && driving) return isTouchDevice ? `${kmh} km/h · joystick: pedalear (al borde, más fuerte) y girar · «Freno»` : `${kmh} km/h · W pedalear · Shift más fuerte · S frenar · A/D girar · E bajar`
   if (isTouchDevice) return driving ? `${kmh} km/h · joystick: acelerar, frenar y girar · «Freno»: freno de mano · «Cámara»: vista aérea` : 'Tocá «Subir» para manejar'
-  return driving ? `${kmh} km/h · W/S acelerar/frenar · A/D girar · Espacio freno de mano · V cámara aérea · E bajar (en marcha, tirarse) · en moto, Shift: levantar una rueda` : 'E: subir'
+  return driving ? `${kmh} km/h · W/S acelerar/frenar · A/D girar · Espacio freno de mano · R/T radio · V cámara aérea · E bajar (en marcha, tirarse) · en moto, Shift: levantar una rueda` : 'E: subir'
 }
 
 const SWIM_HINT = isTouchDevice ? 'Joystick: nadar (al borde, rápido) · Mantené 👊 para bucear' : 'WASD nadar · Shift más rápido · mantené F o clic para bucear · Espacio subir'
 
 const CONTROLS_HINT = isTouchDevice
-  ? 'Joystick: caminar (al borde, correr) · 👊 piña · Revólver: tocá FUEGO para tirar, mantenelo para apuntar · Deslizá la pantalla para mirar · Pellizcá para acercar'
-  : 'Arrastrá para mirar · WASD moverte · Shift correr · Espacio saltar · F o clic piña · Q revólver (clic derecho apuntar, clic tirar, R recargar) · C camiseta · E subir/bajar o robar un auto o una moto · V cámara aérea al manejar · M mapa · Tab habilidades · Esc soltar el mouse'
+  ? 'Joystick: caminar (al borde, correr) · 👊 piñas y patada · 🛡 cubrirse (con ⤒, esquivar) · Revólver: tocá FUEGO para tirar, mantenelo para apuntar · Deslizá la pantalla para mirar · Pellizcá para acercar'
+  : 'Arrastrá para mirar · WASD moverte · Shift correr · Espacio saltar o trepar · F o clic piñas y patada · X o clic derecho cubrirse (+ Espacio, esquivar) · Q revólver (clic derecho apuntar, clic tirar, R recargar) · C camiseta · E subir/bajar o robar un auto, una moto o una bici · V cámara aérea al manejar · M mapa · Tab habilidades · Esc soltar el mouse'
 
 function clockText(hour: number): string {
   const total = Math.floor(hour * 60)
@@ -84,7 +94,8 @@ export function Hud() {
   const level = useQualityStore((s) => s.level)
   const setLevel = useQualityStore((s) => s.setLevel)
   const { fps, drawCalls, triangles, chunkMs } = useStatsStore()
-  const { nearCar, driving, kmh, afloat } = useVehicleHud()
+  const { nearCar, driving, kmh, afloat, bike } = useVehicleHud()
+  const flight = flyHint(useFlyHud())
   const swimming = useBodyHud((s) => s.swimming)
   const { health, banner } = useCombatHud()
   const [muted, setMutedState] = useState(isMuted)
@@ -132,14 +143,21 @@ export function Hud() {
       <WeatherBadge />
       <WantedStars />
       <GunHud />
+      <RadioHud />
+      <ZoneName />
       {swimming && !nearCar && (
         <div className="hud-panel hud-help" style={{ bottom: 70, textAlign: 'center' }}>
           {SWIM_HINT}
         </div>
       )}
-      {(nearCar || driving) && (
+      {flight && (
         <div className="hud-panel hud-help" style={{ bottom: 70, textAlign: 'center' }}>
-          {carHint(driving, kmh, afloat)}
+          {flight}
+        </div>
+      )}
+      {!flight && (nearCar || driving) && (
+        <div className="hud-panel hud-help" style={{ bottom: 70, textAlign: 'center' }}>
+          {carHint(driving, kmh, afloat, bike)}
         </div>
       )}
       <div className="hud-panel hud-help hud-tip">{CONTROLS_HINT}</div>

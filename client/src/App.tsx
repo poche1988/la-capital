@@ -21,6 +21,9 @@ import { generateNeighborhood } from './game/world/neighborhoodData'
 import { NpcCrowd } from './game/npc/NpcCrowd'
 import { Neighborhood } from './game/world/Neighborhood'
 import { Hud } from './ui/Hud'
+import { SocialLife } from './game/social/SocialLife'
+import { DogPack } from './game/dogs/DogPack'
+import { dogs } from './game/dogs/dogs'
 import { RealCrowd } from './game/realWorld/RealCrowd'
 import { HeroSelect } from './ui/HeroSelect'
 import { useCast } from './game/player/cast'
@@ -33,12 +36,16 @@ import { Minimap } from './ui/Minimap'
 import { TouchControls } from './ui/TouchControls'
 import { StreetFights } from './game/combat/StreetFights'
 import { Blood } from './game/combat/Blood'
+import { useRadio } from './game/audio/radio'
 import { Soundscape } from './game/audio/Soundscape'
 import { findClearSpot, findRoadNear, findStreetSpawn, type RoadSpot } from './game/realWorld/chunkStore'
 import { VehicleFleet } from './game/vehicle/VehicleFleet'
 import { TyreFx } from './game/vehicle/TyreFx'
 import { BlastFx } from './game/vehicle/BlastFx'
 import { RampsAndWorkshops } from './game/world/RampsAndWorkshops'
+import { BikeStations } from './game/world/BikeStations'
+import { Paramotor } from './game/fly/Paramotor'
+import { fly } from './game/fly/fly'
 import { WaterFx } from './game/realWorld/WaterFx'
 import { waterAt } from './game/realWorld/waterField'
 import { swim } from './game/player/swim'
@@ -53,7 +60,7 @@ const WORLD_SEED = 1810
 const DEMO_MAP = new URLSearchParams(window.location.search).get('map') === 'demo'
 
 // Dev-only hook so automated screenshots can teleport the player.
-if (import.meta.env.DEV) (window as unknown as { __lc: unknown }).__lc = { playerRig, cameraRig, locomotionDebug, timeOfDay, combat, input, drive, fleet, boarding, wanted, gun, cast: useCast, reliefAt, waterAt, swim, harm }
+if (import.meta.env.DEV) (window as unknown as { __lc: unknown }).__lc = { playerRig, cameraRig, locomotionDebug, timeOfDay, combat, input, drive, fleet, boarding, wanted, gun, cast: useCast, reliefAt, waterAt, swim, harm, fly, radio: useRadio }
 
 function InputBinding() {
   const gl = useThree((s) => s.gl)
@@ -61,7 +68,7 @@ function InputBinding() {
   const scene = useThree((s) => s.scene)
   const camera = useThree((s) => s.camera)
   useEffect(() => {
-    if (import.meta.env.DEV) Object.assign((window as unknown as { __lc: object }).__lc, { scene, camera, gl })
+    if (import.meta.env.DEV) Object.assign((window as unknown as { __lc: object }).__lc, { scene, camera, gl, dogs })
   }, [scene, camera, gl])
   useEffect(() => attachInput(canvas), [canvas])
   return null
@@ -102,13 +109,17 @@ function RosarioScene({ index, spawn }: { index: WorldIndex; spawn: [number, num
         <TyreFx />
         <BlastFx />
         <RampsAndWorkshops />
+        <BikeStations />
+        <Paramotor />
         <StreetFights />
         <FollowCamera />
+        <DogPack chunks={chunks} />
+        <RealCrowd chunks={chunks} stadiums={index.stadiums} seed={WORLD_SEED} />
+        <SocialLife chunks={chunks} />
       </Physics>
       <Blood />
       <Gunfire />
       <WaterFx />
-      <RealCrowd chunks={chunks} stadiums={index.stadiums} seed={WORLD_SEED} />
     </>
   )
 }

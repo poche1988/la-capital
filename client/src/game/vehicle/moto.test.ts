@@ -3,7 +3,7 @@ import { leanFor } from './dynamics'
 import { VEHICLES } from './kinds'
 import { CRASH_SPEED, fallDamage } from './moto'
 
-const motos = Object.values(VEHICLES).filter((s) => s.body === 'moto')
+const motos = Object.values(VEHICLES).filter((s) => s.body === 'moto' && !s.bike)
 
 describe('motorbikes', () => {
   it('lean into the turn, more with more lateral pull, never flat', () => {

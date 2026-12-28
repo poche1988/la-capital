@@ -1,7 +1,7 @@
 /**
  * Places for the workshops and the stunt ramps (docs/GAMEPLAY.md), picked from the generated sectors:
  *   node tools/worldgen/spots.mjs   → client/src/game/world/spots.json
- * Workshops go on a quiet street near each wanted corner of the city. Ramps need a straight, flat and empty strip.
+ * Workshops go at the end of a hidden alley near each wanted corner of the city. Ramps need a straight, flat and empty strip.
  */
 import fs from 'node:fs'
 
@@ -35,26 +35,53 @@ const segment = (px, pz, ax, az, bx, bz) => {
 
 const { index } = { index: JSON.parse(fs.readFileSync(new URL('../index.json', CHUNKS), 'utf8')) }
 const home = index.stadiums.find((s) => s.id === 'w462624889') ?? index.stadiums[0]
-const corners = [['Parque', home.x + 60, home.z + 260], ['Arroyito', ...(() => { const s = index.stadiums.find((q) => /Gigante|Rosario Central/.test(q.name)) ?? home; return [s.x - 250, s.z + 150] })()], ['Centro', -150, 700], ['Echesortu', -3900, -300], ['Fisherton', -8200, -2600], ['Tablada', 300, 3900], ['Saladillo', 900, 6500], ['Alberdi', -1800, -6200], ['Las Delicias', -2200, 6200]]
+// Workshops hide at the end of a dead-end alley, well inside the block and never in a park, on a landmark or in a settlement.
+const read = (f) => JSON.parse(fs.readFileSync(new URL('../../client/src/game/realWorld/' + f, import.meta.url), 'utf8'))
+const grounds = [...read('landmarks.json').landmarks.flatMap((l) => [...l.clear, ...(l.floors ?? [])]), ...read('barrios.json').villas.map((v) => v.ring)]
+const STREETS = new Set(['primary', 'secondary', 'residential'])
+/** Half width and depth of the shed, how far from any street its door has to be, and the straight alley before it. */
+const [HALF, DEEP, HIDDEN, LANE] = [3.6, 7.6, 24, 9]
+const corners = [['Parque', -3300, 1500], ['Arroyito', -4300, -3300], ['Centro', -900, 700], ['Echesortu', -3900, -300], ['Fisherton', -8000, -2400], ['Tablada', 300, 3900], ['Saladillo', 900, 6300], ['Alberdi', -4300, -6200], ['Las Delicias', -2200, 6200], ['Godoy', -7000, 2000]]
 const workshops = []
 for (const [name, x, z] of corners) {
   let best = null
-  for (const c of near(x, z, 4))
+  for (const c of near(x, z, 6))
     for (const r of c.roads) {
-      if (!['residential', 'tertiary', 'unclassified', 'living_street'].includes(r.kind)) continue
-      for (let i = 0; i + 3 < r.points.length; i += 2) {
-        const [ax, az, bx, bz] = r.points.slice(i, i + 4)
-        const l = Math.hypot(bx - ax, bz - az)
-        if (l < 60) continue
-        const [mx, mz] = [(ax + bx) / 2, (az + bz) / 2]
-        const d = Math.hypot(mx - x, mz - z)
-        if (!best || d < best.d) best = { d, x: mx, z: mz, yaw: Math.atan2(bx - ax, bz - az), width: r.width }
+      if (r.kind !== 'service' || r.width < 2.5) continue
+      const n = r.points.length
+      for (const [px, pz, qx, qz] of [[r.points[n - 2], r.points[n - 1], r.points[n - 4], r.points[n - 3]], r.points.slice(0, 4)]) {
+        const d = Math.hypot(px - x, pz - z)
+        const l = Math.hypot(px - qx, pz - qz)
+        if (l < LANE || d > 2200 || (best && d >= best.d) || workshops.some((w) => Math.hypot(w.x - px, w.z - pz) < 500)) continue
+        const [dx, dz] = [(px - qx) / l, (pz - qz) / l]
+        const around = near(px, pz)
+        const streets = around.flatMap((k) => k.roads)
+        // Dead end: nothing else gets here.
+        const far = (q, m) => { for (let i = 0; i + 3 < q.points.length; i += 2) if (segment(px, pz, ...q.points.slice(i, i + 4)) < m) return false; return true }
+        if (!streets.every((q) => q.id === r.id || (STREETS.has(q.kind) ? far(q, HIDDEN + q.width / 2) : far(q, 4)))) continue
+        const solids = around.flatMap((k) => k.buildings)
+        const wet = around.flatMap((k) => k.areas).filter((q) => q.kind !== 'grass')
+        const lawn = around.flatMap((k) => k.areas).some((q) => inRing(q.ring, px, pz))
+        if (lawn) continue
+        let ok = true
+        for (let t = -LANE; ok && t <= DEEP; t += 0.8)
+          for (let u = -HALF; ok && u <= HALF; u += 0.8) {
+            // The lane before the door only has to let a car through.
+            if (t < 0 && Math.abs(u) > 1.7) continue
+            const [a, b] = [px + dx * t - dz * u, pz + dz * t + dx * u]
+            if (solids.some((q) => Math.abs(q.footprint[0] - a) < 90 && Math.abs(q.footprint[1] - b) < 90 && inRing(q.footprint, a, b)) || wet.some((q) => inRing(q.ring, a, b)) || grounds.some((g) => Math.abs(g[0] - a) < 700 && Math.abs(g[1] - b) < 700 && inRing(g, a, b)) || Math.abs(height(a, b) - height(px, pz)) > 1) ok = false
+            else if (around.flatMap((k) => k.trees).some((q) => t < 0 && Math.hypot(q.x - a, q.z - b) < 1)) ok = false
+          }
+        // Houses on most sides, so that it does not show from the street.
+        let shut = 0
+        for (let k = 0; ok && k < 12; k++) for (let m = 6; m < 34; m += 2) if (solids.some((q) => Math.abs(q.footprint[0] - px) < 90 && Math.abs(q.footprint[1] - pz) < 90 && inRing(q.footprint, px + Math.sin((k * Math.PI) / 6) * m, pz + Math.cos((k * Math.PI) / 6) * m))) { shut++; break }
+        if (!ok || shut < 7) continue
+        // x, z: middle of the door; yaw: the way a car drives in.
+        best = { d, x: px, z: pz, yaw: Math.atan2(dx, dz) }
       }
     }
-  if (best) {
-    const k = best.width / 2 - 1.6
-    workshops.push({ name, x: +(best.x - Math.cos(best.yaw) * k).toFixed(1), z: +(best.z + Math.sin(best.yaw) * k).toFixed(1), yaw: +best.yaw.toFixed(3) })
-  }
+  if (best) workshops.push({ name, x: +best.x.toFixed(1), z: +best.z.toFixed(1), yaw: +best.yaw.toFixed(3) })
+  console.log(name, best ? Math.round(best.d) + ' m off' : 'NONE')
 }
 
 const [RUN, FLY, WIDE] = [75, 75, 5]

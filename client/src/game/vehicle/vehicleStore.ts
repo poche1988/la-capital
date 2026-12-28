@@ -21,8 +21,10 @@ interface VehicleHud {
   readonly health: number
   /** In the water: the way out is swimming. */
   readonly afloat: boolean
+  /** The vehicle is a bicycle. */
+  readonly bike: boolean
   readonly set: (next: Partial<Omit<VehicleHud, 'set'>>) => void
 }
 
 /** Low-frequency copy of the vehicle state for the HUD; only written when a displayed value changes. */
-export const useVehicleHud = create<VehicleHud>((set) => ({ nearCar: false, driving: false, kmh: 0, health: 1, afloat: false, set }))
+export const useVehicleHud = create<VehicleHud>((set) => ({ nearCar: false, driving: false, kmh: 0, health: 1, afloat: false, bike: false, set }))

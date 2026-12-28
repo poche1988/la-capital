@@ -13,7 +13,7 @@ describe('input', () => {
 
   it('detects sprint and clamps', () => {
     expect(isSprinting(new Set(['ShiftLeft']))).toBe(true)
-    expect(isSprinting(new Set(['Space']))).toBe(true)
+    expect(isSprinting(new Set(['Space']))).toBe(false) // jumps
     expect(isSprinting(new Set(['KeyW']))).toBe(false)
     expect(clamp(5, 0, 3)).toBe(3)
   })

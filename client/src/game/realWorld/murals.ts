@@ -1,0 +1,170 @@
+import { CanvasTexture, MeshStandardMaterial, SRGBColorSpace } from 'three'
+import type { Club } from './barrios'
+
+/**
+ * Painted walls. Football decides the colours of a neighbourhood: each club signs with its nicknames and colours (no crests
+ * or registered names, see CLAUDE.md), and between them there are the memorials, politics-free slogans and declarations
+ * of any wall in the city.
+ */
+export const COLS = 2
+export const ROWS = 12
+const [CELL_W, CELL_H] = [1024, 170]
+/** Width over height of a design. */
+export const MURAL_ASPECT = CELL_W / CELL_H
+
+interface Design { readonly club: Club | null; readonly text: string; readonly look: 'bands' | 'lime' | 'spray' }
+const DESIGNS: readonly Design[] = [
+  { club: 'fiebre', text: 'LA LEPRA', look: 'bands' },
+  { club: 'fiebre', text: 'LEPROSO DESDE LA CUNA', look: 'lime' },
+  { club: 'fiebre', text: 'EL PARQUE ES ROJINEGRO', look: 'bands' },
+  { club: 'fiebre', text: 'AGUANTE LA LEPRA', look: 'spray' },
+  { club: 'fiebre', text: 'ROJO Y NEGRO HASTA LA MUERTE', look: 'lime' },
+  { club: 'fiebre', text: 'LEPRA MI BUEN AMIGO', look: 'bands' },
+  { club: 'fiebre', text: 'ESTE BARRIO ES LEPROSO', look: 'lime' },
+  { club: 'fiebre', text: 'VAMOS LEPRA', look: 'spray' },
+  { club: 'guerreros', text: 'CANALLA', look: 'bands' },
+  { club: 'guerreros', text: 'CANALLA DESDE LA CUNA', look: 'lime' },
+  { club: 'guerreros', text: 'ARROYITO AZUL Y AMARILLO', look: 'bands' },
+  { club: 'guerreros', text: 'LOS GUERREROS', look: 'spray' },
+  { club: 'guerreros', text: 'LA ACADEMIA', look: 'bands' },
+  { club: 'guerreros', text: 'ESTE BARRIO ES CANALLA', look: 'lime' },
+  { club: 'guerreros', text: 'DALE CANALLA', look: 'spray' },
+  { club: 'guerreros', text: 'CANALLA HASTA LA MUERTE', look: 'lime' },
+  { club: null, text: 'NI UN PIBE MENOS', look: 'lime' },
+  { club: null, text: 'EL 10 ES ROSARINO', look: 'bands' },
+  { club: null, text: 'YANI TE AMO · EL COLO', look: 'spray' },
+  { club: null, text: 'PROHIBIDO FIJAR CARTELES', look: 'lime' },
+  { club: null, text: 'SIEMPRE EN NUESTRO CORAZÓN', look: 'lime' },
+  { club: null, text: 'SE HACEN FLETES · CABALLITO', look: 'spray' },
+  { club: null, text: 'ESCUELITA DE FÚTBOL · SÁBADOS 10 HS', look: 'lime' },
+  { club: null, text: 'EL BARRIO NO SE RINDE', look: 'spray' },
+]
+/** Design for a wall: mostly the club that owns the block, now and then the rival or anybody else. */
+export function designFor(club: Club, seed: number): number {
+  const roll = seed % 100
+  const from = roll < 74 ? (club === 'fiebre' ? 0 : 8) : roll < 82 ? (club === 'fiebre' ? 8 : 0) : 16
+  return from + ((seed >>> 8) % 8)
+}
+
+const PAINT = { fiebre: ['#b3161b', '#17150f', '#f1ece0'], guerreros: ['#16399a', '#f1c21b', '#f6efd6'], none: ['#4c9ac4', '#f4f1e6', '#22303c'] } as const
+
+function paint(g: CanvasRenderingContext2D, d: Design, k: number): void {
+  let s = (k * 7919 + 13) >>> 0
+  const rnd = (): number => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296)
+  const [a, b, light] = PAINT[d.club ?? 'none']
+  const [w, h] = [CELL_W, CELL_H]
+  g.save()
+  g.translate((k % COLS) * w, Math.floor(k / COLS) * h)
+  g.beginPath()
+  g.rect(0, 0, w, h)
+  g.clip()
+  const edge = (y: number): void => {
+    // The brush leaves the border of the coat uneven.
+    g.beginPath()
+    g.moveTo(10, y)
+    for (let x = 10; x <= w - 10; x += 26) g.lineTo(x, y + rnd() * 5)
+    for (let x = w - 10; x >= 10; x -= 26) g.lineTo(x, h - 6 - rnd() * 5)
+    g.fill()
+  }
+  if (d.look === 'bands') {
+    g.fillStyle = a
+    edge(6)
+    g.fillStyle = b
+    if (d.club) {
+      g.fillRect(10, h * 0.5, w - 20, h * 0.45)
+      g.fillRect(10, 8, w - 20, 9)
+    } else {
+      g.fillRect(10, h * 0.36, w - 20, h * 0.3)
+    }
+  } else if (d.look === 'lime') {
+    g.fillStyle = d.club ? light : '#e9e5da'
+    edge(8)
+    if (d.club) {
+      g.fillStyle = a
+      g.fillRect(12, 10, w - 24, 13)
+      g.fillStyle = b
+      g.fillRect(12, 23, w - 24, 13)
+    }
+  }
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  const spray = d.look === 'spray'
+  const top = d.look === 'lime' && d.club ? 1.12 : 1.03
+  let size = spray ? 104 : 116
+  const font = (): string => (spray ? `italic 700 ${size}px "Comic Sans MS", "Marker Felt", "Segoe Script", cursive` : `900 ${size}px Impact, "Arial Narrow", "Arial Black", sans-serif`)
+  g.font = font()
+  while (g.measureText(d.text).width > w - 70) {
+    size -= 4
+    g.font = font()
+  }
+  g.lineJoin = 'round'
+  g.translate(w / 2, (h / 2) * top)
+  g.rotate((rnd() - 0.5) * 0.012)
+  if (spray) {
+    // A thick can: the line, its overspray and a few runs.
+    g.shadowColor = a
+    g.shadowBlur = 12
+    g.fillStyle = a
+    g.fillText(d.text, 0, 0)
+    g.shadowBlur = 0
+    for (let i = 0; i < 9; i++) g.fillRect((rnd() - 0.5) * g.measureText(d.text).width, size * 0.2, 2.5, 14 + rnd() * 30)
+  } else {
+    if (d.look === 'bands') {
+      g.lineWidth = 14
+      g.strokeStyle = d.club === 'guerreros' ? '#0c1c4e' : '#120f0c'
+      g.strokeText(d.text, 0, 0)
+      g.fillStyle = d.club ? light : '#22303c'
+    } else g.fillStyle = d.club ? a : '#2b4f73'
+    g.fillText(d.text, 0, 0)
+  }
+  g.restore()
+}
+
+let made: MeshStandardMaterial | null = null
+export function muralMaterial(): MeshStandardMaterial {
+  if (made) return made
+  const c = document.createElement('canvas')
+  c.width = COLS * CELL_W
+  c.height = ROWS * CELL_H
+  const g = c.getContext('2d')
+  if (g) {
+    DESIGNS.forEach((d, k) => paint(g, d, k))
+    // Sun, damp and plaster coming off.
+    g.globalCompositeOperation = 'destination-out'
+    let s = 77
+    const rnd = (): number => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296)
+    for (let i = 0; i < 2600; i++) {
+      g.globalAlpha = 0.12 + rnd() * 0.4
+      const r = 1 + rnd() * rnd() * 11
+      g.beginPath()
+      g.ellipse(rnd() * c.width, rnd() * c.height, r, r * (0.4 + rnd()), rnd() * 3, 0, 7)
+      g.fill()
+    }
+  }
+  const map = new CanvasTexture(c)
+  map.colorSpace = SRGBColorSpace
+  map.anisotropy = 8
+  made = new MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+  made.defines = { ...made.defines, RELIEF_LEVEL: '' }
+  return made
+}
+
+/** Rows of [x, y, z, yaw, width, height, design, lift] → quads on the wall. */
+export function muralMesh(rows: readonly number[]): { position: Float32Array; normal: Float32Array; color: Float32Array; uv: Float32Array; lift: Float32Array; index: Uint32Array } {
+  const n = rows.length / 8
+  const out = { position: new Float32Array(n * 12), normal: new Float32Array(n * 12), color: new Float32Array(n * 12).fill(1), uv: new Float32Array(n * 8), lift: new Float32Array(n * 4), index: new Uint32Array(n * 6) }
+  for (let i = 0; i < n; i++) {
+    const [x, y, z, yaw, w, h, design, lift] = rows.slice(i * 8, i * 8 + 8) as [number, number, number, number, number, number, number, number]
+    const [nx, nz] = [Math.sin(yaw), Math.cos(yaw)]
+    const [u0, v0] = [(design % COLS) / COLS, 1 - (Math.floor(design / COLS) + 1) / ROWS]
+    ;[[-1, 0], [1, 0], [1, 1], [-1, 1]].forEach(([a = 0, b = 0], k) => {
+      const at = i * 4 + k
+      out.position.set([x + (nz * a * w) / 2, y + b * h, z - (nx * a * w) / 2], at * 3)
+      out.normal.set([nx, 0, nz], at * 3)
+      out.uv.set([u0 + ((a + 1) / 2) / COLS, v0 + b / ROWS], at * 2)
+      out.lift[at] = lift
+    })
+    out.index.set([0, 1, 2, 0, 2, 3].map((k) => i * 4 + k), i * 6)
+  }
+  return out
+}

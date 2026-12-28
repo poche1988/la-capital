@@ -179,7 +179,7 @@ export function Atmosphere() {
       scene.fog.color.copy(overcastTint(state.fogColor, overcast * 0.8, overcast * 0.25 + rain * 0.1))
       scene.fog.color.lerp(dayHaze,.58*(1-state.night)*(1-overcast))
       const park = 1 - 0.58 * Math.max(0, Math.min(1, (1050 - Math.hypot(playerRig.position.x + 2640, playerRig.position.z - 1100)) / 560))
-      scene.fog.density = fogDensity(fogFar, (1 - 0.3 * (1 - state.night) * (1 - overcast)) * state.haze * (park + (1 - park) * rain) * (1 + overcast * 0.35 + rain * 1.6))
+      scene.fog.density = fogDensity(fogFar, (1 - 0.3 * (1 - state.night) * (1 - overcast)) * state.haze * (park + (1 - park) * rain) * (1 + overcast * 0.35 + rain * 1.6)) / (1 + 0.7 * Math.min(1, playerRig.position.y / 70)) // the air is clearer from above
     }
     // The sky box (450 m) must travel with the camera: the city spans kilometres around the origin.
     sky.current?.position.copy(camera.position)

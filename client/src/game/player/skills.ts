@@ -6,7 +6,7 @@ import { create } from 'zustand'
  */
 export const SKILLS = ['stamina', 'lung', 'driving', 'bike'] as const
 export type Skill = (typeof SKILLS)[number]
-export const SKILL_NAMES: Readonly<Record<Skill, string>> = { stamina: 'Resistencia', lung: 'Pulmones', driving: 'Manejo de autos', bike: 'Manejo de motos' }
+export const SKILL_NAMES: Readonly<Record<Skill, string>> = { stamina: 'Resistencia', lung: 'Pulmones', driving: 'Manejo de autos', bike: 'Manejo de motos y bicis' }
 export const MOST = 1000
 /** Points per second of practice: stamina running (+5 % every 300 s; swimming counts double), lungs under water (+5 % a minute). */
 export const PRACTICE: Readonly<Record<Skill, number>> = { stamina: 50 / 300, lung: 50 / 60, driving: 0.4, bike: 0.55 }

@@ -26,9 +26,9 @@ describe('vehicle kinds', () => {
     expect([...seen].sort()).toEqual(TRAFFIC.map(([kind]) => kind).sort())
     expect(pickPaint(VEHICLES.gol, 0.999)).toBe(VEHICLES.gol.paints.at(-1))
   })
-  it('puts every kind except the player’s 4x4 and the patrol car in traffic', () => {
+  it('puts every kind except the player’s 4x4, the patrol car and the public bicycles in traffic', () => {
     const missing = Object.keys(VEHICLES).filter((kind) => !TRAFFIC.some(([k]) => k === kind))
-    expect(missing.sort()).toEqual(['baqueano', 'police'])
+    expect(missing.sort()).toEqual(['baqueano', 'police', 'publica'])
   })
   it('keeps the cars at their published size, wheels and door inside the body', () => {
     // Length, width and wheelbase in metres.

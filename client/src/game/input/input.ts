@@ -1,4 +1,5 @@
 import { gun } from '../combat/gun'
+import { changeStation } from '../audio/radio'
 import { useCast } from '../player/cast'
 import { useSkills } from '../player/skills'
 import { drive } from '../vehicle/vehicleStore'
@@ -11,6 +12,8 @@ export const input = {
   punchQueued: false,
   /** Dive while swimming: the left mouse button or the punch button of a phone, held (or F). */
   diveHeld: false,
+  /** Fists up, from the button of a phone (X or the right mouse button otherwise). */
+  guardHeld: false,
   /** Draw or put away the revolver, reload it, take the shirt off. */
   weaponQueued: false,
   reloadQueued: false,
@@ -80,7 +83,7 @@ export function readAxes(keys: ReadonlySet<string>, stick: MoveAxes = input.stic
 }
 
 export function isSprinting(keys: ReadonlySet<string>, stick: MoveAxes = input.stick): boolean {
-  return keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('Space') || Math.hypot(stick.x, stick.z) >= STICK_RUN
+  return keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(stick.x, stick.z) >= STICK_RUN
 }
 
 /** Maps a touch offset from the joystick centre (screen pixels, +y down) to clamped stick axes with a small dead zone. */
@@ -152,7 +155,11 @@ export function attachInput(canvas: HTMLElement): () => void {
     if (e.code === 'KeyF' && !e.repeat) input.punchQueued = true
     if (e.code === 'KeyV' && !e.repeat) toggleAerial()
     if (e.code === 'KeyQ' && !e.repeat) input.weaponQueued = true
-    if (e.code === 'KeyR' && !e.repeat) input.reloadQueued = true
+    if (e.code === 'KeyR' && !e.repeat) {
+      if (drive.driving) changeStation(1)
+      else input.reloadQueued = true
+    }
+    if (e.code === 'KeyT' && !e.repeat && drive.driving) changeStation(-1)
     if (e.code === 'Tab') {
       e.preventDefault()
       if (!e.repeat) useSkills.setState((s) => ({ open: !s.open }))
@@ -166,7 +173,7 @@ export function attachInput(canvas: HTMLElement): () => void {
   const onBlur = (): void => {
     input.keys.clear()
     input.stick.x = input.stick.z = 0
-    input.aimHeld = input.diveHeld = false
+    input.aimHeld = input.diveHeld = input.guardHeld = false
   }
   let dragged = false
   const onMouseDown = (e: MouseEvent): void => {

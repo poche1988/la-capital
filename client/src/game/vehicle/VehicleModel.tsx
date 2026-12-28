@@ -15,6 +15,7 @@ import { driveSeated } from './driving'
 import { doorHandle } from './boardPath'
 import type { CarParts, Ref } from './carParts'
 import { boarding, fleet, playerCar, type LiveVehicle } from './fleet'
+import type { BikeId } from './bikeSpecs'
 import type { CarId, MotoId, VehicleSpec } from './kinds'
 
 const SOOT = new MeshStandardMaterial({ color: '#17130f', roughness: 0.96, metalness: 0.1, side: DoubleSide })
@@ -310,7 +311,11 @@ function GangRiders({ live, seat, pillion }: { live: LiveVehicle; seat: VehicleS
 
 /** A motorbike: everything leans together, and the fork turns about its own raked axis. */
 function MotoModel({ spec, paint, parts, live }: { spec: VehicleSpec; paint: string; parts: CarParts; live: LiveVehicle | null }) {
-  const part = useMoto(spec.kind as MotoId)
+  const part = useMoto(spec.kind as MotoId | BikeId)
+  const crank = useRef<Group>(null)
+  useFrame(() => {
+    if (crank.current && live) crank.current.rotation.x = live.crank
+  })
   const m = spec.moto!
   const [front, , rear] = parts.spin
   const r = spec.wheelRadius
@@ -353,6 +358,13 @@ function MotoModel({ spec, paint, parts, live }: { spec: VehicleSpec; paint: str
         </group>
       </group>
       <group position={[0, r, spec.axleRear]}>{wheel(rear)}</group>
+      {part.Crank && (
+        <group ref={crank} position={[0, m.peg[1], m.peg[2]]}>
+          <mesh geometry={part.Crank} castShadow>
+            {trim}
+          </mesh>
+        </group>
+      )}
       {live && <Riders spec={spec} live={live} />}
     </group>
   )
