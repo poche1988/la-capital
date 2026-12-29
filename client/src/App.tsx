@@ -20,6 +20,8 @@ import { FpsProbe } from './game/stats/FpsProbe'
 import { generateNeighborhood } from './game/world/neighborhoodData'
 import { NpcCrowd } from './game/npc/NpcCrowd'
 import { Neighborhood } from './game/world/Neighborhood'
+import { Pause } from './game/Pause'
+import { GameMenu } from './ui/GameMenu'
 import { Hud } from './ui/Hud'
 import { SocialLife } from './game/social/SocialLife'
 import { DogPack } from './game/dogs/DogPack'
@@ -181,12 +183,14 @@ export function App() {
         {DEMO_MAP ? <DemoScene /> : index && spawn && <RosarioScene index={index} spawn={spawn} />}
         <Effects />
         <InputBinding />
+        <Pause />
         <Soundscape />
         <FpsProbe />
       </Canvas>}
       {ready && <Hud />}
       {ready && isTouchDevice && <TouchControls />}
       {!DEMO_MAP && index && <Minimap index={index} />}
+      {ready && <GameMenu />}
     </>
   )
 }

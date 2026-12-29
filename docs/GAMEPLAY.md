@@ -43,7 +43,7 @@ It waits by the café of the Laguito (`fly/`). E straps it on, running with W in
 
 ## Radio
 
-Inside a vehicle, R and T change between ten real stations of Rosario, live (`audio/stations.ts`, `audio/radio.ts`). The last stop of the dial is silence. The browser plays the station's own public stream; nothing is recorded, passed on or stored. If the addresses of a station stop answering, a new one is looked up in the open directory radio-browser.info. When there is no signal the HUD says so. Bicycles have no radio.
+Inside a vehicle, R and T change between ten real stations of Rosario, live (`audio/stations.ts`, `audio/radio.ts`). The last stop of the dial is silence. The browser plays the station's own public stream; nothing is recorded, passed on or stored. If the addresses of a station stop answering, a new one is looked up in the open directory radio-browser.info. The name shows for a few seconds when it changes, also when there is no signal; on phones 📻 moves to the next station, and the menu has both directions. Bicycles have no radio.
 
 **Phones and tablets** (`audio/unlock.ts`): Safari only allows sound from a finished touch and silences Web Audio with the ring switch, so sound starts on `touchend` or `click`, the page declares itself a media player, and the context is resumed after a call.
 
@@ -82,7 +82,7 @@ Running flat out uses stamina. Falls hurt from about four metres. Four skills go
 | 1 – 5, Q | choose what to hold |
 | R / T | in a vehicle, next and previous station |
 
-On touch screens the same actions use the existing buttons.
+On touch screens the same actions use the buttons on screen (see the README) and vehicles can be steered by tilting the phone.
 
 ## Limits
 

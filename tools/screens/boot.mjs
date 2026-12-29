@@ -30,9 +30,10 @@ try {
   await page.goto(url, { waitUntil: 'commit' })
   await follow('start')
   if (process.argv[3] !== 'only') {
-    const ultra = await page.locator('.hud select option[value=ultra]').count()
-    if (ultra) {
-      await page.locator('.hud select').first().selectOption('ultra')
+    if (await page.evaluate(() => 'gpu' in navigator)) {
+      await page.locator('.hud-menu').click()
+      await page.getByRole('tab', { name: 'Ajustes' }).click()
+      await page.getByRole('button', { name: 'Ultra', exact: true }).click()
       await follow('ultra')
     } else console.log('no WebGPU in this browser')
   }

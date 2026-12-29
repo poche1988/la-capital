@@ -20,6 +20,9 @@ let muted = (() => {
 })()
 
 const MASTER = 0.7
+/** The game stands still behind a menu, and so do its noises. */
+let hushed = false
+const level = (): number => (muted || hushed ? 0 : MASTER)
 
 export function audio(): { ctx: AudioContext; out: GainNode; noise: AudioBuffer } | null {
   return ctx && master && noise ? { ctx, out: master, noise } : null
@@ -37,7 +40,7 @@ export function unlockAudio(): void {
   if (!Ctor) return
   ctx = new Ctor()
   master = ctx.createGain()
-  master.gain.value = muted ? 0 : MASTER
+  master.gain.value = level()
   // A shot next to an engine and a siren adds up: hold the peaks instead of clipping.
   const limiter = ctx.createDynamicsCompressor()
   limiter.threshold.value = -9
@@ -70,7 +73,12 @@ export function setMuted(value: boolean): void {
   } catch {
     // Private mode: the choice just isn't remembered.
   }
-  if (ctx && master) master.gain.setTargetAtTime(value ? 0 : MASTER, ctx.currentTime, 0.05)
+  if (ctx && master) master.gain.setTargetAtTime(level(), ctx.currentTime, 0.05)
+}
+
+export function setHushed(value: boolean): void {
+  hushed = value
+  if (ctx && master) master.gain.setTargetAtTime(level(), ctx.currentTime, 0.05)
 }
 
 /** A short burst of filtered noise (whoosh, crunch, splat). */

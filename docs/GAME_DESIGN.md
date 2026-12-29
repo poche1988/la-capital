@@ -16,7 +16,7 @@ The two factions are *inspired by* Rosario's football rivalry (Newell's Old Boys
 
 ## Revolver and thugs (2026-12-27)
 - The player carries a six-shot revolver with unlimited spare rounds. Q draws it or puts it away; with the mouse captured, the right button aims over the shoulder (crosshair, slower steps, tighter view) and the left one fires; R reloads, and pulling the trigger on an empty cylinder does too. It goes away when getting into a car.
-- Touch: the gun button draws it and the punch button becomes FUEGO. A tap shoots the person in front (armed ones first). Holding it aims: the same thumb drags the sights, which lean slightly towards people, and letting go fires.
+- Touch: the button with what the player holds opens the choice; the revolver draws it and the punch button becomes FUEGO. A tap shoots the person in front (armed ones first). Holding it aims: the same thumb drags the sights, which lean slightly towards people, and letting go fires.
 - Body shots do 38–46 damage (one drops a pedestrian, two a thug or an officer) and a head shot drops anybody. Walls and cars stop bullets.
 - Firing near people earns one star; shooting somebody, and above all an officer, much more. Up to four bystanders within 28 m run.
 - About 1 in 40 pedestrians is a thug (bald, tattooed arms, black vest) with a gun. They leave you alone until you hit them, fire within 28 m or keep the sights on them for 0.8 s. Then they close to about 13 m and shoot about once a second, worse from afar and at a moving target. They have 60 health and calm down if you drive away.

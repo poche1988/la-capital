@@ -71,7 +71,7 @@ export function HeroSelect() {
         <button type="button" className="cast-shirt" aria-pressed={bare} onClick={toggleShirt}>
           {bare ? '👕 Ponerse la camiseta' : '💪 En cuero'}
         </button>
-        <span>{isTouchDevice ? 'También la cambiás con el botón 👕 mientras jugás' : 'También la cambiás con la tecla C mientras jugás'}</span>
+        <span>{isTouchDevice ? 'También la cambiás en ☰, mientras jugás' : 'También la cambiás con la tecla C mientras jugás'}</span>
         {chosen && (
           <button type="button" className="cast-shirt" onClick={() => setOpen(false)}>
             Volver

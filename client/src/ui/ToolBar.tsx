@@ -12,8 +12,23 @@ const ICONS: Readonly<Record<Exclude<Tool, 'spray1' | 'spray2'>, ReactNode>> = {
   knife: <path d="M3 5c9 0 15 4 18 11l-3 3C12 17 6 13 3 5zm16.5 15.5 3-3 6 7.5-3 3z" />,
 }
 
-/** What the player holds: tap one, press its number, or go round them with Q. */
-export function ToolBar() {
+export function ToolIcon({ tool }: { tool: Tool }) {
+  const club = useCast((s) => coloursOf(s.id, false)!)
+  return (
+    <svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+      {isSpray(tool) ? (
+        <>
+          <path d="M13 3h6v4h-6z" />
+          <path d="M10 8h12v3H10z" opacity="0.7" />
+          <rect x="9" y="11" width="14" height="18" rx="2" fill={paintOf(tool, club)[1]} stroke="currentColor" strokeWidth="1.5" />
+        </>
+      ) : ICONS[tool]}
+    </svg>
+  )
+}
+
+/** What the player holds: tap one, press its number, or go round them with Q. Phones open it from one button. */
+export function ToolBar({ onPick }: { onPick?: () => void }) {
   const held = useTools((s) => s.held)
   const club = useCast((s) => coloursOf(s.id, false)!)
   const driving = useVehicleHud((s) => s.driving)
@@ -26,20 +41,12 @@ export function ToolBar() {
         <button key={tool} type="button" className="tool" aria-pressed={held === tool} aria-label={toolName(tool, club)} title={`${toolName(tool, club)} (${i + 1})`} onClick={(e) => {
           input.toolQueued = tool
           e.currentTarget.blur()
+          onPick?.()
         }}>
-          <svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
-            {isSpray(tool) ? (
-              <>
-                <path d="M13 3h6v4h-6z" />
-                <path d="M10 8h12v3H10z" opacity="0.7" />
-                <rect x="9" y="11" width="14" height="18" rx="2" fill={paintOf(tool, club)[1]} stroke="currentColor" strokeWidth="1.5" />
-              </>
-            ) : ICONS[tool]}
-          </svg>
+          <ToolIcon tool={tool} />
           {!isTouchDevice && <small>{i + 1}</small>}
         </button>
       ))}
-      <span className="tool-name" aria-live="polite">{toolName(held, club)}</span>
     </div>
   )
 }

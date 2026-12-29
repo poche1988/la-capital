@@ -31,19 +31,21 @@ Open [localhost:5180](http://localhost:5180/). Vite uses this port exclusively. 
 - **Motorbikes**: E takes one, parked or with somebody on it. Hit something hard and you fly off; E stands the bike up again. Watch out for the motochorros, armed pairs in caps who shoot and run.
 - **Aerial camera**: V while driving switches to a view from above and back.
 - **Drifts**: Space (or «Freno» on phones) is the handbrake. Hard turns slide, tyres smoke and leave black marks on dry asphalt; on a wet street the car brakes longer, slides more and throws spray.
-- **Real time and weather of Rosario**: the sun, the night, clouds, rain, wet streets, lightning and thunder follow the real city live (Open-Meteo). The badge under the health bar shows the time, temperature and sky.
-- **Calidad › Ultra (WebGPU)** appears in browsers with WebGPU (desktop Chrome and Edge, Safari 26). It adds global illumination, reflections on the river and on wet streets, temporal anti-aliasing and clouds. It needs a strong graphics card. Picking it reloads the page, and if WebGPU fails the game falls back to High.
-- Sound is generated in the browser: engine, tyres, punches and the city. The 🔊 button in the panel mutes or unmutes it, and the choice is remembered.
+- **Real time and weather of Rosario**: the sun, the night, clouds, rain, wet streets, lightning and thunder follow the real city live (Open-Meteo). The menu shows the time, temperature and sky.
+- **Menú › Ajustes › Ultra** uses WebGPU (desktop Chrome and Edge, Safari 26). It adds global illumination, reflections on the river and on wet streets, temporal anti-aliasing and clouds. It needs a strong graphics card. Picking it reloads the page, and if WebGPU fails the game falls back to High.
+- Sound is generated in the browser: engine, tyres, punches and the city. **Menú › Ajustes** mutes or unmutes it, and the choice is remembered.
+- **Menu**: ☰, Esc, P or Tab. It pauses the game and holds the player (change player, shirt, health, skills, records), the settings (quality, sound, radio, fullscreen, FPS) and a manual written for the device in use.
 
 ### Phones and tablets
 
 Touch screens get on-screen controls automatically (add `?touch=1` to force them on a desktop):
 
 - **Joystick** (left thumb, wherever it lands): walk; push to the edge to run. In the car it accelerates, brakes, reverses and steers.
+- **📱 Tilt steering**: at the wheel, lean the phone like a steering wheel; the right thumb accelerates and the left one brakes and reverses. The game offers it the first time you drive. The 📱 / 🕹 button switches, and **Menú › Ajustes** has the sensitivity and centres it. iPhones ask for permission.
 - **Swipe the scene** to look around and **pinch** to zoom.
-- **👊** punches and **⤒** jumps. The gun button above draws the revolver and turns 👊 into **FUEGO**: tap to shoot whoever is in front, hold to aim (drag to move the sights) and let go to fire. **💪 / 👕** takes the shirt off or puts it on. **Subir / Bajar** appears next to the car, and **Cámara** switches to the aerial view while driving.
-- **Mapa**, **Hora** and **⛶** (fullscreen in landscape, where the browser allows it) sit beside the minimap.
-- Phones start on the low quality preset; the choice in **Calidad** is remembered.
+- **👊** punches, **⤒** jumps and **🛡** guards. The button with what you hold opens the choice of hands, revolver, knife and spray cans. The revolver turns 👊 into **FUEGO**: tap to shoot whoever is in front, hold to aim (drag to move the sights) and let go to fire. **Subir / Bajar** appears next to a vehicle, **Cámara** switches to the aerial view and **📻** changes the station.
+- Tap the minimap for the full map. Everything else is in **☰**, fullscreen included where the browser allows it.
+- Phones start on the low quality preset; the choice in the menu is remembered.
 
 ## World data
 

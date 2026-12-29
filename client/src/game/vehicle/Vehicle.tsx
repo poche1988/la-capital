@@ -2,7 +2,7 @@ import { dent } from './damage'
 import { useFrame } from '@react-three/fiber'
 import { CuboidCollider, RigidBody, useRapier, type RapierCollider, type RapierRigidBody } from '@react-three/rapier'
 import { memo, useEffect, useMemo, useRef } from 'react'
-import { input, readAxes, STICK_RUN } from '../input/input'
+import { driveAxes, input, STICK_RUN } from '../input/input'
 import { createPlayerController } from '../player/characterController'
 import { playerRig } from '../player/rig'
 import { weather } from '../weather/weather'
@@ -389,7 +389,7 @@ export const Vehicle = memo(function Vehicle({ entry, patrol }: { entry: FleetEn
       const grip = (1 - 0.4 * weather.wet) * rubber.grip * (driving ? driverGrip(!!spec.moto) : 1) * (flood.draft > 0.1 ? 0.7 : 1)
       let controls: { throttle: number; steer: number; handbrake?: boolean; grip: number } = { throttle: 0, steer: 0, grip }
       if (driving) {
-        const axes = readAxes(input.keys)
+        const axes = driveAxes(input.keys)
         controls = { throttle: axes.z, steer: -axes.x, handbrake: input.keys.has('Space'), grip }
         if (spec.bike) {
           // The legs are the engine: an easy pace, or all they have while there is breath left.

@@ -41,7 +41,7 @@ References: [Three.js animation blending](https://threejs.org/manual/pages/anima
 [stride warping](https://dev.epicgames.com/documentation/unreal-engine/pose-warping-in-unreal-engine).
 
 ## Playable characters (2026-12-27)
-Players pick a character on the start screen (`ui/HeroSelect.tsx`) while the city loads behind it. The list is `HEROES` in `client/src/game/player/cast.ts`; the choice is remembered, a reload in the same tab (switching to Ultra) skips the screen, and `?jugador=logo` links straight to one (the scripts in tools/screens use it). C, or 💪/👕 on touch, takes the shirt off: it swaps the `Shirt` mesh for the `Torso` mesh, also at the wheel.
+Players pick a character on the start screen (`ui/HeroSelect.tsx`) while the city loads behind it. The list is `HEROES` in `client/src/game/player/cast.ts`; the choice is remembered, a reload in the same tab (switching to Ultra) skips the screen, and `?jugador=logo` links straight to one (the scripts in tools/screens use it). C, or the button in the menu, takes the shirt off: it swaps the `Shirt` mesh for the `Torso` mesh, also at the wheel.
 
 ### Adding a character
 1. Once: download the CC0 [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) to `tools/worldgen/cache/people/sys`, and the targets, base mesh and game-engine rig of MPFB 2 to `cache/people/mpfb`. `cache/park/ual.glb` is the Quaternius library. None of it is versioned.

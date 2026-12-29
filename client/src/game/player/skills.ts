@@ -47,7 +47,7 @@ const start = ((): Saved => {
 })()
 
 /** Whole points for the HUD; the fractions are in `exact`. */
-export const useSkills = create<Saved & { open: boolean }>(() => ({ ...start, open: false }))
+export const useSkills = create<Saved>(() => start)
 const exact: Record<Skill, number> = { ...start.skills }
 
 function save(): void {

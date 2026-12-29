@@ -389,7 +389,7 @@ try {
     await film('aerial', {}, 'driving')
     await page.keyboard.down('KeyW')
     await wait(900)
-    if (touch) await page.locator('.touch-camera').dispatchEvent('pointerdown')
+    if (touch) await page.getByRole('button', { name: /cámara aérea/ }).dispatchEvent('pointerdown')
     else await page.keyboard.press('KeyV')
     await wait(500)
     await shot('aerial-rising')
@@ -397,7 +397,7 @@ try {
     await shot('aerial')
     const height = await lc(() => window.__lc.camera.position.y - window.__lc.playerRig.position.y)
     await page.keyboard.up('KeyW')
-    if (touch) await page.locator('.touch-camera').dispatchEvent('pointerdown')
+    if (touch) await page.getByRole('button', { name: /cámara aérea/ }).dispatchEvent('pointerdown')
     else await page.keyboard.press('KeyV')
     await wait(1800)
     await shot('aerial-back')
@@ -701,7 +701,8 @@ try {
   await run('touchui', async () => {
     if (!touch) return
     await shot('touch')
-    await page.locator('.touch-gun').dispatchEvent('pointerdown')
+    await page.locator('.touch-tool').click()
+    await page.locator('.tool').nth(1).click()
     await wait(500)
     const b = await page.locator('.touch-fire').boundingBox()
     const at = { x: b.x + b.width / 2, y: b.y + b.height / 2 }

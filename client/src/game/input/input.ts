@@ -3,7 +3,7 @@ import { gun } from '../combat/gun'
 import { isSpray, TOOLS, tools, type Tool } from '../combat/tools'
 import { changeStation } from '../audio/radio'
 import { useCast } from '../player/cast'
-import { useSkills } from '../player/skills'
+import { openMenu, paused } from '../menu'
 import { drive } from '../vehicle/vehicleStore'
 
 /** Mutable input/camera state read every frame. Deliberately outside React state to avoid re-renders. */
@@ -28,6 +28,8 @@ export const input = {
   aimAssist: false,
   /** Analog movement from the on-screen joystick; x +1 = right, z +1 = forward. */
   stick: { x: 0, z: 0 },
+  /** The phone held like a steering wheel (tilt.ts), +1 = right. Only vehicles read it. */
+  wheel: 0,
 }
 
 export { isTouchDevice }
@@ -81,6 +83,12 @@ export function readAxes(keys: ReadonlySet<string>, stick: MoveAxes = input.stic
   const x = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + stick.x
   const z = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) + stick.z
   return { x: clamp(x, -1, 1), z: clamp(z, -1, 1) }
+}
+
+/** What the player asks of a vehicle: the same, plus the tilt of the phone. */
+export function driveAxes(keys: ReadonlySet<string>): MoveAxes {
+  const { x, z } = readAxes(keys)
+  return { x: clamp(x + input.wheel, -1, 1), z }
 }
 
 export function isSprinting(keys: ReadonlySet<string>, stick: MoveAxes = input.stick): boolean {
@@ -147,9 +155,8 @@ function isTextTarget(target: EventTarget | null): boolean {
 export function attachInput(canvas: HTMLElement): () => void {
   const onKeyDown = (e: KeyboardEvent): void => {
     if (isTextTarget(e.target)) return
-    // The character selector is open: its buttons use the keyboard.
-    const cast = useCast.getState()
-    if (!cast.chosen || cast.open) return
+    // The menu or the character selector is open: their buttons use the keyboard.
+    if (!useCast.getState().chosen || paused()) return
     if (GAME_KEYS.has(e.code)) e.preventDefault()
     if (e.code === 'Space' && !e.repeat) input.jumpQueued = true
     if (e.code === 'KeyE' && !e.repeat) input.interactQueued = true
@@ -164,7 +171,7 @@ export function attachInput(canvas: HTMLElement): () => void {
     if (e.code === 'KeyT' && !e.repeat && drive.driving) changeStation(-1)
     if (e.code === 'Tab') {
       e.preventDefault()
-      if (!e.repeat) useSkills.setState((s) => ({ open: !s.open }))
+      if (!e.repeat) openMenu('player')
     }
     if (e.code === 'KeyC' && !e.repeat) useCast.getState().toggleShirt()
     input.keys.add(e.code)

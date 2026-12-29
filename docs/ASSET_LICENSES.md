@@ -61,7 +61,7 @@ The recordings in `client/public/audio` (see [AUDIO.md](AUDIO.md)) come from:
 
 The car radio plays the public live streams of real stations straight from their servers and shows their names to identify them. Nothing is stored or rebroadcast. The stations keep their rights: a commercial release needs their permission. [radio-browser.info](https://www.radio-browser.info/) is only asked for an address when a station's own ones fail.
 
-Live weather comes from [Open-Meteo](https://open-meteo.com/) (free, no key; data under CC-BY 4.0). The HUD weather badge credits it with a link. Only Rosario's fixed coordinates are sent.
+Live weather comes from [Open-Meteo](https://open-meteo.com/) (free, no key; data under CC-BY 4.0). The menu shows the weather and credits it with a link. Only Rosario's fixed coordinates are sent.
 
 ## Neighbourhoods and bicycles
 
