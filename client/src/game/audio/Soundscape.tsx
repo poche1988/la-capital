@@ -8,9 +8,10 @@ import { fleet, playerCar, type LiveVehicle } from '../vehicle/fleet'
 import { playerRig } from '../player/rig'
 import { audio, sfx, unlockAudio } from './sfx'
 import { fly } from '../fly/fly'
-import { bankReady, doppler, ears, loop, placed, type Loop } from './bank'
+import { bankReady, doppler, ears, followVoices, loop, placed, type Loop } from './bank'
 import { blend, firing, LAYERS, tone, type EngineKind } from './engine'
-import { radioFor, readyRadio } from './radio'
+import { ducked, mixing, room, stepDesk } from './mix'
+import { radioFor, radioUnder, readyRadio } from './radio'
 import { stepPlayerVoice } from './playerVoice'
 import { stepStreetVoices, surroundings } from './streetVoices'
 import { GESTURES } from './unlock'
@@ -28,7 +29,8 @@ interface Air {
 function startAir(): Air | null {
   const a = audio()
   if (!a) return null
-  const { ctx, out, noise } = a
+  const { ctx, noise } = a
+  const out = mixing()?.bed ?? a.out
   const band = (type: BiquadFilterType, hz: number, q = 0.7): BiquadFilterNode => {
     const f = ctx.createBiquadFilter()
     f.type = type
@@ -63,8 +65,8 @@ function startAir(): Air | null {
 /** All the recordings of a kind of engine, silent but the ones the revs ask for. */
 class Engine {
   private readonly layers: Readonly<Record<EngineKind, readonly (Loop | null)[]>> = {
-    car: LAYERS.car.map((n) => loop(n)),
-    moto: LAYERS.moto.map((n) => loop(n)),
+    car: LAYERS.car.map((n) => loop(n, 0.06, 'bed')),
+    moto: LAYERS.moto.map((n) => loop(n, 0.06, 'bed')),
   }
   run(kind: EngineKind | null, volume = 0, revs = 0, load = 0, pan = 0, pitch = 1): void {
     const { gain, cutoff } = tone(revs, load)
@@ -100,10 +102,10 @@ const startRecorded = (): Recorded => ({
   gravel: loop('gravel'),
   scrape: loop('scrape', 0.04),
   siren: loop('siren', 0.12),
-  market: loop('market', 0.8),
-  crowd: loop('crowd', 0.8),
-  party: loop('party', 0.8),
-  people: loop('people', 0.8),
+  market: loop('market', 0.8, 'bed'),
+  crowd: loop('crowd', 0.8, 'bed'),
+  party: loop('party', 0.8, 'bed'),
+  people: loop('people', 0.8, 'bed'),
 })
 
 const near: { v: LiveVehicle; d: number }[] = []
@@ -155,6 +157,10 @@ export function Soundscape() {
       l.windGain.gain.setTargetAtTime(Math.min(0.12, gust * 0.1) * (0.7 + 0.3 * Math.sin(t * 0.5)), t, 0.6)
     }
 
+    room.inside = drive.driving && !!mine && !mine.spec.moto && !mine.spec.bike
+    stepDesk(dt)
+    followVoices(dt)
+    radioUnder(ducked.now)
     stepStreetVoices(dt)
     stepPlayerVoice(dt)
     if (!bankReady()) return
@@ -217,6 +223,9 @@ export function Soundscape() {
       r.siren?.set(p.gain * 0.4, pitch, 9000 * (1 - p.far) + 900, p.pan)
     } else r.siren?.set(0)
     const quiet = drive.driving ? 0.45 : 1
+    // What people have to talk over.
+    const loud = (motor || fly.on ? 0.3 + 0.5 * (mine?.car.load ?? 0.6) : 0) + weather.rain * 0.45 + surroundings.busy * 0.25 + surroundings.stadium * 0.5 + (chosen[0] ? 0.35 * placed(chosen[0].v, 26).gain : 0) + (siren ? 0.5 * placed(siren, 70).gain : 0)
+    room.noise += (Math.min(1, loud) - room.noise) * Math.min(1, dt * 1.5)
     r.market?.set(surroundings.busy * 0.2 * quiet)
     r.crowd?.set(surroundings.stadium * 0.26 * quiet)
     r.party?.set(surroundings.party * 0.2 * quiet, 1, 2600)

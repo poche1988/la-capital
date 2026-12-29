@@ -8,6 +8,7 @@ import { playerRig } from '../player/rig'
 import { nightUniform } from '../timeOfDay'
 import { fleet } from '../vehicle/fleet'
 import { drive } from '../vehicle/vehicleStore'
+import { chatting, inTalk, stepChats } from './chats'
 import { sfx } from './sfx'
 import { shout } from './voices'
 
@@ -45,6 +46,9 @@ function onStreet(x: number, z: number): boolean {
 
 /** The people in the street: they chat as one goes by, say hello, sell things and jump out of the way of cars. */
 export function stepStreetVoices(dt: number): void {
+  // Fights, guns and cars in the way end any conversation.
+  const quiet = !fly.on && playerRig.position.y < 12 && !gun.drawn && !combat.foe && !combat.actors.some((a) => a.armed) && Math.abs(drive.car.speed) * (drive.driving ? 1 : 0) < 9
+  stepChats(dt, quiet ? combat.nearby.filter((p) => !combat.removed.has(p.id)) : [], rough, quiet)
   clock.t += dt
   clock.seller -= dt
   if (clock.t < EVERY) return
@@ -83,6 +87,6 @@ export function stepStreetVoices(dt: number): void {
     clock.seller = 25 + Math.random() * 40
     shout('seller', who, voiceOf(who.id), { female: who.female, rough: false, v: 0.9, reach: 32 })
   } else if (who.club && !who.barra && d < 12 && Math.random() < 0.3) shout(who.club === 'fiebre' ? 'red' : 'blue', who, voiceOf(who.id), { female: who.female, rough: true })
-  else if (d < 3.5 && Math.random() < 0.3) shout('hello', who, voiceOf(who.id), { female: who.female, rough: rough(who), v: 0.7 })
-  else if (d < 13) shout('talk', who, voiceOf(who.id), { female: who.female, rough: rough(who), v: 0.6, reach: 11 })
+  else if (d < 3.5 && !inTalk(who.id) && Math.random() < 0.3) shout('hello', who, voiceOf(who.id), { female: who.female, rough: rough(who), v: 0.7 })
+  else if (d < 13 && !chatting()) shout('talk', who, voiceOf(who.id), { female: who.female, rough: rough(who), v: 0.6, reach: 11 })
 }

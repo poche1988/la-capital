@@ -110,6 +110,11 @@ export function changeStation(by: number): void {
   tune()
 }
 
+/** Turned down while somebody talks to the player: 1 is as loud as usual. */
+export function radioUnder(k: number): void {
+  if (el && useRadio.getState().signal === 'live' && Math.abs(el.volume - LOUD * k) > 0.01) el.volume = LOUD * k
+}
+
 let quiet = false
 /** Once per frame: acts only when somebody gets in or out, or the sound is switched on or off. */
 export function radioFor(aboard: boolean): void {

@@ -1,6 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { doppler, FX, LOOPS, pickTake, placed, VOICES } from './bank'
+import { CHATS, doppler, FX, LOOPS, pickTake, placed, VOICES } from './bank'
 import { shout } from './voices'
 
 const e = { x: 0, z: 0, yaw: 0, vx: 0, vz: 0 }
@@ -26,7 +26,8 @@ describe('the recordings', () => {
     const files = new Set(readdirSync('public/audio/voz'))
     let lines = 0
     for (const [group, list] of Object.entries(VOICES)) for (let i = 0; i < list.length; i++, lines++) expect(files.has(`${group}${i}.mp3`), `${group}${i}`).toBe(true)
-    expect(files.size).toBe(lines)
+    CHATS.forEach((_, i) => expect(files.has(`chat${i}.mp3`), `chat${i}`).toBe(true))
+    expect(files.size).toBe(lines + CHATS.length)
     expect(existsSync('public/audio/fx.mp3') && existsSync('public/audio/loops.mp3')).toBe(true)
   })
   it('does not repeat a take twice in a row', () => {

@@ -33,6 +33,8 @@ export interface NearbyPed {
   club: Club | null
   /** Looks like trouble and carries a gun (player/cast: 'thug'). */
   thug?: boolean
+  /** The group they are standing with, when it is one that talks. */
+  company?: string
   /** One of the lads of the club on the corner. */
   barra?: boolean
 }

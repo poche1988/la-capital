@@ -1,4 +1,5 @@
 import bank from './bank.json'
+import { makeRoom, mixing, openDesk, room, through } from './mix'
 
 /**
  * Recorded sounds (docs/AUDIO.md): two sprites, one of single sounds and one of loops, and a file per voice. They are
@@ -11,6 +12,12 @@ type Clip = readonly [start: number, seconds: number]
 export const FX = bank.fx as unknown as Readonly<Record<FxName, readonly Clip[]>>
 export const LOOPS = bank.loops as unknown as Readonly<Record<LoopName, readonly [start: number, seconds: number, rate?: number]>>
 export const VOICES = bank.voices as Readonly<Record<string, readonly number[]>>
+/** Conversations, a file each: who takes part, and the turns, [who, start in the file, seconds, silence before it]. */
+export interface Chat {
+  readonly v: string
+  readonly t: readonly (readonly [who: number, start: number, seconds: number, gap: number])[]
+}
+export const CHATS = bank.chats as unknown as readonly Chat[]
 
 export interface Spot {
   readonly x: number
@@ -38,7 +45,6 @@ export const doppler = (at: Spot, vx: number, vz: number, e = ears): number => {
 }
 
 let context: AudioContext | null = null
-let out: AudioNode | null = null
 let fx: AudioBuffer | null = null
 let loops: AudioBuffer | null = null
 const base = import.meta.env?.BASE_URL ?? '/'
@@ -57,7 +63,7 @@ async function fetchSound(path: string): Promise<AudioBuffer | null> {
 export function loadBank(ctx: AudioContext, to: AudioNode): void {
   if (context) return
   context = ctx
-  out = to
+  openDesk(ctx, to)
   void fetchSound('fx.mp3').then((b) => (fx = b))
   void fetchSound('loops.mp3').then((b) => (loops = b))
 }
@@ -90,7 +96,90 @@ export function pickTake(name: string, count: number, roll = Math.random()): num
   return n
 }
 
-function emit(buffer: AudioBuffer, start: number, seconds: number, { at = null, v = 1, rate = 1, reach = 24, delay = 0 }: Play): boolean {
+interface Heard {
+  readonly at: Spot
+  readonly v: number
+  readonly reach: number
+  readonly src: AudioBufferSourceNode
+  readonly dry: GainNode
+  readonly air: BiquadFilterNode
+  readonly pan: StereoPannerNode | null
+  readonly street: GainNode
+  readonly open: GainNode
+  clear: boolean
+}
+/** The voices sounding now: they move with whoever says them. */
+const heard: Heard[] = []
+let glance = 0
+/** Once per frame. `at` is the very person, so their place is always up to date. */
+export function followVoices(dt: number): void {
+  if (!context || !heard.length) return
+  glance += dt
+  const look = glance > 0.2
+  if (look) glance = 0
+  for (const h of heard) {
+    if (look) h.clear = room.clear(h.at.x, h.at.z)
+    tuneVoice(h, 0.06)
+  }
+}
+function tuneVoice(h: Heard, glide: number): number {
+  const p = placed(h.at, h.reach)
+  const w = through(h.v * p.gain, p.far, h.clear)
+  const t = context!.currentTime
+  const go = (a: AudioParam, value: number): void => void (glide ? a.setTargetAtTime(value, t, glide) : (a.value = value))
+  go(h.dry.gain, w.dry)
+  go(h.air.frequency, w.cutoff)
+  if (h.pan) go(h.pan.pan, p.pan)
+  go(h.street.gain, w.street)
+  go(h.open.gain, w.open)
+  return w.dry
+}
+
+/** Somebody at `at` says a piece of a recording. Returns how to cut them short, or null if it cannot be heard. */
+export function voiceFrom(buffer: AudioBuffer, start: number, seconds: number, at: Spot, { v = 1, rate = 1, reach = 20, delay = 0 }: Play = {}): (() => void) | null {
+  const desk = mixing()
+  if (!context || !desk || sounding >= MOST) return null
+  const src = context.createBufferSource()
+  src.buffer = buffer
+  src.playbackRate.value = rate
+  const air = context.createBiquadFilter()
+  air.type = 'lowpass'
+  air.Q.value = 0.4
+  const [dry, street, open] = [context.createGain(), context.createGain(), context.createGain()]
+  const pan = context.createStereoPanner ? context.createStereoPanner() : null
+  src.connect(air)
+  air.connect(dry)
+  if (pan) dry.connect(pan).connect(desk.voice)
+  else dry.connect(desk.voice)
+  air.connect(street).connect(desk.street)
+  air.connect(open).connect(desk.open)
+  const h: Heard = { at, v, reach, src, dry, air, pan, street, open, clear: room.clear(at.x, at.z) }
+  const loud = tuneVoice(h, 0)
+  heard.push(h)
+  sounding++
+  const begin = context.currentTime + delay
+  makeRoom(loud, begin, seconds / rate)
+  src.onended = () => {
+    sounding--
+    heard.splice(heard.indexOf(h), 1)
+    for (const n of [dry, street, open, pan]) n?.disconnect()
+  }
+  src.start(begin, start, seconds)
+  return () => {
+    const t = context!.currentTime
+    // Swallowing the word, not switched off.
+    heard.splice(heard.indexOf(h) >>> 0, 1)
+    for (const g of [dry, street, open]) g.gain.setTargetAtTime(0, t, 0.03)
+    src.stop(Math.max(t, begin) + 0.2)
+  }
+}
+
+/** A conversation's recording, fetched when somebody is about to have it. */
+export const fetchChat = (n: number): Promise<AudioBuffer | null> => fetchSound(`voz/chat${n}.mp3`)
+export const audioClock = (): number => context?.currentTime ?? 0
+
+function emit(buffer: AudioBuffer, start: number, seconds: number, { at = null, v = 1, rate = 1, reach = 24, delay = 0 }: Play, bus: 'voice' | 'fx' = 'fx'): boolean {
+  const out = mixing()?.[bus]
   if (!context || !out) return false
   const p = placed(at, reach)
   const gain = v * p.gain
@@ -115,10 +204,18 @@ function emit(buffer: AudioBuffer, start: number, seconds: number, { at = null, 
   }
   const end = node
   end.connect(out)
+  // Shots, barks and horns ring in the same street as the voices.
+  let ring: GainNode | null = null
+  if (at && room.walls > 0.1) {
+    ring = context.createGain()
+    ring.gain.value = 0.22 * room.walls * Math.min(1, 0.5 + p.far * 2)
+    end.connect(ring).connect(mixing()!.street)
+  }
   sounding++
   src.onended = () => {
     sounding--
     end.disconnect()
+    ring?.disconnect()
   }
   src.start(context.currentTime + delay, start, seconds)
   return true
@@ -142,7 +239,8 @@ export interface Loop {
 }
 
 /** An endless sound, silent until told otherwise; null until the recordings are here. */
-export function loop(name: LoopName, glide = 0.06): Loop | null {
+export function loop(name: LoopName, glide = 0.06, bus: 'bed' | 'fx' = 'fx'): Loop | null {
+  const out = mixing()?.[bus]
   if (!context || !out || !loops) return null
   const ctx = context
   const [start, seconds] = LOOPS[name]
@@ -184,7 +282,14 @@ export function speak(group: string, options: Play = {}): number {
   if (options.at && placed(options.at, options.reach ?? 20).gain * (options.v ?? 1) < 0.02) return 0
   const n = options.take ?? pickTake(group, lines.length)
   const key = `${group}${n}`
-  const say = (b: AudioBuffer): void => void emit(b, 0, b.duration, { reach: 20, ...options })
+  const say = (b: AudioBuffer): void => {
+    if (options.at) {
+      voiceFrom(b, 0, b.duration, options.at, options)
+      return
+    }
+    // The player, close by: a touch of the street around them.
+    if (emit(b, 0, b.duration, options, 'voice')) makeRoom((options.v ?? 1) * 0.8, audioClock(), b.duration)
+  }
   const known = voices.get(key)
   if (known instanceof Promise) return 0
   if (known) {

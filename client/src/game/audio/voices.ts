@@ -12,8 +12,10 @@ export type Words = (typeof WORDS)[number]
 export function linesFor(words: Words, who: number, female: boolean, rough: boolean): string | null {
   // Small talk on the street is not what the readers of the corpus say.
   const w = words === 'talk' && rough ? 'chat' : words
+  // Three men, the third only in what has been acted (tools/assets/audio/acted.py).
   const man = Math.abs(who) % 2 ? 'Q' : 'P'
-  const street = female ? ['C', man] : [man]
+  const men = Math.abs(who) % 3 === 0 ? ['R', man] : [man]
+  const street = female ? ['C', ...men] : men
   const polite = female ? ['F', 'M'] : ['M']
   return (rough ? [...street, ...polite] : [...polite, ...street]).map((v) => w + v).find((g) => VOICES[g]) ?? null
 }
@@ -39,8 +41,8 @@ export function shout(words: Words, at: Spot | null, who: number, options: Play 
   const lines = group ? VOICES[group] : undefined
   if (!group || !lines) return false
   // A pitch of their own, always the same.
-  const own = 0.95 + 0.1 * ((Math.abs(who) * 0.618) % 1)
-  const seconds = speak(group, { ...options, at, rate: own, take: options.take ?? pickTake(group, lines.length) })
+  const own = 0.96 + 0.08 * ((Math.abs(who) * 0.618) % 1)
+  const seconds = speak(group, { ...options, at: at && { x: at.x, z: at.z }, rate: own, take: options.take ?? pickTake(group, lines.length) })
   if (!seconds) return false
   until.push(t + seconds)
   until.sort((a, b) => a - b)

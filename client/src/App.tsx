@@ -41,6 +41,7 @@ import { TouchControls } from './ui/TouchControls'
 import { StreetFights } from './game/combat/StreetFights'
 import { Blood } from './game/combat/Blood'
 import { useRadio } from './game/audio/radio'
+import { Acoustics } from './game/audio/Acoustics'
 import { Soundscape } from './game/audio/Soundscape'
 import { findClearSpot, findRoadNear, findStreetSpawn, type RoadSpot } from './game/realWorld/chunkStore'
 import { VehicleFleet } from './game/vehicle/VehicleFleet'
@@ -127,6 +128,7 @@ function RosarioScene({ index, spawn }: { index: WorldIndex; spawn: [number, num
         <DogPack chunks={chunks} />
         <RealCrowd chunks={chunks} stadiums={index.stadiums} seed={WORLD_SEED} />
         <SocialLife chunks={chunks} />
+        <Acoustics />
       </Physics>
       <Blood />
       <Gunfire />

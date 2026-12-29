@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { BoxGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Matrix4, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, SRGBColorSpace, SphereGeometry, Vector3, type BufferGeometry, Mesh } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { falloff, sfx } from '../audio/sfx'
+import { inTalk, talking } from '../audio/chats'
 import { shout } from '../audio/voices'
 import { speak } from '../audio/bank'
 import { combat, inFront } from '../combat/combat'
@@ -456,7 +457,8 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
         let clip = 'Idle_Talking_Loop'
         let rate = 0.9 + ((i * 7) % 5) * 0.05
         let y = GROUND
-        const listening = Math.floor(s.time / 5) % s.people.length !== i
+        // Whoever is heard is who moves; with nobody heard they take turns.
+        const listening = s.people.some((q) => inTalk(q.id)) ? !talking(p.id) : Math.floor(s.time / 5) % s.people.length !== i
         if (match) {
           const q = match.players[i]!
           p.x = g.x + q.x * sin + q.z * cos
@@ -548,7 +550,7 @@ export function SocialLife({ chunks }: { chunks: readonly ChunkData[] }) {
       for (const p of s.people) {
         if (!p.human || away(p)) continue
         if (Math.hypot(p.x - me.x, p.z - me.z) > 50) continue
-        combat.nearby.push({ id: p.id, x: p.x, z: p.z, heading: p.yaw, phase: 0, scale: SIZE, shirt: p.shirt, club: g.club ?? null, barra: g.club !== undefined, female: p.female, build: p.build })
+        combat.nearby.push({ id: p.id, x: p.x, z: p.z, heading: p.yaw, phase: 0, scale: SIZE, shirt: p.shirt, club: g.club ?? null, barra: g.club !== undefined, female: p.female, build: p.build, company: match || s.singing > 0 ? undefined : g.id })
       }
     }
   })
