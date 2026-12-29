@@ -1,7 +1,7 @@
 import { dent } from './damage'
 import { useFrame } from '@react-three/fiber'
 import { CuboidCollider, RigidBody, useRapier, type RapierCollider, type RapierRigidBody } from '@react-three/rapier'
-import { useEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef } from 'react'
 import { input, readAxes, STICK_RUN } from '../input/input'
 import { createPlayerController } from '../player/characterController'
 import { playerRig } from '../player/rig'
@@ -77,7 +77,8 @@ const stunt = (text: string, seconds = 3.2): void => void (combat.note = { text,
  * or nobody (it rolls to a stop). All roles move a kinematic body; the player's car and patrols
  * collide through Rapier's character controller.
  */
-export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: LiveVehicle, dt: number) => { throttle: number; steer: number; handbrake?: boolean } }) {
+/** One coming or going must not go over all the others again. */
+export const Vehicle = memo(function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: LiveVehicle, dt: number) => { throttle: number; steer: number; handbrake?: boolean } }) {
   const bodyRef = useRef<RapierRigidBody>(null)
   const colliderRef = useRef<RapierCollider>(null)
   const parts = useCarParts()
@@ -638,4 +639,4 @@ export function Vehicle({ entry, patrol }: { entry: FleetEntry; patrol: (v: Live
       <VehicleModel spec={spec} paint={paint} parts={parts} live={live} />
     </RigidBody>
   )
-}
+})

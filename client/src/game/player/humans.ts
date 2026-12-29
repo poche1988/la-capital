@@ -61,6 +61,7 @@ const tilt = new Quaternion()
 const bearing = new Quaternion()
 const RIGHT = new Vector3(1, 0, 0)
 const FORWARD = new Vector3(0, 0, 1)
+const FINE_WITHIN = 17
 /** Seconds of a cross-fade between clips. */
 const FADE = 0.17
 const pole = new Vector3()
@@ -348,6 +349,14 @@ function makeHuman(scene: Object3D, animations: readonly AnimationClip[], wardro
     },
     /** Becomes one of the neighbours, dressed like that. */
     be,
+    /** How far they are seen from (m): beyond FINE_WITHIN a fifth of the triangles draws the same person, and their shadow. */
+    seenFrom(metres: number) {
+      if (!wardrobe || !figure || who < 0) return
+      const { near, far } = wardrobe[who]!
+      const fine = metres < FINE_WITHIN + (figure.geometry === near.geometry ? 1.5 : 0)
+      const wanted = fine ? near.geometry : far.geometry
+      if (figure.geometry !== wanted) figure.geometry = wanted
+    },
     /** Who they are now; null for the characters with a model of their own. */
     look: (): Look | null => worn,
     /** Looks towards `yaw` and `pitch` (against the body) from the next frame on; ask again every frame. */

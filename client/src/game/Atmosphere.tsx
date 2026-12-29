@@ -139,6 +139,7 @@ export function Atmosphere() {
     return () => window.clearInterval(timer)
   }, [])
   const sinceSun = useRef(0)
+  const shadowTurn = useRef(false)
 
   useFrame(({ camera, clock }, delta) => {
     const dt = Math.min(delta, 0.1)
@@ -189,6 +190,12 @@ export function Atmosphere() {
         shadowUp.multiplyScalar(Math.round(y / texel) * texel - y)
         here.add(shadowRight).add(shadowUp)
         sun.position.add(shadowRight).add(shadowUp)
+      }
+      // Ultra redraws the shadows every other frame: the map keeps the place it was drawn from, so nothing slides.
+      if (gpu.kit) {
+        sun.shadow.autoUpdate = false
+        shadowTurn.current = !shadowTurn.current
+        if (shadowTurn.current) sun.shadow.needsUpdate = true
       }
       sun.target.updateMatrixWorld()
       // Under cloud the direct sun (and its shadows) fade; the sky dome carries the light instead.

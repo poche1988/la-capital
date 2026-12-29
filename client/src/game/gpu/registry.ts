@@ -28,7 +28,7 @@ export interface FacadeInputs {
 export interface GpuKit {
   /** R3F `gl` factory: an initialised WebGPURenderer. */
   createRenderer(props: Record<string, unknown>): Promise<unknown>
-  /** SSGI + SSR + TRAA + bloom pipeline; it takes over the frame. */
+  /** SSGI + SSR + temporal upscaling + bloom pipeline; it takes over the frame. */
   Effects: ComponentType
   sky(): GpuSky
   triplanar(o: { tileSize: number; brightness: number; normalStrength: number; roughness: number; vertexColors: boolean; reflect: number; flood: number; level: boolean; matte: boolean }, t: TriplanarTextures): MeshStandardMaterial

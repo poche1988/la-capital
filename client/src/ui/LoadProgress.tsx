@@ -37,7 +37,8 @@ export function LoadProgress({ hasMap, hasSpawn }: { hasMap: boolean; hasSpawn: 
         hasMap, hasSpawn, arrived: streamed.cx === here.cx && streamed.cz === here.cz, filesLoaded: files.loaded, filesTotal: files.total,
         sectorsBuilt: sectorBuilds.done, sectorsAsked: sectorBuilds.asked, shadersReady: shaderGate.ready, shadersTotal: shaderGate.total, frames: run.frames,
       }
-      run.frames = assetsReady(sample) && shaderGate.drawn && now - last < SLOW_FRAME_MS ? run.frames + 1 : 0
+      shaderGate.assembled = assetsReady(sample)
+      run.frames = shaderGate.assembled && shaderGate.drawn && now - last < SLOW_FRAME_MS ? run.frames + 1 : 0
       last = now
       const state = loadProgress(sample)
       run.best = Math.max(run.best, state.value)

@@ -26,7 +26,10 @@ import { buildPath, laneOffset, sampleAt } from './pathFollow'
 import { buildGraph, extendTrip, placesOn, startTrip } from './roadGraph'
 import { useVehicleHud, drive } from './vehicleStore'
 import { Vehicle } from './Vehicle'
-import { PlayerAtWheel } from './VehicleModel'
+import { PlayerAtWheel, VehicleModel } from './VehicleModel'
+import { useCarParts } from './carParts'
+import { gpu } from '../gpu/registry'
+import type { VehicleKind } from './kinds'
 
 /** Traffic comes and goes in the fog, behind buildings or behind the player's back, and never closer than NEAREST. */
 const BEYOND_FOG = 40
@@ -135,6 +138,15 @@ function SirenLights() {
       <pointLight ref={blue} color="#3060ff" distance={22} decay={1.6} intensity={0} />
     </>
   )
+}
+
+/** Built otherwise than cars, and seldom there from the start. */
+const SAMPLES: readonly VehicleKind[] = ['moto150', 'bici', 'jeep', 'baqueano']
+
+/** Never seen: there for the loading screen to compile what the first of its kind will need (gpu/warm.ts). */
+function Sample({ kind }: { kind: VehicleKind }) {
+  const parts = useCarParts()
+  return <VehicleModel spec={VEHICLES[kind]} paint={VEHICLES[kind].paints[0]!} parts={parts} live={null} />
 }
 
 /**
@@ -412,6 +424,13 @@ export function VehicleFleet({ index, home, spawn }: { index: WorldIndex; home: 
       {entries.map((e) => (
         <Vehicle key={e.id} entry={e} patrol={patrol} />
       ))}
+      {gpu.kit && (
+        <group visible={false} position-y={-60}>
+          {SAMPLES.map((kind) => (
+            <Sample key={kind} kind={kind} />
+          ))}
+        </group>
+      )}
       <PlayerAtWheel />
       <PlayerHeadlights />
       <SirenLights />

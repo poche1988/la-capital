@@ -300,6 +300,7 @@ export function RealCrowd({
       const yaw = Math.atan2(Math.sin(towards), Math.cos(towards))
       if (onFoot && c.distance < 5 && Math.abs(yaw) < 1.7) figure.glance(yaw)
       else if (c.still > 0.5) figure.glance(0.8 * Math.sin(clock.elapsedTime * 0.7 + w.offset))
+      figure.seenFrom(Math.hypot(camera.position.x - c.x, camera.position.z - c.z))
       figure.walk(c.x, GROUND, c.z, c.yaw, w.wide, w.tall, c.phase, c.still, c.breath, dt)
     }
     combat.nearby.length = near

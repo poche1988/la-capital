@@ -119,6 +119,30 @@ function drawLocal(ctx: CanvasRenderingContext2D, index: WorldIndex, view: MapVi
     }
 }
 
+/** Metres the minimap can move over its picture of the streets before a new one is drawn. */
+const SLACK = 60
+const CRISP = 2
+
+/** The streets around the player as a picture, drawn once and then only moved and turned. */
+const picture = { canvas: null as HTMLCanvasElement | null, cx: NaN, cz: NaN, scale: 0, chunks: '' }
+
+function streetsPicture(index: WorldIndex, view: MapView): HTMLCanvasElement {
+  const chunks = [...loadedChunks.keys()].join()
+  const canvas = (picture.canvas ??= document.createElement('canvas'))
+  const near = Math.abs(view.cx - picture.cx) < SLACK && Math.abs(view.cz - picture.cz) < SLACK
+  if (near && picture.scale === view.scale && picture.chunks === chunks) return canvas
+  Object.assign(picture, { cx: view.cx, cz: view.cz, scale: view.scale, chunks })
+  // Turned, the corners of the map reach further than its sides.
+  const size = Math.ceil((MINI_SIZE / 2) * Math.SQRT2 + SLACK * view.scale) * 2
+  canvas.width = canvas.height = size * CRISP
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return canvas
+  ctx.scale(CRISP, CRISP)
+  ctx.lineCap = ctx.lineJoin = 'round'
+  drawLocal(ctx, index, view, (x) => size / 2 + (x - view.cx) * view.scale, (z) => size / 2 + (z - view.cz) * view.scale)
+  return canvas
+}
+
 function drawBase(canvas: HTMLCanvasElement, index: WorldIndex, view: MapView, big: boolean, heading = 0, dpr = 1): void {
   const ctx = canvas.getContext('2d')
   if (!ctx) return
@@ -136,7 +160,12 @@ function drawBase(canvas: HTMLCanvasElement, index: WorldIndex, view: MapView, b
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   if (big && overview) drawOverview(ctx, overview, toX, toY)
-  else drawLocal(ctx, index, view, toX, toY)
+  else if (big) drawLocal(ctx, index, view, toX, toY)
+  else {
+    const streets = streetsPicture(index, view)
+    const size = streets.width / CRISP
+    ctx.drawImage(streets, toX(picture.cx) - size / 2, toY(picture.cz) - size / 2, size, size)
+  }
   ctx.font = `bold ${big ? 13 : 11}px system-ui`
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'

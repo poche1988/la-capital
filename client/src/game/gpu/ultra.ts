@@ -49,6 +49,9 @@ import { FACADE_GLSL, MEAN_CONCRETE, MEAN_PLASTER, toWgsl } from '../realWorld/f
 import { wetUniform } from '../weather/weather'
 import { weatherNoise } from '../skyClouds'
 import { citizen } from './citizenNodes'
+import { keepStill } from './frugal'
+import { packTextures } from './pack'
+import { detail } from './detail'
 import type { FacadeInputs, GpuKit, GpuSky, TriplanarTextures } from './registry'
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- TSL's typings are looser than its runtime; nodes are composed as `any`. */
@@ -87,7 +90,7 @@ function triplanar(o: Parameters<GpuKit['triplanar']>[0], t: TriplanarTextures):
     return a.div(a.x.add(a.y).add(a.z).add(1e-5))
   })().toVar()
   const tri = (map: Texture): N =>
-    texture(map, p.zy.mul(scale)).mul(w.x).add(texture(map, p.xz.mul(scale)).mul(w.y)).add(texture(map, p.xy.mul(scale)).mul(w.z))
+    texture(map, p.zy.mul(scale)).bias(detail).mul(w.x).add(texture(map, p.xz.mul(scale)).bias(detail).mul(w.y)).add(texture(map, p.xy.mul(scale)).bias(detail).mul(w.z))
   // Road and bridge decks use the same two projections for colour, grain and normals.
   const road = o.reflect > 0
   const uvA: N = p.xz.mul(scale)
@@ -95,7 +98,7 @@ function triplanar(o: Parameters<GpuKit['triplanar']>[0], t: TriplanarTextures):
   const noise = (freq: number): N => texture(roadNoise,p.xz.mul(freq/256)).r
   const patch = noise(.24)
   const weight = smoothstep(.28,.71,patch)
-  const pavement = (map: Texture): N => mix(texture(map,uvA),texture(map,uvB),weight)
+  const pavement = (map: Texture): N => mix(texture(map,uvA).bias(detail),texture(map,uvB).bias(detail),weight)
   const basin = noise(.53).mul(.66).add(noise(2.12).mul(.34))
   const pooled: N = wet.mul(smoothstep(float(.79).sub(wet.mul(.37)),float(.87).sub(wet.mul(.37)),basin))
   const soak: N = road ? wet.mul(.46).add(pooled.mul(.54)) : float(0)
@@ -287,9 +290,14 @@ function sky(): GpuSky {
   }
 }
 
+/** Development with `?gputime`: the renderer keeps how long the graphics card takes over each pass. */
+const MEASURE = import.meta.env.DEV && new URLSearchParams(window.location.search).has('gputime')
+
 async function createRenderer(props: Record<string, unknown>): Promise<unknown> {
-  const renderer = new WebGPURenderer({ ...props, antialias: false } as never)
+  const renderer = new WebGPURenderer({ ...props, antialias: false, trackTimestamp: MEASURE } as never)
   await renderer.init()
+  if (!(MEASURE && location.search.includes('nokeep'))) keepStill(renderer)
+  packTextures(renderer)
   return renderer
 }
 

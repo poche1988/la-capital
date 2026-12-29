@@ -40,7 +40,7 @@ Ultra appears under **Calidad** only in browsers with WebGPU (desktop Chrome and
 What it adds over High:
 - **Screen-space global illumination** ([SSGINode](https://threejs.org/docs/#SSGINode)): contact occlusion everywhere, plus a light colour bounce.
 - **Screen-space reflections** ([SSRNode](https://threejs.org/docs/#SSRNode)) on the river and lagoons, on window glass, and on asphalt. The asphalt reads as a wet street at night, so shop windows, lamp light and tail lights reflect in it.
-- **Temporal anti-aliasing** (TRAANode), which also cleans up the GI noise.
+- **Temporal anti-aliasing and upscaling** (our variant of TAAUNode, `gpu/upscale.ts`), which also cleans up the GI noise.
 - **A node sky** (`SkyMesh`) with drifting clouds and the same golden-hour grade as the WebGL sky.
 
 How it is built:

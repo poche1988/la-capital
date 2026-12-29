@@ -11,6 +11,8 @@ import { gpu } from './gpu/registry'
 export const shaderGate = {
   /** The loading screen is gone: draw as usual, whatever has to compile. */
   open: false,
+  /** Everything the first view needs has been built, and will not add lights that change every shader. */
+  assembled: false,
   /** The last frame showed the whole scene. */
   drawn: false,
   ready: 0,

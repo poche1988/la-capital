@@ -1,6 +1,7 @@
 import { useGLTF } from '@react-three/drei'
 import { BufferAttribute, BufferGeometry, Mesh, type InterleavedBufferAttribute, type MeshStandardMaterial, type Object3D } from 'three'
-import type { CarId } from './kinds'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { VEHICLES, type CarId } from './kinds'
 
 /**
  * The cars of tools/assets/cars.py: one file, meshes named by material as `<car>.<part>`. The file is quantised, so
@@ -49,4 +50,28 @@ export function useCar(id: CarId): CarGeometry {
     cars.set(id, (car = found as CarGeometry))
   }
   return car
+}
+
+export type DistantGeometry = Readonly<Record<'Paint' | 'Trim' | 'Glass', BufferGeometry>>
+const joined = new WeakMap<CarGeometry, DistantGeometry>()
+
+/** The car in one piece for each material, door shut and wheels on. */
+export function distantCar(id: CarId, car: CarGeometry): DistantGeometry {
+  let whole = joined.get(car)
+  if (!whole) {
+    const { track, wheelRadius, axleFront, axleRear } = VEHICLES[id]
+    const wheels = [axleFront, axleRear].flatMap((z) => [
+      car.Wheel.clone().translate(track, wheelRadius, z),
+      car.Wheel.clone().rotateY(Math.PI).translate(-track, wheelRadius, z),
+    ])
+    const [Paint, Trim, Glass] = [
+      mergeGeometries([car.Paint, car.DoorPaint]),
+      mergeGeometries([car.Trim, car.DoorTrim, ...wheels]),
+      mergeGeometries([car.Glass, car.DoorGlass]),
+    ]
+    for (const wheel of wheels) wheel.dispose()
+    if (!Paint || !Trim || !Glass) throw new Error(`The parts of the car ${id} cannot be joined`)
+    joined.set(car, (whole = { Paint, Trim, Glass }))
+  }
+  return whole
 }

@@ -12,7 +12,7 @@ export interface QualitySettings {
   readonly chunkRadius: number
   /** WebGL: grade uses half-resolution contact shading and low SMAA, full uses full-resolution AO and high SMAA. */
   readonly effects: 'off' | 'grade' | 'full'
-  /** Ultra swaps the WebGL renderer for WebGPU with node post-processing (global illumination, reflections, TRAA). */
+  /** Ultra swaps the WebGL renderer for WebGPU with node post-processing (global illumination, reflections, temporal upscaling). */
   readonly renderer: 'webgl' | 'webgpu'
 }
 

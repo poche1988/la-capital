@@ -7,7 +7,7 @@ import { nightUniform } from '../timeOfDay'
 import { lookOf } from '../people/looks'
 import { useCastHumans, useCitizens, useHero } from '../player/humans'
 import { useDisposeOnUnmount } from '../useDisposeOnUnmount'
-import { useCar } from './cars'
+import { distantCar, useCar } from './cars'
 import { bodyPanels, PANELS } from './damage'
 import { useOffroad } from './offroad'
 import { useMoto } from './motos'
@@ -90,6 +90,9 @@ function Signals({ spec, live }: { spec: VehicleSpec; live: LiveVehicle }) {
   )
 }
 
+/** Marks what a distant car leaves out (DistantCar). */
+const PART = { part: true } as const
+
 /** One of the real cars (cars.ts). Everything but the driver's door, which swings on its own. */
 function CarBody({ id, paint, live }: { id: CarId; paint: string; live: LiveVehicle | null }) {
   const part = useCar(id)
@@ -100,13 +103,13 @@ function CarBody({ id, paint, live }: { id: CarId; paint: string; live: LiveVehi
   })
   return (
     <>
-      <mesh geometry={part.Paint} castShadow receiveShadow>
+      <mesh geometry={part.Paint} userData={PART} castShadow receiveShadow>
         <Paint paint={paint} side={FrontSide} gaps />
       </mesh>
-      <mesh geometry={part.Trim} castShadow receiveShadow>
+      <mesh geometry={part.Trim} userData={PART} castShadow receiveShadow>
         <meshStandardMaterial vertexColors roughness={0.48} metalness={0.15} side={DoubleSide} />
       </mesh>
-      <mesh geometry={part.Glass}>
+      <mesh geometry={part.Glass} userData={PART}>
         <meshPhysicalMaterial {...GLASS} />
       </mesh>
       <Lamps front={part.Front} rear={part.Rear} live={live} />
@@ -114,6 +117,45 @@ function CarBody({ id, paint, live }: { id: CarId; paint: string; live: LiveVehi
         <meshStandardMaterial vertexColors roughness={0.72} metalness={0.05} side={DoubleSide} />
       </mesh>
     </>
+  )
+}
+
+/** Metres from which a car is drawn in one piece, and how much closer it has to come to be drawn in parts again. */
+const ONE_PIECE = 38
+const PARTS_AGAIN = 4
+
+/**
+ * A car in the distance: the same shapes joined by material, 3 draws and 2 shadows instead of 10 and 8. The wheels do
+ * not turn, which nobody can tell from there. A dented, burnt or open car keeps its parts, and so does the player's.
+ */
+function DistantCar({ id, paint, live }: { id: CarId; paint: string; live: LiveVehicle }) {
+  const joined = distantCar(id, useCar(id))
+  const group = useRef<Group>(null)
+  const far = useRef(false)
+  useFrame(({ camera }) => {
+    const g = group.current
+    if (!g) return
+    const whole = live.damage.dents.length === 0 && !live.condition.burnt && live.door < 0.01 && live.role !== 'player'
+    const now = whole && Math.hypot(live.x - camera.position.x, live.z - camera.position.z) > ONE_PIECE - (far.current ? PARTS_AGAIN : 0)
+    if (now === far.current) return
+    far.current = g.visible = now
+    // The parts hang from the body and from the four wheels beside it.
+    g.parent?.parent?.traverse((o) => {
+      if (o.userData.part) o.visible = !now
+    })
+  })
+  return (
+    <group ref={group} visible={false}>
+      <mesh geometry={joined.Paint} castShadow receiveShadow>
+        <Paint paint={paint} side={FrontSide} gaps />
+      </mesh>
+      <mesh geometry={joined.Trim} castShadow receiveShadow>
+        <meshStandardMaterial vertexColors roughness={0.48} metalness={0.2} side={DoubleSide} />
+      </mesh>
+      <mesh geometry={joined.Glass}>
+        <meshPhysicalMaterial {...GLASS} />
+      </mesh>
+    </group>
   )
 }
 
@@ -128,13 +170,13 @@ function CarDoor({ id, spec, paint, live }: { id: CarId; spec: VehicleSpec; pain
   return (
     <group ref={hinge} position={[side, 0, front]}>
       <group position={[-side, 0, -front]} userData={PANELS}>
-        <mesh geometry={part.DoorPaint} castShadow receiveShadow>
+        <mesh geometry={part.DoorPaint} userData={PART} castShadow receiveShadow>
           <Paint paint={paint} gaps />
         </mesh>
-        <mesh geometry={part.DoorTrim} castShadow receiveShadow>
+        <mesh geometry={part.DoorTrim} userData={PART} castShadow receiveShadow>
           <meshStandardMaterial vertexColors roughness={0.48} metalness={0.15} side={DoubleSide} />
         </mesh>
-        <mesh geometry={part.DoorGlass}>
+        <mesh geometry={part.DoorGlass} userData={PART}>
           <meshPhysicalMaterial {...GLASS} />
         </mesh>
       </group>
@@ -146,7 +188,7 @@ function CarWheel({ id, spin, flip }: { id: CarId; spin: Ref; flip: boolean }) {
   const part = useCar(id)
   return (
     <group ref={spin}>
-      <mesh geometry={part.Wheel} rotation-y={flip ? Math.PI : 0} castShadow receiveShadow>
+      <mesh geometry={part.Wheel} rotation-y={flip ? Math.PI : 0} userData={PART} castShadow receiveShadow>
         <meshStandardMaterial vertexColors roughness={0.5} metalness={0.3} />
       </mesh>
     </group>
@@ -291,6 +333,8 @@ function Drivers({ spec, live }: { spec: VehicleSpec; live: LiveVehicle | null }
         shirt.current = live.driverShirt
         npc.be(lookOf('driver' + live.id, { top: live.driverShirt, plain: who === 'cop' }))
       }
+      // Behind the glass there is less to see.
+      if (live) npc.seenFrom(10 + Math.hypot(live.x - camera.position.x, live.z - camera.position.z))
       const near = live && seat.current?.parent && Math.hypot(live.x - camera.position.x, live.z - camera.position.z) < 18
       if (near) driveSeated(npc, live, seat.current!.parent as Group)
       npc.animate('Driving_Loop', dt)
@@ -334,6 +378,7 @@ function CrowdRider({ live, seat }: { live: LiveVehicle; seat: VehicleSpec['seat
     rider.model.visible = inView(live, camera, 85)
     if (!rider.model.visible || !live.seat?.parent) return
     rider.be(look)
+    rider.seenFrom(Math.hypot(live.x - camera.position.x, live.z - camera.position.z))
     rideAsDriver(rider, live, live.seat.parent as Group, dt)
   })
   return <primitive object={rider.model} scale={0.91} position={seat as [number, number, number]} />
@@ -497,6 +542,7 @@ export function VehicleModel({ spec, paint, parts, live }: { spec: VehicleSpec; 
       <group ref={parts.body}>
         {id ? <CarBody id={id} paint={paint} live={live} /> : <OffroadBody paint={paint} open={!!spec.open} live={live} />}
         {id ? <CarDoor id={id} spec={spec} paint={paint} live={live} /> : !spec.open && <Door spec={spec} paint={paint} live={live} />}
+        {id && live && <DistantCar id={id} paint={paint} live={live} />}
         <Drivers spec={spec} live={live} />
         {live && <Signals spec={spec} live={live} />}
         {spec.kind === 'police' && spec.roof && <LightBar live={live} roof={spec.roof} />}
